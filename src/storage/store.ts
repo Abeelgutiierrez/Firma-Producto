@@ -11,6 +11,8 @@ export interface Store {
   listStudios(): Promise<Studio[]>;
   studioBySlug(slug: string): Promise<Studio | null>;
   studioById(id: string): Promise<Studio | null>;
+  /** Borra el estudio con todos sus datos (AF-32). Solo tras la baja y la devolución de los datos. */
+  deleteStudio(id: string): Promise<void>;
   saveStudio(studio: Studio): Promise<void>;
 
   /** Sin studioId: el acceso se hace por correo, que es único en todo el sistema. */

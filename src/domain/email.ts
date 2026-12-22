@@ -101,7 +101,7 @@ export async function runBirthdayJob(deps: CommercialDeps, now = new Date()): Pr
     const year = madridDate(now).year;
     const staleBefore = new Date(now.getTime() - BIRTHDAY_STALE_MINUTES * 60000);
     for (const studio of await store.listStudios()) {
-      if (!studio.birthday.enabled) continue;
+      if (studio.status !== 'activo' || !studio.birthday.enabled) continue;
       for (const client of await store.clientsOf(studio.id)) {
         if (!client.marketing || !client.email) continue;
         if (daysToBirthday(client.birthDate, now) !== 0) continue;

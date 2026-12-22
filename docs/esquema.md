@@ -11,7 +11,7 @@ las mismas migraciones. El CI pasa además todas las pruebas contra un Postgres 
 
 | Tabla | Qué guarda | Clave | Índices |
 | --- | --- | --- | --- |
-| `studios` | Estudios (clientes de ANAX), marca, ajustes de cumpleaños. | `id` | `slug` único |
+| `studios` | Estudios (clientes de ANAX), marca, ajustes de cumpleaños. Estado (`pendiente`, `activo`, `baja`) y aceptación del contrato de encargado (AF-32, migración 011). | `id` | `slug` único |
 | `studio_users` | Personas que entran al panel, con rol `dueño` o `empleado` (AF-17). | `id` | `studio_id`; correo único en todo el sistema (migración 003) |
 | `clients` | Clientes de cada estudio. El mismo DNI en dos estudios son dos clientes. `marketing_at` y `marketing_source` guardan la fecha y el origen del último cambio del permiso de promociones (AF-14, migración 009). | `id` | `studio_id`; `(studio_id, dni)` único |
 | `consents` | Consentimientos firmados con sus evidencias y el PDF vigente. | `id` | `(studio_id, created_at)`, `(studio_id, client_id)` |

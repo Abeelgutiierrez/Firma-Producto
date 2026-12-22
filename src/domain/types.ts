@@ -31,6 +31,20 @@ export interface Studio {
   logo: string | null;
   birthday: BirthdayConfig;
   createdAt: string;
+  /** AF-32: pendiente (sin contrato de encargado), activo o de baja. Solo el activo recibe consentimientos. */
+  status: StudioStatus;
+  /** Aceptación del contrato de encargado del tratamiento (AF-24): versión, cuándo y quién. */
+  dpa: DpaAcceptance | null;
+  /** Cuándo se dio de baja. */
+  closedAt: string | null;
+}
+
+export type StudioStatus = 'pendiente' | 'activo' | 'baja';
+
+export interface DpaAcceptance {
+  version: string;
+  acceptedAt: string;
+  acceptedBy: string;
 }
 
 export type Role = 'dueño' | 'empleado';

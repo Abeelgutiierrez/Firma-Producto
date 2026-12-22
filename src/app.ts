@@ -124,12 +124,14 @@ export function createApp(deps: AppDeps): Handler {
 
     if (method === 'GET' && (r = /^\/s\/([\w-]+)$/.exec(p))) {
       const studio = await store.studioBySlug(r[1] as string);
+      // Solo los estudios activos (con contrato de encargado registrado, AF-32) reciben consentimientos.
+      if (studio && studio.status !== 'activo') return html(res, pub.notice('Formulario no disponible', 'Este estudio todavía no recibe consentimientos por aquí. Pregunta en el mostrador.'), 404);
       return studio ? html(res, pub.consentForm(studio)) : html(res, pub.notFound('Estudio no encontrado'), 404);
     }
 
     if (method === 'POST' && (r = /^\/api\/s\/([\w-]+)\/consents$/.exec(p))) {
       const studio = await store.studioBySlug(r[1] as string);
-      if (!studio) return json(res, { error: 'Estudio no encontrado' }, 404);
+      if (!studio || studio.status !== 'activo') return json(res, { error: 'Estudio no encontrado' }, 404);
       const v = await limiter.hit(`consent-ip:${ipOf(req)}`, RULES.consentIp);
       if (!v.allowed) return tooMany(res, v, '', true);
       let body;

@@ -16,6 +16,7 @@
     "reset": "tsx scripts/seed.ts",
     "keys:new": "tsx scripts/keys.ts new",
     "keys:rotate": "tsx scripts/keys.ts rotate",
+    "estudio": "tsx scripts/estudios.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",
