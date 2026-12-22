@@ -78,6 +78,25 @@ siempre los mismos bytes. La verificación de integridad compara el SHA-256 del 
 La app no contiene datos fijos. Si `DEMO_DATA=true` y no hay datos, al arrancar se ejecuta
 `scripts/seed.ts`. En producción `DEMO_DATA` es `false` y la página de inicio no lista los estudios.
 
+### Contraseñas: cambio y recuperación (AF-19)
+
+- **Mi cuenta** (`/panel/cuenta`, para dueños y empleados): cambiar la contraseña exige la actual. Los fallos
+  de la actual cuentan para el bloqueo de la cuenta (5 en 15 minutos). Al cambiarla se cierran todas sus
+  sesiones y se abre una nueva en ese dispositivo.
+- **¿Has olvidado la contraseña?** (`/panel/recuperar`): si el correo es de una cuenta activa, se envía un
+  enlace `/panel/restablecer/<token>`.
+  - El token tiene 256 bits y en `password_resets` solo se guarda su SHA-256.
+  - El enlace caduca en una hora y vale una sola vez: usarlo gasta todos los pendientes de esa persona.
+- **No revela qué cuentas hay.** La respuesta es siempre la misma, y el envío va en segundo plano para que
+  tampoco lo delate el tiempo de respuesta. Un enlace usado, caducado o inventado da la misma página.
+- **Límites:**
+  - 10 solicitudes por hora desde una IP (después, 429);
+  - 3 correos por hora a una misma dirección. Las solicitudes de más se ignoran en silencio, sin delatar
+    nada.
+- Al restablecer, se cierran todas las sesiones de esa persona y se levanta su bloqueo de acceso.
+- **Registro de accesos:** `cambiar_contrasena` y `restablecer_contrasena`.
+- **Bandeja del panel:** el correo de recuperación se guarda sin el enlace.
+
 ### Cuentas y permisos (AF-17)
 
 Cada persona entra con su correo (único en todo el sistema) y su contraseña (scrypt con sal, mínimo 10

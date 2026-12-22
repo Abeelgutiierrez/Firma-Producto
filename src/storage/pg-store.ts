@@ -3,7 +3,7 @@
 // y las listas van de más reciente a más antiguo.
 import { KeyRing } from '../crypto/keys.js';
 import type { Db, Queryable } from '../db/db.js';
-import type { AccessEntry, AccessRecord, Annex, BirthdayConfig, Checks, Client, Consent, CopyLink, HealthAnswers, Ink, Mail, MinorData, Role, ServiceKey, Signature, Studio, StudioUser } from '../domain/types.js';
+import type { AccessEntry, AccessRecord, Annex, BirthdayConfig, Checks, Client, Consent, CopyLink, HealthAnswers, PasswordReset, Ink, Mail, MinorData, Role, ServiceKey, Signature, Studio, StudioUser } from '../domain/types.js';
 import type { Store } from './store.js';
 
 /** Cómo se guardan los datos de salud. consentId liga el dato a su consentimiento. */
@@ -285,6 +285,25 @@ export class PgStore implements Store {
   async copyLinkByHash(tokenHash: string): Promise<CopyLink | null> {
     const [r] = await this.db.query<Row>('SELECT * FROM copy_links WHERE token_hash = $1', [tokenHash]);
     return r ? { tokenHash: s(r.token_hash), studioId: s(r.studio_id), consentId: s(r.consent_id), createdAt: iso(r.created_at), expiresAt: iso(r.expires_at) } : null;
+  }
+
+  async savePasswordReset(r: PasswordReset): Promise<void> {
+    await this.db.query(
+      'INSERT INTO password_resets (token_hash, studio_id, user_id, created_at, expires_at, used_at) VALUES ($1, $2, $3, $4, $5, $6)',
+      [r.tokenHash, r.studioId, r.userId, r.createdAt, r.expiresAt, r.usedAt],
+    );
+  }
+
+  async passwordResetByHash(tokenHash: string): Promise<PasswordReset | null> {
+    const [r] = await this.db.query<Row>('SELECT * FROM password_resets WHERE token_hash = $1', [tokenHash]);
+    return r ? {
+      tokenHash: s(r.token_hash), studioId: s(r.studio_id), userId: s(r.user_id), createdAt: iso(r.created_at),
+      expiresAt: iso(r.expires_at), usedAt: r.used_at ? iso(r.used_at) : null,
+    } : null;
+  }
+
+  async usePasswordResets(userId: string, now: Date): Promise<void> {
+    await this.db.query('UPDATE password_resets SET used_at = $2 WHERE user_id = $1 AND used_at IS NULL', [userId, now.toISOString()]);
   }
 
   async expireCopyLinks(studioId: string, consentId: string, now: Date): Promise<void> {

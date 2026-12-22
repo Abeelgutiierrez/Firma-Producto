@@ -5,7 +5,7 @@
 // - Todo devuelve copias: cambiar un objeto devuelto no cambia nada hasta llamar a save*().
 // - Todo lo que pertenece a un estudio se consulta con su studioId (aislamiento entre estudios).
 // - Las listas van ordenadas de más reciente a más antiguo (createdAt descendente).
-import type { AccessEntry, AccessRecord, Client, Consent, CopyLink, Mail, Studio, StudioUser } from '../domain/types.js';
+import type { AccessEntry, AccessRecord, Client, Consent, CopyLink, Mail, PasswordReset, Studio, StudioUser } from '../domain/types.js';
 
 export interface Store {
   listStudios(): Promise<Studio[]>;
@@ -43,6 +43,12 @@ export interface Store {
   copyLinkByHash(tokenHash: string): Promise<CopyLink | null>;
   /** Hace caducar ya los enlaces vigentes de un consentimiento (al reenviar). */
   expireCopyLinks(studioId: string, consentId: string, now: Date): Promise<void>;
+
+  /** Recuperación de contraseña (AF-19). Sin studioId al buscar: el token es la protección. */
+  savePasswordReset(reset: PasswordReset): Promise<void>;
+  passwordResetByHash(tokenHash: string): Promise<PasswordReset | null>;
+  /** Marca como usados todos los enlaces pendientes de una persona. */
+  usePasswordResets(userId: string, now: Date): Promise<void>;
 
   /** Registro de accesos (AF-22): solo añadir. */
   logAccess(entry: AccessEntry): Promise<void>;

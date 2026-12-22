@@ -50,7 +50,7 @@ export interface StudioUser {
 
 /** Acciones que quedan en el registro de accesos (AF-22). */
 export type AccessAction = 'ver_consentimiento' | 'ver_pdf' | 'descargar_pdf' | 'editar_anexo' | 'verificar_integridad'
-  | 'ver_cliente' | 'enviar_correo' | 'ver_correo' | 'descarga_cliente';
+  | 'ver_cliente' | 'enviar_correo' | 'ver_correo' | 'descarga_cliente' | 'cambiar_contrasena' | 'restablecer_contrasena';
 
 /** Entrada del registro. Sin datos de salud ni contenido: solo quién, qué, sobre qué id y cuándo. */
 export interface AccessEntry {
@@ -181,4 +181,14 @@ export interface CopyLink {
   consentId: string;
   createdAt: string;
   expiresAt: string;
+}
+
+/** Solicitud de recuperación de contraseña (AF-19). Solo el hash del token. */
+export interface PasswordReset {
+  tokenHash: string;
+  studioId: string;
+  userId: string;
+  createdAt: string;
+  expiresAt: string;
+  usedAt: string | null;
 }

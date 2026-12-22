@@ -3,6 +3,7 @@ import { HEALTH_QUESTIONS, SERVICES, declarations, infoDocument } from '../domai
 import type { HealthQuestion, InfoSection } from '../domain/content.js';
 import type { Client, Consent, Studio } from '../domain/types.js';
 import { esc, fmtDateTime } from '../domain/util.js';
+import { MIN_PASSWORD } from '../domain/users.js';
 import { icons, jsonScript, page } from './layout.js';
 
 /** Inicio. En modo demo enseña los estudios de ejemplo y cómo hacer la demo. */
@@ -276,16 +277,55 @@ export function notice(title: string, text: string): string {
   return page({ title, body: `<main class="login"><div class="card"><h1>${esc(title)}</h1><p class="muted">${esc(text)}</p><a class="btn" href="/">Ir al inicio</a></div></main>` });
 }
 
-export function login({ error, email, demoEmails }: { error?: string; email?: string; demoEmails: string[] }): string {
+/** «¿Has olvidado la contraseña?» (AF-19). Tras enviarlo, el mismo mensaje exista o no la cuenta. */
+export function forgotPassword({ sent, error }: { sent?: string; error?: string } = {}): string {
+  const body = `
+  <main class="login">
+    <form class="card" method="post" action="/panel/recuperar">
+      <h1>Recuperar el acceso</h1>
+      ${sent ? `<div class="notice ok">${esc(sent)}</div>` : '<p class="muted">Escribe el correo con el que entras al panel y te enviaremos un enlace para crear una contraseña nueva.</p>'}
+      ${error ? `<div class="notice bad">${esc(error)}</div>` : ''}
+      ${sent ? '' : `<label class="field"><span>Correo</span><input type="email" name="email" autocomplete="username" required autofocus></label>
+      <button class="btn block lg">Enviar enlace</button>`}
+      <p style="margin:14px 0 0;text-align:center"><a class="muted" href="/panel/login">← Volver al acceso</a></p>
+    </form>
+  </main>`;
+  return page({ title: 'Recuperar el acceso · Panel del estudio', body });
+}
+
+/** Formulario del enlace de recuperación. */
+export function resetPassword({ token, name, errors = {} }: { token: string; name: string; errors?: Record<string, string> }): string {
+  const err = (k: string): string => (errors[k] ? `<small class="error">${esc(errors[k])}</small>` : '');
+  const body = `
+  <main class="login">
+    <form class="card" method="post" action="/panel/restablecer/${esc(token)}">
+      <h1>Contraseña nueva</h1>
+      <p class="muted">Hola, ${esc(name)}. Elige una contraseña de al menos ${MIN_PASSWORD} caracteres. Al guardarla se cerrarán tus sesiones abiertas.</p>
+      <label class="field"><span>Contraseña nueva</span><input type="password" name="password" autocomplete="new-password" minlength="${MIN_PASSWORD}" required autofocus>${err('password')}</label>
+      <label class="field"><span>Repite la contraseña</span><input type="password" name="repeat" autocomplete="new-password" required>${err('repeat')}</label>
+      <button class="btn block lg">Guardar contraseña</button>
+    </form>
+  </main>`;
+  return page({ title: 'Contraseña nueva · Panel del estudio', body });
+}
+
+/** Enlace de recuperación usado, caducado o inventado: siempre el mismo mensaje. */
+export function resetInvalid(): string {
+  return page({ title: 'Enlace no válido', body: `<main class="login"><div class="card"><h1>Este enlace ya no sirve</h1><p class="muted">Los enlaces para crear una contraseña nueva valen una hora y solo se pueden usar una vez. Pide otro.</p><a class="btn" href="/panel/recuperar">Pedir otro enlace</a></div></main>` });
+}
+
+export function login({ error, email, demoEmails, info }: { error?: string; email?: string; demoEmails: string[]; info?: string }): string {
   const body = `
   <main class="login">
     <form class="card" method="post" action="/panel/login">
       <h1>Panel del estudio</h1>
       <p class="muted">Accede para ver los consentimientos firmados.</p>
       ${error ? `<div class="notice bad">${esc(error)}</div>` : ''}
+      ${info ? `<div class="notice ok">${esc(info)}</div>` : ''}
       <label class="field"><span>Correo</span><input type="email" name="email" autocomplete="username" required autofocus value="${esc(email ?? '')}"></label>
       <label class="field"><span>Contraseña</span><input type="password" name="password" autocomplete="current-password" required></label>
       <button class="btn block lg">Entrar</button>
+      <p style="margin:12px 0 0;text-align:center"><a class="muted" href="/panel/recuperar">¿Has olvidado la contraseña?</a></p>
       ${demoEmails.length ? `<div class="demo-hint">Demo: ${demoEmails.map((e) => `<code>${esc(e)}</code>`).join(' · ')}. La contraseña es la de <code>DEMO_PASSWORD</code> o la que mostró <code>npm run seed</code>.</div>` : ''}
       <p style="margin:14px 0 0;text-align:center"><a class="muted" href="/">← Volver al inicio</a></p>
     </form>

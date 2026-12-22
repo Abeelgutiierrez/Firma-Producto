@@ -22,7 +22,7 @@ export interface Flash {
 
 export type ClientsById = Record<string, Client>;
 
-export type NavKey = 'resumen' | 'consentimientos' | 'clientes' | 'qr' | 'cumpleanos' | 'correos' | 'ajustes' | 'usuarios';
+export type NavKey = 'resumen' | 'consentimientos' | 'clientes' | 'qr' | 'cumpleanos' | 'correos' | 'ajustes' | 'usuarios' | 'cuenta';
 
 // [clave, enlace, texto, icono, permiso necesario (null: todos)]
 const NAV: Array<[NavKey, string, string, string, Permission | null]> = [
@@ -49,6 +49,7 @@ export function shell(studio: Studio, user: StudioUser, active: NavKey, view: Pa
       <nav>${NAV.filter(([, , , , perm]) => !perm || can(user, perm)).map(([key, href, label, icon]) => `<a href="${href}" class="${key === active ? 'on' : ''}">${icon}<span>${label}</span></a>`).join('')}</nav>
       <div class="bottom">
         <p><small>${esc(user.name)} · ${esc(user.role)}</small></p>
+        <p><a href="/panel/cuenta"${active === 'cuenta' ? ' aria-current="page"' : ''}>Mi cuenta y contraseña</a></p>
         <p><a href="/s/${esc(studio.slug)}" target="_blank">Abrir formulario ↗</a></p>
         <form method="post" action="/panel/logout"><button class="btn ghost small" style="color:#c9c8d3;border-color:#33333f">Cerrar sesión</button></form>
       </div>
@@ -162,6 +163,8 @@ const ACCESS_LABELS: Record<AccessAction, string> = {
   enviar_correo: 'Envió un correo',
   ver_correo: 'Abrió un correo',
   descarga_cliente: 'Descargó su copia',
+  cambiar_contrasena: 'Cambió su contraseña',
+  restablecer_contrasena: 'Restableció su contraseña por correo',
 };
 
 /** Historial de accesos (AF-22). Solo lo ve el dueño. */
@@ -480,4 +483,25 @@ export function users({ users: list, me, errors = {}, values = {} }: { users: St
     </form>
   </div>`;
   return { title: 'Usuarios', sub: 'Quién puede entrar al panel del estudio', content };
+}
+
+/** Mi cuenta (AF-19): datos de la persona y cambio de contraseña, para dueños y empleados. */
+export function account({ user, errors = {} }: { user: StudioUser; errors?: Record<string, string> }): PanelView {
+  const err = (k: string): string => (errors[k] ? `<small class="error">${esc(errors[k])}</small>` : '');
+  const content = `
+  <div class="cols">
+    <div class="card"><h2>Tus datos</h2>
+      <dl class="kv"><dt>Nombre</dt><dd>${esc(user.name)}</dd><dt>Correo</dt><dd>${esc(user.email)}</dd><dt>Rol</dt><dd>${esc(user.role)}</dd></dl>
+      <p class="muted" style="font-size:.85rem;margin-top:12px">Para cambiar el nombre o el correo, pídeselo al dueño del estudio.</p>
+    </div>
+    <form class="card" method="post" action="/panel/cuenta/contrasena">
+      <h2>Cambiar la contraseña</h2>
+      <label class="field"><span>Contraseña actual</span><input type="password" name="current" autocomplete="current-password" required>${err('current')}</label>
+      <label class="field"><span>Contraseña nueva</span><input type="password" name="password" autocomplete="new-password" minlength="${MIN_PASSWORD}" required>${err('password')}</label>
+      <label class="field"><span>Repite la nueva</span><input type="password" name="repeat" autocomplete="new-password" required>${err('repeat')}</label>
+      <button class="btn">Cambiar contraseña</button>
+      <small class="muted" style="display:block;margin-top:8px">Al cambiarla se cierran tus sesiones en otros dispositivos.</small>
+    </form>
+  </div>`;
+  return { title: 'Mi cuenta', sub: 'Tus datos de acceso al panel', content };
 }
