@@ -5,13 +5,19 @@
 // - Todo devuelve copias: cambiar un objeto devuelto no cambia nada hasta llamar a save*().
 // - Todo lo que pertenece a un estudio se consulta con su studioId (aislamiento entre estudios).
 // - Las listas van ordenadas de más reciente a más antiguo (createdAt descendente).
-import type { Client, Consent, Mail, Studio } from '../domain/types.js';
+import type { Client, Consent, Mail, Studio, StudioUser } from '../domain/types.js';
 
 export interface Store {
   listStudios(): Promise<Studio[]>;
   studioBySlug(slug: string): Promise<Studio | null>;
   studioById(id: string): Promise<Studio | null>;
   saveStudio(studio: Studio): Promise<void>;
+
+  /** Sin studioId: el acceso se hace por correo, que es único en todo el sistema. */
+  userByEmail(email: string): Promise<StudioUser | null>;
+  userById(studioId: string, id: string): Promise<StudioUser | null>;
+  usersOf(studioId: string): Promise<StudioUser[]>;
+  saveUser(user: StudioUser): Promise<void>;
 
   clientById(studioId: string, id: string): Promise<Client | null>;
   clientByDni(studioId: string, dni: string): Promise<Client | null>;

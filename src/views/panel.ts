@@ -1,7 +1,9 @@
 // Vistas del panel del estudio.
 import { HEALTH_QUESTIONS, SERVICES, isServiceKey } from '../domain/content.js';
 import { signatureSvg } from '../domain/signature.js';
-import type { Client, Consent, Ink, Mail, Studio } from '../domain/types.js';
+import type { Client, Consent, Ink, Mail, Studio, StudioUser } from '../domain/types.js';
+import { can, MIN_PASSWORD } from '../domain/users.js';
+import type { Permission } from '../domain/users.js';
 import { ageOn, daysToBirthday, esc, fmtDate, fmtDateTime, fmtLongDate } from '../domain/util.js';
 import { icons, page } from './layout.js';
 
@@ -20,19 +22,21 @@ export interface Flash {
 
 export type ClientsById = Record<string, Client>;
 
-export type NavKey = 'resumen' | 'consentimientos' | 'clientes' | 'qr' | 'cumpleanos' | 'correos' | 'ajustes';
+export type NavKey = 'resumen' | 'consentimientos' | 'clientes' | 'qr' | 'cumpleanos' | 'correos' | 'ajustes' | 'usuarios';
 
-const NAV: Array<[NavKey, string, string, string]> = [
-  ['resumen', '/panel', 'Resumen', icons.home],
-  ['consentimientos', '/panel/consentimientos', 'Consentimientos', icons.doc],
-  ['clientes', '/panel/clientes', 'Clientes', icons.users],
-  ['qr', '/panel/qr', 'QR del mostrador', icons.qr],
-  ['cumpleanos', '/panel/cumpleanos', 'Cumpleaños', icons.gift],
-  ['correos', '/panel/correos', 'Correos enviados', icons.mail],
-  ['ajustes', '/panel/ajustes', 'Ajustes del estudio', icons.cog],
+// [clave, enlace, texto, icono, permiso necesario (null: todos)]
+const NAV: Array<[NavKey, string, string, string, Permission | null]> = [
+  ['resumen', '/panel', 'Resumen', icons.home, null],
+  ['consentimientos', '/panel/consentimientos', 'Consentimientos', icons.doc, 'consentimientos'],
+  ['clientes', '/panel/clientes', 'Clientes', icons.users, 'clientes'],
+  ['qr', '/panel/qr', 'QR del mostrador', icons.qr, 'qr'],
+  ['cumpleanos', '/panel/cumpleanos', 'Cumpleaños', icons.gift, 'cumpleanos'],
+  ['correos', '/panel/correos', 'Correos enviados', icons.mail, 'correos'],
+  ['ajustes', '/panel/ajustes', 'Ajustes del estudio', icons.cog, 'ajustes'],
+  ['usuarios', '/panel/usuarios', 'Usuarios', icons.users, 'usuarios'],
 ];
 
-export function shell(studio: Studio, active: NavKey, view: PanelView, flash: Flash | null = null): string {
+export function shell(studio: Studio, user: StudioUser, active: NavKey, view: PanelView, flash: Flash | null = null): string {
   const { title, sub = '', actions = '', content, scripts = '' } = view;
   const initials = studio.name.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase();
   const body = `
@@ -42,8 +46,9 @@ export function shell(studio: Studio, active: NavKey, view: PanelView, flash: Fl
         <div class="dot">${studio.logo ? `<img src="${esc(studio.logo)}" alt="">` : esc(initials)}</div>
         <div><b>${esc(studio.name)}</b><small>Panel del estudio</small></div>
       </div>
-      <nav>${NAV.map(([key, href, label, icon]) => `<a href="${href}" class="${key === active ? 'on' : ''}">${icon}<span>${label}</span></a>`).join('')}</nav>
+      <nav>${NAV.filter(([, , , , perm]) => !perm || can(user, perm)).map(([key, href, label, icon]) => `<a href="${href}" class="${key === active ? 'on' : ''}">${icon}<span>${label}</span></a>`).join('')}</nav>
       <div class="bottom">
+        <p><small>${esc(user.name)} · ${esc(user.role)}</small></p>
         <p><a href="/s/${esc(studio.slug)}" target="_blank">Abrir formulario ↗</a></p>
         <form method="post" action="/panel/logout"><button class="btn ghost small" style="color:#c9c8d3;border-color:#33333f">Cerrar sesión</button></form>
       </div>
@@ -110,7 +115,7 @@ export interface Upcoming {
   days: number | null;
 }
 
-export function dashboard(studio: Studio, { stats, recent, clientsById, upcoming }: { stats: DashboardStats; recent: Consent[]; clientsById: ClientsById; upcoming: Upcoming[] }): PanelView {
+export function dashboard(studio: Studio, { stats, recent, clientsById, upcoming, canBirthdays }: { stats: DashboardStats; recent: Consent[]; clientsById: ClientsById; upcoming: Upcoming[]; canBirthdays: boolean }): PanelView {
   const content = `
   <div class="stats">
     <div class="stat"><div class="k">Firmados hoy</div><div class="v">${stats.today}</div><div class="s">${stats.week} en los últimos 7 días</div></div>
@@ -125,7 +130,7 @@ export function dashboard(studio: Studio, { stats, recent, clientsById, upcoming
     </div>
     <div>
       <div class="card">
-        <h2>Próximos cumpleaños <a class="btn ghost small" href="/panel/cumpleanos">Configurar</a></h2>
+        <h2>Próximos cumpleaños ${canBirthdays ? '<a class="btn ghost small" href="/panel/cumpleanos">Configurar</a>' : ''}</h2>
         ${upcoming.length ? `<table class="list"><tbody>${upcoming.map(({ client, days }) => `
           <tr class="link" data-href="/panel/clientes/${esc(client.id)}"><td><b>${esc(fullName(client))}</b><br><small class="muted">${esc(fmtDate(client.birthDate).slice(0, 5))} · ${client.marketing ? 'recibirá el regalo' : 'sin permiso de promociones'}</small></td><td style="text-align:right">${birthdayBadge(days)}</td></tr>`).join('')}
         </tbody></table>` : '<div class="empty">Nadie cumple años en los próximos 30 días.</div>'}
@@ -265,15 +270,15 @@ export function clientsList({ clients, q, countByClient }: { clients: Upcoming[]
   };
 }
 
-export function clientDetail({ client, consents, mails, clientsById }: { client: Client; consents: Consent[]; mails: Mail[]; clientsById: ClientsById }): PanelView {
+export function clientDetail({ client, consents, mails, clientsById, canMail }: { client: Client; consents: Consent[]; mails: Mail[]; clientsById: ClientsById; canMail: boolean }): PanelView {
   const days = daysToBirthday(client.birthDate);
   const content = `
   <div class="cols">
     <div>
       <div class="card"><h2>Consentimientos firmados</h2>${consentRows(consents, clientsById, { showClient: false })}</div>
-      <div class="card"><h2>Correos enviados</h2>
+      ${canMail ? `<div class="card"><h2>Correos enviados</h2>
         ${mails.length ? `<table class="list"><tbody>${mails.map((m) => `<tr class="link" data-href="/panel/correos/${esc(m.id)}"><td><b>${esc(m.subject)}</b><br><small class="muted">${esc(fmtDateTime(m.createdAt))} · código ${esc(m.code)}</small></td><td style="text-align:right">${statusBadge(m)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Ningún correo enviado todavía.</div>'}
-      </div>
+      </div>` : ''}
     </div>
     <div>
       <div class="card"><h2>Ficha</h2>
@@ -288,7 +293,7 @@ export function clientDetail({ client, consents, mails, clientsById }: { client:
       </div>
       <div class="card"><h2>Cumpleaños ${birthdayBadge(days)}</h2>
         <p class="muted" style="font-size:.9rem">${esc(fmtLongDate(client.birthDate).replace(/ de \d{4}$/, ''))}. ${client.marketing ? 'Recibirá automáticamente su regalo ese día.' : 'No recibirá el regalo porque no aceptó las promociones.'}</p>
-        <form method="post" action="/panel/clientes/${esc(client.id)}/cumpleanos"><button class="btn block">Simular cumpleaños ahora</button></form>
+        ${canMail ? `<form method="post" action="/panel/clientes/${esc(client.id)}/cumpleanos"><button class="btn block">Simular cumpleaños ahora</button></form>` : ''}
       </div>
     </div>
   </div>`;
@@ -440,4 +445,30 @@ export function settings(studio: Studio): PanelView {
     })();
   </script>`;
   return { title: 'Ajustes del estudio', sub: 'Personaliza el formulario, el PDF y los correos', content, scripts };
+}
+
+export function users({ users: list, me, errors = {}, values = {} }: { users: StudioUser[]; me: StudioUser; errors?: Record<string, string>; values?: Record<string, string> }): PanelView {
+  const err = (k: string): string => (errors[k] ? `<small class="error">${esc(errors[k])}</small>` : '');
+  const content = `
+  <div class="cols">
+    <div class="card"><h2>Personas con acceso al panel</h2>
+      <table class="list"><thead><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th><th></th></tr></thead><tbody>
+      ${list.map((u) => `<tr>
+        <td><b>${esc(u.name)}</b>${u.id === me.id ? ' <small class="muted">(tú)</small>' : ''}</td>
+        <td>${esc(u.email)}</td><td>${esc(u.role)}</td>
+        <td>${u.active ? '<span class="badge ok">Activo</span>' : '<span class="badge">De baja</span>'}</td>
+        <td style="text-align:right">${u.role === 'empleado' ? `<form method="post" action="/panel/usuarios/${esc(u.id)}/${u.active ? 'baja' : 'alta'}"><button class="btn ghost small">${u.active ? 'Dar de baja' : 'Reactivar'}</button></form>` : ''}</td>
+      </tr>`).join('')}
+      </tbody></table>
+      <p class="muted" style="font-size:.85rem">Los empleados ven consentimientos, clientes, anexo de tintas y QR. No ven ajustes, cumpleaños, correos ni usuarios.</p>
+    </div>
+    <form class="card" method="post" action="/panel/usuarios">
+      <h2>Dar de alta a un empleado</h2>
+      <label class="field"><span>Nombre</span><input name="name" required maxlength="80" value="${esc(values.name ?? '')}">${err('name')}</label>
+      <label class="field"><span>Correo</span><input name="email" type="email" required maxlength="160" autocomplete="off" value="${esc(values.email ?? '')}">${err('email')}</label>
+      <label class="field"><span>Contraseña inicial</span><input name="password" type="password" required minlength="${MIN_PASSWORD}" autocomplete="new-password">${err('password')}<small class="muted">Mínimo ${MIN_PASSWORD} caracteres. Dásela en persona.</small></label>
+      <button class="btn block">Dar de alta</button>
+    </form>
+  </div>`;
+  return { title: 'Usuarios', sub: 'Quién puede entrar al panel del estudio', content };
 }

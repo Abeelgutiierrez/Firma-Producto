@@ -10,10 +10,11 @@ import { readConfig } from '../../src/config.js';
 import { SimulatedMailer } from '../../src/domain/email.js';
 import { sha256 } from '../../src/domain/util.js';
 import { MemorySessions } from '../../src/http/sessions.js';
-import { testDeps, minorBody, testStudio, validBody } from '../helpers.js';
+import { testDeps, minorBody, TEST_PASSWORD, testStudio, testUser, validBody } from '../helpers.js';
 
 const deps = await testDeps();
 const studio = testStudio();
+const owner = testUser(studio, 'dueño');
 let server: http.Server;
 let base = '';
 let cookie = '';
@@ -32,6 +33,7 @@ const form = (data: Record<string, string | string[]>): RequestInit => {
 
 before(async () => {
   await deps.store.saveStudio(studio);
+  await deps.store.saveUser(owner);
   const config = { ...readConfig({}), publicUrl: 'https://firma.example', publicDir: path.resolve('public') };
   const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new MemorySessions(), log: () => {} });
   server = http.createServer((rq, rs) => { void handler(rq, rs); });
@@ -88,11 +90,14 @@ describe('flujo completo', () => {
     const res = await req('/panel');
     assert.equal(res.status, 303);
     assert.equal(res.headers.get('location'), '/panel/login');
-    assert.equal((await req('/panel/login', form({ slug: studio.slug, password: 'mala' }))).status, 401);
+    const bad = await req('/panel/login', form({ email: owner.email, password: 'contraseña-mala' }));
+    assert.equal(bad.status, 401);
+    assert.match(await bad.text(), /Correo o contraseña incorrectos/);
+    assert.equal((await req('/panel/login', form({ email: 'nadie@estudio.example', password: TEST_PASSWORD }))).status, 401);
   });
 
   it('entra en el panel y ve el consentimiento en la lista y en la búsqueda', async () => {
-    const res = await req('/panel/login', form({ slug: studio.slug, password: 'clave-de-prueba' }));
+    const res = await req('/panel/login', form({ email: owner.email.toUpperCase(), password: TEST_PASSWORD }));
     assert.equal(res.status, 303);
     cookie = (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
     assert.match(cookie, /^sid=\w+/);
@@ -154,7 +159,7 @@ describe('flujo completo', () => {
   it('muestra el QR con la dirección pública, cumpleaños, correos y ajustes', async () => {
     const qr = await (await req('/panel/qr')).text();
     assert.ok(qr.includes(`https://firma.example/s/${studio.slug}`) && qr.includes('<svg'));
-    for (const p of ['/panel/clientes', '/panel/cumpleanos', '/panel/correos', '/panel/ajustes', '/panel/cumpleanos/vista-previa']) {
+    for (const p of ['/panel/clientes', '/panel/cumpleanos', '/panel/correos', '/panel/ajustes', '/panel/cumpleanos/vista-previa', '/panel/usuarios']) {
       assert.equal((await req(p)).status, 200, p);
     }
     const saved = await req('/panel/ajustes', form({ name: 'Estudio Renombrado', color: '#ff0000', artists: 'Artista Uno\nArtista Dos', 'services[]': ['tatuaje'], logo: '' }));

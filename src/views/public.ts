@@ -41,7 +41,7 @@ export function landing(studios: Studio[], baseUrl: string, demo: boolean): stri
       <div class="card">
         <h2>Cómo hacer la demo</h2>
         <ol class="steps-list">
-          <li>Abre el <b>panel</b> de un estudio (contraseña <code>demo1234</code>) y enseña el QR.</li>
+          <li>Abre el <b>panel</b> de un estudio (cuentas y contraseña en la pantalla de acceso) y enseña el QR.</li>
           <li>Que el cliente lo escanee con su móvil (misma Wi‑Fi) y firme.</li>
           <li>Vuelve al panel: el consentimiento aparece con su PDF y la huella SHA‑256.</li>
           <li>Añade tintas y lotes y pulsa <b>Simular cumpleaños</b> para ver el correo con el 10%.</li>
@@ -239,17 +239,17 @@ export function notice(title: string, text: string): string {
   return page({ title, body: `<main class="login"><div class="card"><h1>${esc(title)}</h1><p class="muted">${esc(text)}</p><a class="btn" href="/">Ir al inicio</a></div></main>` });
 }
 
-export function login(studios: Studio[], { error, slug, demo }: { error?: string; slug?: string | null; demo: boolean }): string {
+export function login({ error, email, demoEmails }: { error?: string; email?: string; demoEmails: string[] }): string {
   const body = `
   <main class="login">
     <form class="card" method="post" action="/panel/login">
       <h1>Panel del estudio</h1>
       <p class="muted">Accede para ver los consentimientos firmados.</p>
       ${error ? `<div class="notice bad">${esc(error)}</div>` : ''}
-      <label class="field"><span>Estudio</span><select name="slug">${studios.map((s) => `<option value="${esc(s.slug)}" ${s.slug === slug ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>
-      <label class="field"><span>Contraseña</span><input type="password" name="password" autocomplete="current-password" required autofocus></label>
+      <label class="field"><span>Correo</span><input type="email" name="email" autocomplete="username" required autofocus value="${esc(email ?? '')}"></label>
+      <label class="field"><span>Contraseña</span><input type="password" name="password" autocomplete="current-password" required></label>
       <button class="btn block lg">Entrar</button>
-      ${demo ? '<div class="demo-hint">Demo: la contraseña de todos los estudios es <code>demo1234</code></div>' : ''}
+      ${demoEmails.length ? `<div class="demo-hint">Demo: ${demoEmails.map((e) => `<code>${esc(e)}</code>`).join(' · ')}. La contraseña es la de <code>DEMO_PASSWORD</code> o la que mostró <code>npm run seed</code>.</div>` : ''}
       <p style="margin:14px 0 0;text-align:center"><a class="muted" href="/">← Volver al inicio</a></p>
     </form>
   </main>`;

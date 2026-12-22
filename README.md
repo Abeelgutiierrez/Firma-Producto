@@ -17,19 +17,21 @@ el dedo y el estudio recibe el PDF firmado con sus evidencias.
 ```sh
 npm install
 cp .env.example .env      # deja DEMO_DATA=true para tener datos ficticios
-npm run dev               # http://localhost:3000 · panel en /panel (demo: contraseña demo1234)
+npm run dev               # http://localhost:3000 · panel en /panel (la contraseña de la demo sale en la consola)
 ```
 
 ## Datos de demostración
 
 `npm run seed` (o `npm run reset`) borra todos los datos y carga dos estudios ficticios, con clientes y
-consentimientos firmados y fechas relativas a hoy (siempre hay cumpleaños próximos). Contraseña: `demo1234`.
+consentimientos firmados y fechas relativas a hoy (siempre hay cumpleaños próximos). Crea tres cuentas
+ficticias (`dueno@agujafina.example`, `equipo@agujafina.example` como empleada y `duena@lumiere.example`) con
+la contraseña de `DEMO_PASSWORD` o, si no está, una aleatoria que se muestra en la consola.
 
 Para no borrar nunca datos reales:
 
 - solo se ejecuta con `DEMO_DATA=true`;
 - se niega si la base tiene algún estudio que no sea de la demo;
-- fuera del modo demo, la app no arranca si algún estudio tiene la contraseña de la demo.
+- fuera del modo demo, la app no arranca si encuentra estudios de la demo.
 
 Con `DEMO_DATA=true` y la base vacía, la app carga la demo sola al arrancar. Las pruebas de extremo a
 extremo (`test/e2e/seed.test.ts`) usan estos mismos datos.

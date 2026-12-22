@@ -11,8 +11,8 @@ las mismas migraciones. El CI pasa además todas las pruebas contra un Postgres 
 
 | Tabla | Qué guarda | Clave | Índices |
 | --- | --- | --- | --- |
-| `studios` | Estudios (clientes de ANAX), marca, ajustes de cumpleaños. Hasta AF-17, también la contraseña del panel. | `id` | `slug` único |
-| `studio_users` | Personas que entran al panel, con rol `dueño` o `empleado` (AF-17). | `id` | `studio_id`; `(studio_id, email)` único |
+| `studios` | Estudios (clientes de ANAX), marca, ajustes de cumpleaños. | `id` | `slug` único |
+| `studio_users` | Personas que entran al panel, con rol `dueño` o `empleado` (AF-17). | `id` | `studio_id`; correo único en todo el sistema (migración 003) |
 | `clients` | Clientes de cada estudio. El mismo DNI en dos estudios son dos clientes. | `id` | `studio_id`; `(studio_id, dni)` único |
 | `consents` | Consentimientos firmados con sus evidencias y el PDF vigente. | `id` | `(studio_id, created_at)`, `(studio_id, client_id)` |
 | `consent_health` | Cuestionario y notas de salud, aparte para cifrarlos (AF-9). | `consent_id` | `studio_id` |
@@ -44,7 +44,7 @@ Ningún dato del mockup se pierde.
 | --- | --- |
 | `studios[].id, slug, name, color, city, address, cif, phone, email, logo` | `studios.` mismo nombre |
 | `studios[].services`, `artists` | `studios.services`, `artists` (`text[]`) |
-| `studios[].salt`, `passwordHash` | `studios.salt`, `password_hash` (pasan a `studio_users` en AF-17) |
+| `studios[].salt`, `passwordHash` | `studio_users.salt`, `password_hash` del primer usuario (dueño), migración 003 |
 | `studios[].birthday` | `studios.birthday` (`jsonb`: `enabled, discount, validDays, subject, body`) |
 | `studios[].createdAt` | `studios.created_at` |
 | `clients[].id, studioId, firstName, lastName, dni, birthDate` | `clients.id, studio_id, first_name, last_name, dni, birth_date` |

@@ -7,8 +7,10 @@ import { SERVICES, isServiceKey } from './domain/content.js';
 import { birthdayEmail, sendBirthday } from './domain/email.js';
 import type { Mailer } from './domain/email.js';
 import { qrSvg } from './domain/qr.js';
-import type { Client, Studio } from './domain/types.js';
-import { checkPassword, daysToBirthday, norm, str, todayIso } from './domain/util.js';
+import type { Client, Studio, StudioUser } from './domain/types.js';
+import { authenticate, can, createEmployee, LOGIN_ERROR } from './domain/users.js';
+import type { Permission } from './domain/users.js';
+import { daysToBirthday, norm, str, todayIso } from './domain/util.js';
 import { HttpError, clientIp, html, json, parseCookies, readForm, redirect, send, sendPdf, serveStatic } from './http/http.js';
 import type { MemorySessions } from './http/sessions.js';
 import type { PdfStorage, Store } from './storage/store.js';
@@ -23,6 +25,8 @@ export interface AppDeps {
   mailer: Mailer;
   sessions: MemorySessions;
   log?: (msg: string) => void;
+  /** Correos de las cuentas de la demo, para la pista de la pantalla de acceso (solo con DEMO_DATA). */
+  demoEmails?: string[];
 }
 
 // Mensajes cortos tras una acción (?msg=clave)
@@ -31,7 +35,26 @@ const FLASH: Record<string, Flash> = {
   ajustes: { type: 'ok', text: 'Ajustes guardados.' },
   cumple_cfg: { type: 'ok', text: 'Configuración de cumpleaños guardada.' },
   cumple_ok: { type: 'ok', text: 'Felicitación enviada. La tienes en «Correos enviados».' },
+  usuario: { type: 'ok', text: 'Empleado dado de alta. Ya puede entrar con su correo.' },
+  baja: { type: 'ok', text: 'Acceso retirado.' },
+  alta: { type: 'ok', text: 'Acceso reactivado.' },
 };
+
+// Permiso que exige cada sección del panel (las que no aparecen, como el resumen, son para todos).
+const SECTION_PERMISSION: Array<[RegExp, Permission]> = [
+  [/^\/panel\/consentimientos(\/|$)/, 'consentimientos'],
+  [/^\/panel\/clientes\/\w+\/cumpleanos$/, 'correos'],
+  [/^\/panel\/clientes(\/|$)/, 'clientes'],
+  [/^\/panel\/qr$/, 'qr'],
+  [/^\/panel\/cumpleanos(\/|$)/, 'cumpleanos'],
+  [/^\/panel\/correos(\/|$)/, 'correos'],
+  [/^\/panel\/ajustes$/, 'ajustes'],
+  [/^\/panel\/usuarios(\/|$)/, 'usuarios'],
+];
+
+export function permissionFor(path: string): Permission | null {
+  return SECTION_PERMISSION.find(([re]) => re.test(path))?.[1] ?? null;
+}
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 
@@ -93,17 +116,14 @@ export function createApp(deps: AppDeps): Handler {
     }
 
     // --- Acceso al panel
-    if (method === 'GET' && p === '/panel/login') {
-      return html(res, pub.login(await store.listStudios(), { slug: url.searchParams.get('estudio'), demo: config.demo }));
-    }
+    const demoEmails = config.demo ? (deps.demoEmails ?? []) : [];
+    if (method === 'GET' && p === '/panel/login') return html(res, pub.login({ demoEmails }));
     if (method === 'POST' && p === '/panel/login') {
       const body = await readForm(req);
-      const slug = str(body.slug, 80);
-      const studio = await store.studioBySlug(slug);
-      if (!studio || !checkPassword(String(body.password ?? ''), studio.salt, studio.passwordHash)) {
-        return html(res, pub.login(await store.listStudios(), { error: 'Contraseña incorrecta', slug, demo: config.demo }), 401);
-      }
-      return redirect(res, '/panel', { 'Set-Cookie': sessions.start(studio.id) });
+      const email = str(body.email, 160);
+      const user = await authenticate(store, email, typeof body.password === 'string' ? body.password : '');
+      if (!user) return html(res, pub.login({ error: LOGIN_ERROR, email, demoEmails }), 401);
+      return redirect(res, '/panel', { 'Set-Cookie': sessions.start({ studioId: user.studioId, userId: user.id }) });
     }
     if (method === 'POST' && p === '/panel/logout') {
       return redirect(res, '/panel/login', { 'Set-Cookie': sessions.end(parseCookies(req).sid) });
@@ -111,22 +131,25 @@ export function createApp(deps: AppDeps): Handler {
 
     // --- Panel (requiere sesión)
     if (p === '/panel' || p.startsWith('/panel/')) {
-      const studioId = sessions.studioIdFor(parseCookies(req).sid);
-      const studio = studioId ? await store.studioById(studioId) : null;
-      if (!studio) return redirect(res, '/panel/login');
-      return handlePanel(req, res, url, p, studio);
+      const who = sessions.userFor(parseCookies(req).sid);
+      const user = who ? await store.userById(who.studioId, who.userId) : null;
+      const studio = user?.active ? await store.studioById(user.studioId) : null;
+      if (!user || !studio) return redirect(res, '/panel/login');
+      const needed = permissionFor(p);
+      if (needed && !can(user, needed)) return html(res, pub.notice('Sin permiso', 'Tu cuenta no tiene acceso a esta sección. Pídeselo al dueño del estudio.'), 403);
+      return handlePanel(req, res, url, p, studio, user);
     }
 
     return html(res, pub.notFound(), 404);
   }
 
-  async function handlePanel(req: IncomingMessage, res: ServerResponse, url: URL, p: string, studio: Studio): Promise<void> {
+  async function handlePanel(req: IncomingMessage, res: ServerResponse, url: URL, p: string, studio: Studio, user: StudioUser): Promise<void> {
     const method = req.method ?? 'GET';
     const msg = url.searchParams.get('msg');
     const clients = await store.clientsOf(studio.id);
     const clientsById: ClientsById = Object.fromEntries(clients.map((c) => [c.id, c]));
     const render = (active: NavKey, view: PanelView, flash: Flash | null = (msg && FLASH[msg]) || null): void =>
-      html(res, panel.shell(studio, active, view, flash));
+      html(res, panel.shell(studio, user, active, view, flash));
     const notFound = (): void => html(res, pub.notFound(), 404);
     const ownConsent = async (id: string) => {
       const consent = await store.consentById(id);
@@ -151,7 +174,7 @@ export function createApp(deps: AppDeps): Handler {
         marketingPct: clients.length ? Math.round((clients.filter((c) => c.marketing).length / clients.length) * 100) : 0,
         pendingAnnex: all.filter((c) => c.service !== 'piercing' && !(c.annex && c.annex.inks.length)).length,
       };
-      return render('resumen', panel.dashboard(studio, { stats, recent: all.slice(0, 8), clientsById, upcoming: upcomingBirthdays(clients, 30).slice(0, 6) }));
+      return render('resumen', panel.dashboard(studio, { stats, recent: all.slice(0, 8), clientsById, upcoming: upcomingBirthdays(clients, 30).slice(0, 6), canBirthdays: can(user, 'cumpleanos') }));
     }
 
     // Consentimientos
@@ -284,11 +307,31 @@ export function createApp(deps: AppDeps): Handler {
       return redirect(res, '/panel/ajustes?msg=ajustes');
     }
 
+    // Usuarios (solo el dueño)
+    if (method === 'GET' && p === '/panel/usuarios') return render('usuarios', panel.users({ users: await store.usersOf(studio.id), me: user }));
+    if (method === 'POST' && p === '/panel/usuarios') {
+      const body = await readForm(req);
+      const result = await createEmployee(store, studio.id, body);
+      if ('errors' in result) {
+        const values = { name: str(body.name, 80), email: str(body.email, 160) };
+        return render('usuarios', panel.users({ users: await store.usersOf(studio.id), me: user, errors: result.errors, values }), { type: 'bad', text: 'Revisa los datos del formulario.' });
+      }
+      return redirect(res, '/panel/usuarios?msg=usuario');
+    }
+    if (method === 'POST' && (r = /^\/panel\/usuarios\/(\w+)\/(baja|alta)$/.exec(p))) {
+      const target = await store.userById(studio.id, r[1] as string);
+      // Solo se gestionan empleados: el dueño no puede darse de baja a sí mismo por error.
+      if (!target || target.role !== 'empleado') return notFound();
+      target.active = r[2] === 'alta';
+      await store.saveUser(target);
+      return redirect(res, `/panel/usuarios?msg=${r[2] as string}`);
+    }
+
     return notFound();
 
     async function clientDetailView(client: Client): Promise<PanelView> {
       const mails = (await store.mailsOf(studio.id)).filter((x) => x.clientId === client.id);
-      return panel.clientDetail({ client, consents: await store.consentsOfClient(studio.id, client.id), mails, clientsById });
+      return panel.clientDetail({ client, consents: await store.consentsOfClient(studio.id, client.id), mails, clientsById, canMail: can(user, 'correos') });
     }
   }
 

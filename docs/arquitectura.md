@@ -25,6 +25,7 @@ src/
   domain/signature.ts  firma vectorial: validación, normalización, SVG y trazado para el PDF
   domain/email.ts      felicitación de cumpleaños e interfaz Mailer (simulado / Resend)
   domain/qr.ts         QR en SVG
+  domain/users.ts      cuentas, contraseñas y permisos de dueño y empleado (AF-17)
   domain/util.ts       escape HTML, ids, SHA-256, JSON canónico, contraseñas, fechas
   pdf/pdf.ts           PDF con pdf-lib
   storage/store.ts     interfaces Store y PdfStorage
@@ -73,6 +74,20 @@ siempre los mismos bytes. La verificación de integridad compara el SHA-256 del 
 
 La app no contiene datos fijos. Si `DEMO_DATA=true` y no hay datos, al arrancar se ejecuta
 `scripts/seed.ts`. En producción `DEMO_DATA` es `false` y la página de inicio no lista los estudios.
+
+### Cuentas y permisos (AF-17)
+
+Cada persona entra con su correo (único en todo el sistema) y su contraseña (scrypt con sal, mínimo 10
+caracteres). El error de acceso es siempre el mismo y tarda lo mismo exista o no el correo. Dos roles:
+
+| Sección | Dueño | Empleado |
+| --- | --- | --- |
+| Resumen, consentimientos, anexo de tintas, PDF, clientes, QR | Sí | Sí |
+| Cumpleaños, correos enviados, enviar felicitación | Sí | No |
+| Ajustes del estudio, usuarios (altas y bajas de empleados) | Sí | No |
+
+Los permisos se comprueban en el servidor por ruta (`permissionFor` en `app.ts`) y el menú solo muestra lo
+permitido. Dar de baja a un empleado le cierra el acceso al momento, aunque tenga una sesión abierta.
 
 ### Datos personales fuera de los registros
 
