@@ -60,8 +60,8 @@ describe('felicitación de cumpleaños', () => {
     await deps.store.saveStudio(studio);
     await deps.store.saveClient(client());
     await deps.store.saveClient(client({ id: 'cl_2', dni: '00000001R', marketing: false }));
-    assert.equal(await runBirthdayJob(deps), 1);
-    assert.equal(await runBirthdayJob(deps), 0);
+    assert.deepEqual(await runBirthdayJob(deps), { sent: 1, errors: 0 });
+    assert.deepEqual(await runBirthdayJob(deps), { sent: 0, errors: 0 });
     const mails = await deps.store.mailsOf(studio.id);
     assert.equal(mails.length, 1);
     assert.equal(mails[0]?.status, 'simulado');

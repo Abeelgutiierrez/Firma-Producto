@@ -5,7 +5,7 @@
 // - Todo devuelve copias: cambiar un objeto devuelto no cambia nada hasta llamar a save*().
 // - Todo lo que pertenece a un estudio se consulta con su studioId (aislamiento entre estudios).
 // - Las listas van ordenadas de más reciente a más antiguo (createdAt descendente).
-import type { AccessEntry, AccessRecord, Client, Consent, CopyLink, Mail, PasswordReset, Studio, StudioUser } from '../domain/types.js';
+import type { AccessEntry, AccessRecord, Client, Consent, CopyLink, JobRun, Mail, PasswordReset, Studio, StudioUser } from '../domain/types.js';
 
 export interface Store {
   listStudios(): Promise<Studio[]>;
@@ -35,6 +35,21 @@ export interface Store {
   /** ¿Se envió ya la felicitación automática (no manual) de ese año? */
   birthdayMailSent(clientId: string, year: number): Promise<boolean>;
   saveMail(mail: Mail): Promise<void>;
+  /**
+   * Reserva la felicitación automática de un cliente y año (AF-15). Devuelve el número de intento, o null si otra
+   * instancia ya la tiene, ya se envió o se agotaron los intentos. Solo la primera vez o para reintentar un error
+   * cuyo momento ha llegado (o una reserva abandonada antes de staleBefore, p. ej. por un reinicio a medias).
+   */
+  claimBirthday(c: { studioId: string; clientId: string; year: number }, now: Date, opts: { maxAttempts: number; staleBefore: Date }): Promise<number | null>;
+  /** Cierra la reserva: enviado, o error con su motivo y cuándo reintentar (null: no se reintenta más). */
+  finishBirthday(clientId: string, year: number, r: { status: 'enviado' | 'error'; mailId: string | null; error?: string; nextAttemptAt?: Date | null }, now: Date): Promise<void>;
+
+  /** Estado de las tareas programadas (AF-15). No es de ningún estudio. */
+  startJobRun(job: string, now: Date): Promise<number>;
+  finishJobRun(id: number, r: { status: JobRun['status']; sent: number; errors: number; error?: string | null }, now: Date): Promise<void>;
+  lastJobRun(job: string): Promise<JobRun | null>;
+  purgeJobRuns(before: Date): Promise<void>;
+
   /** Correos ligados a un consentimiento (copias al cliente), del más reciente al más antiguo. */
   mailsOfConsent(studioId: string, consentId: string): Promise<Mail[]>;
 

@@ -3,7 +3,7 @@
 // y las listas van de más reciente a más antiguo.
 import { KeyRing } from '../crypto/keys.js';
 import type { Db, Queryable } from '../db/db.js';
-import type { AccessEntry, AccessRecord, Annex, BirthdayConfig, Checks, Client, Consent, CopyLink, HealthAnswers, PasswordReset, Ink, Mail, MinorData, Role, ServiceKey, Signature, Studio, StudioUser } from '../domain/types.js';
+import type { AccessEntry, AccessRecord, Annex, BirthdayConfig, Checks, Client, Consent, CopyLink, HealthAnswers, JobRun, PasswordReset, Ink, Mail, MinorData, Role, ServiceKey, Signature, Studio, StudioUser } from '../domain/types.js';
 import type { Store } from './store.js';
 
 /** Cómo se guardan los datos de salud. consentId liga el dato a su consentimiento. */
@@ -303,6 +303,47 @@ export class PgStore implements Store {
     } : null;
   }
 
+  async claimBirthday(c: { studioId: string; clientId: string; year: number }, now: Date, opts: { maxAttempts: number; staleBefore: Date }): Promise<number | null> {
+    // Una sola sentencia: con varias instancias, Postgres bloquea la fila y la segunda ya ve la reserva de la primera.
+    const rows = await this.db.query<{ attempts: number }>(
+      `INSERT INTO birthday_sends (client_id, year, studio_id, status, attempts, claimed_at, updated_at)
+       VALUES ($1, $2, $3, 'pendiente', 1, $4, $4)
+       ON CONFLICT (client_id, year) DO UPDATE SET status = 'pendiente', attempts = birthday_sends.attempts + 1,
+         claimed_at = $4, updated_at = $4, next_attempt_at = NULL
+       WHERE birthday_sends.attempts < $5 AND (
+         (birthday_sends.status = 'error' AND birthday_sends.next_attempt_at IS NOT NULL AND birthday_sends.next_attempt_at <= $4)
+         OR (birthday_sends.status = 'pendiente' AND birthday_sends.claimed_at < $6))
+       RETURNING attempts`,
+      [c.clientId, c.year, c.studioId, now.toISOString(), opts.maxAttempts, opts.staleBefore.toISOString()]);
+    return rows[0] ? Number(rows[0].attempts) : null;
+  }
+  async finishBirthday(clientId: string, year: number, r: { status: 'enviado' | 'error'; mailId: string | null; error?: string; nextAttemptAt?: Date | null }, now: Date): Promise<void> {
+    await this.db.query(
+      `UPDATE birthday_sends SET status = $3, mail_id = $4, last_error = $5, next_attempt_at = $6, updated_at = $7
+       WHERE client_id = $1 AND year = $2`,
+      [clientId, year, r.status, r.mailId, r.error ?? null, r.nextAttemptAt ? r.nextAttemptAt.toISOString() : null, now.toISOString()]);
+  }
+
+  async startJobRun(job: string, now: Date): Promise<number> {
+    const rows = await this.db.query<{ id: number | string }>(
+      "INSERT INTO job_runs (job, started_at, status) VALUES ($1, $2, 'en_curso') RETURNING id", [job, now.toISOString()]);
+    return Number(rows[0]?.id);
+  }
+  async finishJobRun(id: number, r: { status: JobRun['status']; sent: number; errors: number; error?: string | null }, now: Date): Promise<void> {
+    await this.db.query('UPDATE job_runs SET finished_at = $2, status = $3, sent = $4, errors = $5, error = $6 WHERE id = $1',
+      [id, now.toISOString(), r.status, r.sent, r.errors, r.error ?? null]);
+  }
+  async lastJobRun(job: string): Promise<JobRun | null> {
+    const [r] = await this.db.query<Row>('SELECT * FROM job_runs WHERE job = $1 ORDER BY started_at DESC, id DESC LIMIT 1', [job]);
+    return r ? {
+      id: Number(r.id), job: s(r.job), startedAt: iso(r.started_at), finishedAt: isoOrNull(r.finished_at),
+      status: r.status as JobRun['status'], sent: Number(r.sent), errors: Number(r.errors), error: (r.error as string | null) ?? null,
+    } : null;
+  }
+  async purgeJobRuns(before: Date): Promise<void> {
+    await this.db.query('DELETE FROM job_runs WHERE started_at < $1', [before.toISOString()]);
+  }
+
   async usePasswordResets(userId: string, now: Date): Promise<void> {
     await this.db.query('UPDATE password_resets SET used_at = $2 WHERE user_id = $1 AND used_at IS NULL', [userId, now.toISOString()]);
   }
@@ -312,6 +353,6 @@ export class PgStore implements Store {
   }
 
   async reset(): Promise<void> {
-    await this.db.exec('TRUNCATE studios CASCADE');
+    await this.db.exec('TRUNCATE studios, job_runs CASCADE');
   }
 }

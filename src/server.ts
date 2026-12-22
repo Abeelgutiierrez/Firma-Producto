@@ -62,13 +62,20 @@ async function main(): Promise<void> {
     else console.log(`  Dirección pública:   ${config.publicUrl}`);
     console.log(`  Panel del estudio:   http://localhost:${config.port}/panel`);
     console.log('  ─────────────────────────────────────────────\n');
-    runBirthdayJob(commercial)
-      .then((sent) => { if (sent) console.log(`  🎂 ${sent} felicitación(es) de cumpleaños enviada(s) hoy.`); })
-      .catch((err: unknown) => console.error(err));
+    birthdays();
   });
 
-  // Revisión de cumpleaños cada hora (AF-15 la hará fiable con varias instancias y reinicios).
-  setInterval(() => { runBirthdayJob(commercial).catch((err: unknown) => console.error(err)); }, 3600000).unref();
+  // Revisión de cumpleaños al arrancar y cada 15 minutos (AF-15). Es segura con varias instancias y reinicios:
+  // la base reserva cada felicitación (cliente + año) y los errores se reintentan a los 30 y 60 minutos.
+  function birthdays(): void {
+    runBirthdayJob(commercial)
+      .then(({ sent, errors }) => {
+        if (sent) console.log(`  🎂 ${sent} felicitación(es) de cumpleaños enviada(s).`);
+        if (errors) console.error(`  ✖ ${errors} felicitación(es) de cumpleaños con error: se reintentarán (ver «Correos enviados»).`);
+      })
+      .catch((err: unknown) => console.error('Revisión de cumpleaños fallida:', err));
+  }
+  setInterval(birthdays, 15 * 60000).unref();
 
   const stop = (): void => { server.close(() => { void db.close().finally(() => process.exit(0)); }); };
   process.on('SIGTERM', stop);
