@@ -18,6 +18,7 @@
     "keys:rotate": "tsx scripts/keys.ts rotate",
     "estudio": "tsx scripts/estudios.ts",
     "alerta": "tsx scripts/alerta.ts",
+    "conservacion": "tsx scripts/conservacion.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",

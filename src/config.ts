@@ -2,6 +2,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { RetentionPolicy } from './storage/retention.js';
+import { parseRetention } from './storage/retention.js';
 
 export interface Config {
   port: number;
@@ -29,6 +31,8 @@ export interface Config {
   alertWebhookUrl: string;
   /** Nombre del entorno en los avisos (producción, pruebas…). */
   environment: string;
+  /** Plazos de conservación (AF-25), de RETENTION. Sin definir: solo se limpia lo técnico caducado. */
+  retention: RetentionPolicy;
 }
 
 /** Carga un fichero .env sencillo sin pisar variables ya definidas. */
@@ -60,6 +64,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mailFromName: env.MAIL_FROM_NAME || 'ANAX Firma',
     alertEmail: env.ALERT_EMAIL || '',
     alertWebhookUrl: env.ALERT_WEBHOOK_URL || '',
+    retention: parseRetention(env.RETENTION),
     environment: env.APP_ENV || (env.NODE_ENV === 'production' ? 'producción' : 'desarrollo'),
   };
 }
