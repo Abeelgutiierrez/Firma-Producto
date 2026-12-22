@@ -9,7 +9,7 @@ import { createApp } from '../../src/app.js';
 import { readConfig } from '../../src/config.js';
 import { SimulatedMailer } from '../../src/domain/email.js';
 import { sha256 } from '../../src/domain/util.js';
-import { MemorySessions } from '../../src/http/sessions.js';
+import { DbSessions } from '../../src/http/sessions.js';
 import { testDeps, minorBody, TEST_PASSWORD, testStudio, testUser, validBody } from '../helpers.js';
 
 const deps = await testDeps();
@@ -35,7 +35,7 @@ before(async () => {
   await deps.store.saveStudio(studio);
   await deps.store.saveUser(owner);
   const config = { ...readConfig({}), publicUrl: 'https://firma.example', publicDir: path.resolve('public') };
-  const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new MemorySessions(), log: () => {} });
+  const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new DbSessions(deps.db, { secure: false }), log: () => {} });
   server = http.createServer((rq, rs) => { void handler(rq, rs); });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
