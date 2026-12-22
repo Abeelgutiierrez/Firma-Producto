@@ -24,6 +24,11 @@ export interface Config {
   /** Remitente verificado en Brevo (dominio propio, AF-13), p. ej. avisos@dominio. */
   mailFrom: string;
   mailFromName: string;
+  /** Avisos al equipo (AF-31): correo y/o webhook. Vacíos: los avisos solo quedan en el registro. */
+  alertEmail: string;
+  alertWebhookUrl: string;
+  /** Nombre del entorno en los avisos (producción, pruebas…). */
+  environment: string;
 }
 
 /** Carga un fichero .env sencillo sin pisar variables ya definidas. */
@@ -53,6 +58,9 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     brevoApiKey: env.BREVO_API_KEY || '',
     mailFrom: env.MAIL_FROM || '',
     mailFromName: env.MAIL_FROM_NAME || 'ANAX Firma',
+    alertEmail: env.ALERT_EMAIL || '',
+    alertWebhookUrl: env.ALERT_WEBHOOK_URL || '',
+    environment: env.APP_ENV || (env.NODE_ENV === 'production' ? 'producción' : 'desarrollo'),
   };
 }
 

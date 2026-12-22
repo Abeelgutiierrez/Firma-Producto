@@ -1,6 +1,8 @@
 // Envío de correos (AF-12). Todos los correos de la app pasan por deliver(): cumpleaños, copia al cliente,
 // recuperación de contraseña e invitaciones. Cambiar de proveedor solo exige otra clase Mailer y sus variables.
 import type { Config } from '../config.js';
+import type { Alerter } from '../ops/alerts.js';
+import { scrub } from '../ops/log.js';
 import type { Store } from '../storage/store.js';
 import type { Mail, MailKind, MailStatus } from './types.js';
 import { id, madridDate } from './util.js';
@@ -95,6 +97,8 @@ export interface DeliverInput extends OutgoingMail {
 export interface MailDeps {
   store: Store;
   mailer: Mailer;
+  /** Avisos al equipo si falla un envío (AF-31). */
+  alerts?: Alerter;
 }
 
 /**
@@ -119,6 +123,11 @@ export async function deliver(deps: MailDeps, input: DeliverInput): Promise<Mail
     ...(result.error ? { error: result.error } : {}),
   };
   await deps.store.saveMail(mail);
+  if (result.status === 'error' && deps.alerts) {
+    // Sin destinatario ni asunto: solo el tipo, los identificadores y el motivo depurado.
+    await deps.alerts.alert(`correo:${input.kind}`, `Fallan los envíos de correo (${input.kind})`,
+      `Correo ${mail.id} del estudio ${input.studioId} con estado «error» vía ${deps.mailer.provider}.\nMotivo: ${scrub(result.error ?? 'desconocido')}\nEl correo queda en «Correos enviados» del estudio. Más avisos de este tipo, como mucho uno por hora.`).catch(() => {});
+  }
   await deps.store.logAccess({ studioId: input.studioId, userId: input.userId ?? null, action: 'enviar_correo', target: input.clientId ?? mail.id, ip: input.ip ?? null });
   return mail;
 }
