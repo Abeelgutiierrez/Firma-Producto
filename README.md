@@ -20,7 +20,19 @@ cp .env.example .env      # deja DEMO_DATA=true para tener datos ficticios
 npm run dev               # http://localhost:3000 · panel en /panel (demo: contraseña demo1234)
 ```
 
-Para volver a cargar los datos de demostración (borra los actuales): `npm run seed`.
+## Datos de demostración
+
+`npm run seed` (o `npm run reset`) borra todos los datos y carga dos estudios ficticios, con clientes y
+consentimientos firmados y fechas relativas a hoy (siempre hay cumpleaños próximos). Contraseña: `demo1234`.
+
+Para no borrar nunca datos reales:
+
+- solo se ejecuta con `DEMO_DATA=true`;
+- se niega si la base tiene algún estudio que no sea de la demo;
+- fuera del modo demo, la app no arranca si algún estudio tiene la contraseña de la demo.
+
+Con `DEMO_DATA=true` y la base vacía, la app carga la demo sola al arrancar. Las pruebas de extremo a
+extremo (`test/e2e/seed.test.ts`) usan estos mismos datos.
 
 ## Comandos
 
@@ -32,7 +44,7 @@ Para volver a cargar los datos de demostración (borra los actuales): `npm run s
 | `npm run lint` | ESLint. |
 | `npm test` | Pruebas unitarias y de extremo a extremo (`node:test`). |
 | `npm run check` | Todo lo anterior, igual que el CI. |
-| `npm run seed` | Borra los datos y carga la demo ficticia. |
+| `npm run seed` | Borra los datos y carga la demo ficticia (solo con `DEMO_DATA=true`). |
 
 ## Variables de entorno
 
