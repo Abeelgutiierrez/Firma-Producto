@@ -2,6 +2,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { baseUrl } from './config.js';
 import type { Config } from './config.js';
+import type { KeyRing } from './crypto/keys.js';
 import { consentPdf, createConsent, PdfIntegrityError, PUBLIC_LINK_DAYS, publicLinkExpired, updateAnnex, verifyPdf } from './domain/consents.js';
 import { SERVICES, isServiceKey } from './domain/content.js';
 import { changePassword, completeReset, requestReset, RESET_SENT, userForReset } from './domain/passwords.js';
@@ -9,6 +10,7 @@ import { COPY_LINK_DAYS, COPY_TOKEN_RE, copyLinkExpired, hashCopyToken, sendCopy
 import { birthdayEmail, sendBirthday } from './domain/email.js';
 import type { Mailer } from './domain/email.js';
 import { qrSvg } from './domain/qr.js';
+import { unsubscribe, verifyUnsubscribeToken } from './domain/unsubscribe.js';
 import type { AccessAction, Client, Studio, StudioUser } from './domain/types.js';
 import { authenticate, can, createEmployee, LOGIN_ERROR } from './domain/users.js';
 import type { Permission } from './domain/users.js';
@@ -28,6 +30,8 @@ export interface AppDeps {
   config: Config;
   store: Store;
   pdfs: PdfStorage;
+  /** Claves (DATA_KEYS): aquí solo firman los enlaces de baja (AF-14). */
+  keys: KeyRing;
   mailer: Mailer;
   sessions: DbSessions;
   limiter: RateLimiter;
@@ -55,6 +59,7 @@ const FLASH: Record<string, Flash> = {
   copia_error: { type: 'bad', text: 'No se ha podido enviar la copia. Revisa el motivo en «Copia al cliente» y vuelve a intentarlo.' },
   usuario: { type: 'ok', text: 'Empleado dado de alta. Ya puede entrar con su correo.' },
   baja: { type: 'ok', text: 'Acceso retirado.' },
+  promo_baja: { type: 'ok', text: 'Baja de las promociones registrada. No recibirá más correos comerciales.' },
   alta: { type: 'ok', text: 'Acceso reactivado.' },
 };
 
@@ -85,7 +90,7 @@ export function createApp(deps: AppDeps): Handler {
   };
   const log = deps.log ?? ((msg: string) => console.log(msg));
   const background = deps.background ?? ((task: Promise<unknown>) => { void task; });
-  const mailDeps = { store, mailer: deps.mailer, baseUrl: baseUrl(config) };
+  const mailDeps = { store, mailer: deps.mailer, baseUrl: baseUrl(config), keys: deps.keys };
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://local');
@@ -96,6 +101,20 @@ export function createApp(deps: AppDeps): Handler {
 
     if (method === 'GET' && p.startsWith('/static/')) return serveStatic(res, config.publicDir, p.slice(8));
     if (method === 'GET' && p === '/health') return json(res, { ok: true });
+
+    // Baja de las promociones (AF-14). Va antes de la comprobación de origen: el POST de «un clic» lo manda el
+    // programa de correo (RFC 8058) desde sus servidores. No necesita CSRF: el propio token firmado es el permiso.
+    if ((method === 'GET' || method === 'POST') && (r = /^\/baja\/([\w.-]+)$/.exec(p))) {
+      const ids = verifyUnsubscribeToken(deps.keys, r[1] as string);
+      const client = ids ? await store.clientById(ids.studioId, ids.clientId) : null;
+      const studio = client ? await store.studioById(client.studioId) : null;
+      if (!client || !studio) return html(res, pub.notice('Enlace no válido', 'Este enlace de baja no es correcto. Si quieres dejar de recibir promociones, responde al correo con la palabra BAJA.'), 404);
+      if (method === 'GET') return html(res, pub.unsubscribePage(studio, { action: p, done: !client.marketing }));
+      const body = await readForm(req);
+      const source = body['List-Unsubscribe'] === 'One-Click' ? 'cabecera' : 'enlace';
+      await unsubscribe(store, client, source, { ip: ipOf(req) });
+      return html(res, pub.unsubscribePage(studio, { action: p, done: true }));
+    }
 
     // Ningún POST desde otra web (CSRF): ni el formulario público ni el panel.
     if (method === 'POST' && !sameOrigin(req)) return html(res, pub.notice('Petición rechazada', 'Este formulario solo se puede enviar desde la propia web.'), 403);
@@ -360,10 +379,18 @@ export function createApp(deps: AppDeps): Handler {
       return render('clientes', await clientDetailView(client));
     }
 
+    // Baja de las promociones desde el panel, p. ej. si el cliente la pide respondiendo BAJA o en persona (AF-14).
+    if (method === 'POST' && (r = /^\/panel\/clientes\/(\w+)\/baja-promociones$/.exec(p))) {
+      const client = clientsById[r[1] as string];
+      if (!client) return notFound();
+      await unsubscribe(store, client, 'panel', { userId: user.id, ip: ipOf(req) });
+      return redirect(res, `/panel/clientes/${client.id}?msg=promo_baja`);
+    }
+
     if (method === 'POST' && (r = /^\/panel\/clientes\/(\w+)\/cumpleanos$/.exec(p))) {
       const client = clientsById[r[1] as string];
       if (!client) return notFound();
-      const result = await sendBirthday(deps, studio, client, { manual: true, userId: user.id, ip: ipOf(req) });
+      const result = await sendBirthday(mailDeps, studio, client, { manual: true, userId: user.id, ip: ipOf(req) });
       if ('error' in result) {
         const flash: Flash = { type: 'bad', text: result.error };
         if (url.searchParams.get('volver') === 'cumpleanos') return render('cumpleanos', await birthdaysView(studio, clients), flash);
@@ -399,7 +426,7 @@ export function createApp(deps: AppDeps): Handler {
     }
     if (method === 'GET' && p === '/panel/cumpleanos/vista-previa') {
       const sample = clients.find((c) => c.marketing) ?? { firstName: 'Laura' };
-      return html(res, birthdayEmail(studio, sample).html);
+      return html(res, birthdayEmail(studio, sample, `${baseUrl(config)}/baja/vista-previa`).html);
     }
 
     // Correos

@@ -50,7 +50,7 @@ export interface StudioUser {
 
 /** Acciones que quedan en el registro de accesos (AF-22). */
 export type AccessAction = 'ver_consentimiento' | 'ver_pdf' | 'descargar_pdf' | 'editar_anexo' | 'verificar_integridad'
-  | 'ver_cliente' | 'enviar_correo' | 'ver_correo' | 'descarga_cliente' | 'cambiar_contrasena' | 'restablecer_contrasena';
+  | 'ver_cliente' | 'enviar_correo' | 'ver_correo' | 'descarga_cliente' | 'cambiar_contrasena' | 'restablecer_contrasena' | 'baja_comercial';
 
 /** Entrada del registro. Sin datos de salud ni contenido: solo quién, qué, sobre qué id y cuándo. */
 export interface AccessEntry {
@@ -69,6 +69,12 @@ export interface AccessRecord extends AccessEntry {
   userName: string | null;
 }
 
+/**
+ * Origen del último cambio del permiso de promociones: el formulario de consentimiento, el enlace de baja
+ * del correo, el botón de baja del programa de correo (List-Unsubscribe) o el panel (p. ej. si responde BAJA).
+ */
+export type MarketingSource = 'formulario' | 'enlace' | 'cabecera' | 'panel';
+
 export interface Client {
   id: string;
   studioId: string;
@@ -81,6 +87,8 @@ export interface Client {
   address: string;
   marketing: boolean;
   marketingAt: string | null;
+  /** De dónde salió el último cambio del permiso de promociones (AF-14). */
+  marketingSource: MarketingSource | null;
   createdAt: string;
   updatedAt: string;
 }

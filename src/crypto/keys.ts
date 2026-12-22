@@ -70,6 +70,16 @@ export class KeyRing {
     return Buffer.concat([decipher.update(Buffer.from(ct, 'base64')), decipher.final()]);
   }
 
+  /**
+   * Clave para firmar (HMAC) derivada con HKDF de la clave indicada (por defecto, la vigente), distinta para
+   * cada uso. Así un enlace firmado no revela nada de la clave de cifrado. null si esa clave ya no está.
+   */
+  macKey(purpose: string, keyId = this.current.id): Buffer | null {
+    const key = this.byId.get(keyId);
+    if (!key) return null;
+    return Buffer.from(crypto.hkdfSync('sha256', key, Buffer.alloc(0), `anax-firma:${purpose}`, 32));
+  }
+
   /** Identificador de la clave con la que se cifró un dato. */
   static keyIdOf(stored: string): string | undefined {
     return stored.split('.')[1];

@@ -70,6 +70,7 @@ function toClient(r: Row): Client {
     id: s(r.id), studioId: s(r.studio_id), firstName: s(r.first_name), lastName: s(r.last_name),
     dni: s(r.dni), birthDate: s(r.birth_date), email: s(r.email), phone: s(r.phone), address: s(r.address),
     marketing: r.marketing === true, marketingAt: isoOrNull(r.marketing_at),
+    marketingSource: (r.marketing_source as Client['marketingSource'] | null) ?? null,
     createdAt: iso(r.created_at), updatedAt: iso(r.updated_at),
   };
 }
@@ -193,13 +194,13 @@ export class PgStore implements Store {
   }
   async saveClient(c: Client): Promise<void> {
     await this.db.query(
-      `INSERT INTO clients (id, studio_id, first_name, last_name, dni, birth_date, email, phone, address, marketing, marketing_at, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+      `INSERT INTO clients (id, studio_id, first_name, last_name, dni, birth_date, email, phone, address, marketing, marketing_at, created_at, updated_at, marketing_source)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
        ON CONFLICT (id) DO UPDATE SET first_name = $3, last_name = $4, dni = $5, birth_date = $6, email = $7, phone = $8,
-         address = $9, marketing = $10, marketing_at = $11, updated_at = $13
+         address = $9, marketing = $10, marketing_at = $11, updated_at = $13, marketing_source = $14
        WHERE clients.studio_id = $2`,
       [c.id, c.studioId, c.firstName, c.lastName, c.dni, c.birthDate, c.email, c.phone, c.address, c.marketing,
-        c.marketingAt, c.createdAt, c.updatedAt],
+        c.marketingAt, c.createdAt, c.updatedAt, c.marketingSource],
     );
   }
 

@@ -87,7 +87,7 @@ describe('PgStore (AF-8)', () => {
     assert.ok(client?.marketing);
     const year = new Date().getFullYear();
     assert.equal(await deps.store.birthdayMailSent(client.id, year), false);
-    const r = await sendBirthday({ ...deps, mailer: new SimulatedMailer() }, studio, client, { manual: false });
+    const r = await sendBirthday({ ...deps, mailer: new SimulatedMailer(), baseUrl: 'https://firma.example' }, studio, client, { manual: false });
     assert.ok('msg' in r);
     assert.equal(await deps.store.birthdayMailSent(client.id, year), true);
     assert.deepEqual(await deps.store.mailById(studio.id, r.msg.id), r.msg);

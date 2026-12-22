@@ -1,10 +1,12 @@
 // Correos automáticos (felicitación de cumpleaños con descuento).
 // El envío pasa siempre por deliver() (mailer.ts): Brevo en producción, bandeja simulada en desarrollo.
 import crypto from 'node:crypto';
+import type { KeyRing } from '../crypto/keys.js';
 import { brandColor, brandedEmail } from './email-layout.js';
 import { deliver } from './mailer.js';
 import type { MailDeps } from './mailer.js';
 import type { Client, Mail, Studio } from './types.js';
+import { unsubscribeHeaders, unsubscribeToken, unsubscribeUrl } from './unsubscribe.js';
 import { daysToBirthday, esc, fmtLongDate, todayIso } from './util.js';
 
 
@@ -17,7 +19,8 @@ function fill(template: string, vars: Record<string, string>): string {
   return String(template || '').replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? (vars[k] as string) : m));
 }
 
-export function birthdayEmail(studio: Studio, client: Pick<Client, 'firstName'>, now = new Date()): { subject: string; html: string; code: string; validUntil: string } {
+/** unsubUrl: enlace de baja de un clic de este cliente (AF-14). */
+export function birthdayEmail(studio: Studio, client: Pick<Client, 'firstName'>, unsubUrl: string, now = new Date()): { subject: string; html: string; code: string; validUntil: string } {
   const cfg = studio.birthday;
   const code = couponCode(client);
   const until = new Date(now.getTime() + cfg.validDays * 86400000);
@@ -43,7 +46,7 @@ ${paragraphs}
 <div style="font-size:12px;color:#6b6b76;margin-top:6px">Válido hasta el ${esc(vars.caducidad)}</div>
 </div></td></tr>
 <tr><td style="padding:0 28px 28px;font-size:12px;color:#8a8a94;line-height:1.5">
-Recibes este correo porque aceptaste recibir comunicaciones de ${esc(studio.name)}. Si no quieres recibir más, responde a este correo con la palabra BAJA.
+Recibes este correo porque aceptaste recibir comunicaciones de ${esc(studio.name)}. Si no quieres recibir más, <a href="${esc(unsubUrl)}" style="color:#6b6b76">date de baja con un clic</a>.
 </td></tr>`);
   return { subject, html, code, validUntil: todayIso(until) };
 }
@@ -51,12 +54,20 @@ Recibes este correo porque aceptaste recibir comunicaciones de ${esc(studio.name
 export { BrevoMailer, SimulatedMailer, deliver, mailerFor } from './mailer.js';
 export type { MailDeps, Mailer } from './mailer.js';
 
+/** Lo que necesita un correo comercial: además del envío, la dirección pública y las claves del enlace de baja. */
+export interface CommercialDeps extends MailDeps {
+  baseUrl: string;
+  keys: KeyRing;
+}
+
 /** Crea y entrega la felicitación. Devuelve { error } si no se puede enviar. */
-export async function sendBirthday(deps: MailDeps, studio: Studio, client: Client, { manual = false, now = new Date(), userId = null as string | null, ip = null as string | null } = {}): Promise<{ error: string } | { msg: Mail }> {
+export async function sendBirthday(deps: CommercialDeps, studio: Studio, client: Client, { manual = false, now = new Date(), userId = null as string | null, ip = null as string | null } = {}): Promise<{ error: string } | { msg: Mail }> {
   if (!client.marketing) return { error: `${client.firstName} no ha aceptado recibir comunicaciones comerciales, así que no se le puede enviar (RGPD).` };
   if (!client.email) return { error: `${client.firstName} no tiene correo electrónico.` };
-  const mail = birthdayEmail(studio, client, now);
+  const unsubUrl = unsubscribeUrl(deps.baseUrl, unsubscribeToken(deps.keys, client));
+  const mail = birthdayEmail(studio, client, unsubUrl, now);
   const msg = await deliver(deps, {
+    headers: unsubscribeHeaders(unsubUrl),
     studioId: studio.id, clientId: client.id, kind: 'cumpleaños', manual, to: client.email, subject: mail.subject, html: mail.html,
     ...(studio.email ? { replyTo: studio.email } : {}), code: mail.code, validUntil: mail.validUntil, now, userId, ip,
   });
@@ -64,7 +75,7 @@ export async function sendBirthday(deps: MailDeps, studio: Studio, client: Clien
 }
 
 /** Revisión automática: felicita a quien cumpla hoy (una vez al año). */
-export async function runBirthdayJob(deps: MailDeps, now = new Date()): Promise<number> {
+export async function runBirthdayJob(deps: CommercialDeps, now = new Date()): Promise<number> {
   let sent = 0;
   for (const studio of await deps.store.listStudios()) {
     if (!studio.birthday.enabled) continue;

@@ -52,6 +52,14 @@ describe('proveedor de correo (AF-12)', () => {
     });
   });
 
+  it('Brevo recibe las cabeceras List-Unsubscribe de los correos comerciales (AF-14)', async () => {
+    const { fn, calls } = fakeFetch(201);
+    const mailer = new BrevoMailer('clave-ficticia', { email: 'avisos@anax.example', name: 'ANAX Firma' }, fn);
+    const headers = { 'List-Unsubscribe': '<https://firma.example/baja/x>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' };
+    await mailer.send({ to: 'cliente@persona.example', subject: 'Hola', html: '<p>Hola</p>', headers });
+    assert.deepEqual((JSON.parse(String(calls[0]?.init.body)) as { headers: unknown }).headers, headers);
+  });
+
   it('un rechazo o un fallo de red de Brevo se devuelve como error, sin lanzar y sin la clave', async () => {
     const rejected = await new BrevoMailer('clave-ficticia', { email: 'a@b.example', name: 'A' }, fakeFetch(401, '{"code":"unauthorized"}').fn)
       .send({ to: 'c@d.example', subject: 's', html: 'h' });

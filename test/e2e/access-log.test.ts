@@ -72,7 +72,7 @@ describe('registro de accesos (AF-22)', () => {
     assert.equal((await get(cookie, `/panel/clientes/${consent.clientId}`)).status, 200);
     const client = await deps.store.clientById(studio.id, consent.clientId);
     assert.ok(client);
-    const sent = await sendBirthday({ ...deps, mailer: new SimulatedMailer() }, studio, client, { manual: true, userId: owner.id });
+    const sent = await sendBirthday({ ...deps, mailer: new SimulatedMailer(), baseUrl: 'https://firma.example' }, studio, client, { manual: true, userId: owner.id });
     assert.ok('msg' in sent);
     assert.equal((await get(cookie, `/panel/correos/${sent.msg.id}`)).status, 200);
     assert.deepEqual(await actions(consent.clientId), ['ver_cliente', 'enviar_correo']);

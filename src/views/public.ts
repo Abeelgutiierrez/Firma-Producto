@@ -251,6 +251,32 @@ export function copyPage(studio: Studio, consent: Consent, pdfHref: string, expi
   return page({ title: `Tu copia · ${studio.name}`, body, accent: studio.color });
 }
 
+/**
+ * Baja de las promociones (AF-14), con la marca del estudio. Pide un clic en el botón en vez de dar de baja al
+ * abrir el enlace: los antivirus de correo abren los enlaces solos y darían de baja a quien no lo ha pedido.
+ */
+export function unsubscribePage(studio: Studio, { action, done }: { action: string; done: boolean }): string {
+  const card = done
+    ? `<div class="pub-card done">
+        <div class="tick">${icons.check}</div>
+        <h2>Te has dado de baja</h2>
+        <p>No volverás a recibir promociones ni la felicitación de cumpleaños de ${esc(studio.name)}.</p>
+        <p class="muted">Seguirás recibiendo, si los pides, los correos necesarios del servicio, como la copia de tus consentimientos. Si cambias de opinión, puedes volver a aceptar las promociones en tu próximo consentimiento.</p>
+      </div>`
+    : `<div class="pub-card">
+        <h2>Darte de baja de las promociones</h2>
+        <p>Dejarás de recibir promociones y la felicitación de cumpleaños de ${esc(studio.name)} por correo electrónico.</p>
+        <form method="post" action="${esc(action)}"><button class="btn block lg">Darme de baja</button></form>
+        <p class="muted" style="margin-top:14px">Los correos del servicio, como la copia de tus consentimientos, no cambian.</p>
+      </div>`;
+  const body = `
+  <div class="public">
+    ${pubHead(studio)}
+    <div class="pub-wrap">${card}</div>
+  </div>`;
+  return page({ title: `Baja de promociones · ${studio.name}`, body, accent: studio.color });
+}
+
 /** Enlace de copia caducado: cómo pedirla al estudio. */
 export function copyExpired(studio: Studio, days: number): string {
   const contact = [studio.phone, studio.email].filter(Boolean);

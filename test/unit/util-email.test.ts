@@ -34,20 +34,20 @@ describe('utilidades', () => {
 describe('felicitación de cumpleaños', () => {
   const client = (over: Partial<Client> = {}): Client => ({
     id: 'cl_1', studioId: 'st_x', firstName: 'Ana', lastName: 'Prueba', dni: '12345678Z', birthDate: birthIn(0, 30),
-    email: 'ana@persona.example', phone: '600000000', address: '', marketing: true, marketingAt: '2026-01-01T00:00:00Z',
+    email: 'ana@persona.example', phone: '600000000', address: '', marketing: true, marketingAt: '2026-01-01T00:00:00Z', marketingSource: 'formulario',
     createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...over,
   });
 
   it('rellena las variables y escapa el contenido', () => {
     const studio = testStudio({ name: 'Estudio <b>' });
-    const mail = birthdayEmail(studio, { firstName: 'Ana' }, new Date(2026, 0, 1));
+    const mail = birthdayEmail(studio, { firstName: 'Ana' }, 'https://firma.example/baja/x', new Date(2026, 0, 1));
     assert.ok(mail.subject.includes('Ana'));
     assert.ok(mail.html.includes('Estudio &lt;b&gt;'));
     assert.match(mail.code, /^CUMPLE-ANA-[0-9A-F]{4}$/);
   });
 
   it('no se envía sin permiso de promociones (RGPD) ni sin correo', async () => {
-    const deps = { ...(await testDeps()), mailer: new SimulatedMailer() };
+    const deps = { ...(await testDeps()), mailer: new SimulatedMailer(), baseUrl: 'https://firma.example' };
     const studio = testStudio();
     assert.ok('error' in (await sendBirthday(deps, studio, client({ marketing: false }))));
     assert.ok('error' in (await sendBirthday(deps, studio, client({ email: '' }))));
@@ -55,7 +55,7 @@ describe('felicitación de cumpleaños', () => {
   });
 
   it('la revisión automática felicita una sola vez al año', async () => {
-    const deps = { ...(await testDeps()), mailer: new SimulatedMailer() };
+    const deps = { ...(await testDeps()), mailer: new SimulatedMailer(), baseUrl: 'https://firma.example' };
     const studio = testStudio({ id: 'st_x' });
     await deps.store.saveStudio(studio);
     await deps.store.saveClient(client());

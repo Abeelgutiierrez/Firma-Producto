@@ -12,7 +12,7 @@ describe('esquema (AF-6)', () => {
 
   it('las migraciones se aplican desde cero y una sola vez', async () => {
     const fresh = await PGliteDb.open();
-    assert.deepEqual(await migrate(fresh), ['001_esquema_inicial.sql', '002_pdfs_cifrados.sql', '003_usuarios.sql', '004_limites.sql', '005_registro_accesos.sql', '006_correos.sql', '007_copia_cliente.sql', '008_contrasenas.sql']);
+    assert.deepEqual(await migrate(fresh), ['001_esquema_inicial.sql', '002_pdfs_cifrados.sql', '003_usuarios.sql', '004_limites.sql', '005_registro_accesos.sql', '006_correos.sql', '007_copia_cliente.sql', '008_contrasenas.sql', '009_baja_comercial.sql']);
     assert.deepEqual(await migrate(fresh), []);
     await fresh.close();
   });

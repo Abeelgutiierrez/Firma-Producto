@@ -5,7 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
-import { lanAddresses, loadEnvFile, readConfig } from './config.js';
+import { baseUrl, lanAddresses, loadEnvFile, readConfig } from './config.js';
 import { runBirthdayJob } from './domain/email.js';
 import { mailerFor } from './domain/mailer.js';
 import { RateLimiter } from './http/rate-limit.js';
@@ -15,7 +15,7 @@ import { openStore } from './storage/open-store.js';
 async function main(): Promise<void> {
   loadEnvFile(path.resolve(process.cwd(), '.env'));
   const config = readConfig();
-  const { db, store, pdfs } = await openStore(config);
+  const { db, store, pdfs, keys } = await openStore(config);
   const mailer = mailerFor(config);
   if (config.production && !config.publicUrl) {
     console.warn('  ⚠ Falta PUBLIC_URL: el QR y los enlaces de copia del cliente usarían la IP local.');
@@ -42,7 +42,8 @@ async function main(): Promise<void> {
   };
   purge();
   setInterval(purge, 3600000).unref();
-  const handler = createApp({ config, store, pdfs, mailer, sessions, limiter, demoEmails: config.demo ? await demoEmails(store) : [] });
+  const commercial = { store, mailer, keys, baseUrl: baseUrl(config) };
+  const handler = createApp({ config, store, pdfs, keys, mailer, sessions, limiter, demoEmails: config.demo ? await demoEmails(store) : [] });
   const server = http.createServer((req, res) => { void handler(req, res); });
 
   server.on('error', (err: NodeJS.ErrnoException) => {
@@ -61,13 +62,13 @@ async function main(): Promise<void> {
     else console.log(`  Dirección pública:   ${config.publicUrl}`);
     console.log(`  Panel del estudio:   http://localhost:${config.port}/panel`);
     console.log('  ─────────────────────────────────────────────\n');
-    runBirthdayJob({ store, mailer })
+    runBirthdayJob(commercial)
       .then((sent) => { if (sent) console.log(`  🎂 ${sent} felicitación(es) de cumpleaños enviada(s) hoy.`); })
       .catch((err: unknown) => console.error(err));
   });
 
   // Revisión de cumpleaños cada hora (AF-15 la hará fiable con varias instancias y reinicios).
-  setInterval(() => { runBirthdayJob({ store, mailer }).catch((err: unknown) => console.error(err)); }, 3600000).unref();
+  setInterval(() => { runBirthdayJob(commercial).catch((err: unknown) => console.error(err)); }, 3600000).unref();
 
   const stop = (): void => { server.close(() => { void db.close().finally(() => process.exit(0)); }); };
   process.on('SIGTERM', stop);
