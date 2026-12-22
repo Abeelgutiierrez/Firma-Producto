@@ -205,7 +205,8 @@ export function consentForm(studio: Studio): string {
     </div>
   </div>`;
 
-  const scripts = `<script>window.CONSENT_CONFIG = ${jsonScript({ slug: studio.slug, info, decl, questions: HEALTH_QUESTIONS.map((q) => q.key) })};</script>
+  // Datos para form.js: bloque JSON que el navegador no ejecuta (compatible con la CSP de AF-21).
+  const scripts = `<script type="application/json" id="consent-config">${jsonScript({ slug: studio.slug, info, decl, questions: HEALTH_QUESTIONS.map((q) => q.key) })}</script>
 <script src="/static/signature-pad.js"></script>
 <script src="/static/form.js"></script>`;
   return page({ title: `Consentimiento · ${studio.name}`, body, accent: studio.color, scripts });

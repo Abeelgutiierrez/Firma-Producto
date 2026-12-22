@@ -91,6 +91,26 @@ caracteres). El error de acceso es siempre el mismo y tarda lo mismo exista o no
 Los permisos se comprueban en el servidor por ruta (`permissionFor` en `app.ts`) y el menú solo muestra lo
 permitido. Dar de baja a un empleado le cierra el acceso al momento, aunque tenga una sesión abierta.
 
+### Cabeceras de seguridad (AF-21)
+
+Todas las páginas HTML llevan esta `Content-Security-Policy` (en `src/http/http.ts`):
+
+```
+default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline';
+img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none';
+form-action 'self'; frame-ancestors 'self'
+```
+
+- **Scripts:** solo archivos de `public/` (`form.js`, `signature-pad.js`, `panel.js`), sin `unsafe-inline`.
+  Nada de `<script>` en línea ni `onclick`. La configuración del formulario va en un bloque
+  `<script type="application/json">`, que el navegador no ejecuta.
+- **Estilos:** hojas solo de esta web. Excepción acotada: atributos `style=""` (`style-src-attr`), usados para
+  maquetación puntual y para el color del estudio. No permiten ejecutar código.
+- **Imágenes `data:`:** los logos que sube el estudio.
+- El PDF y los estáticos no llevan CSP (el visor de PDF del navegador no la necesita).
+- Se mantienen `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` y `X-Frame-Options: SAMEORIGIN`.
+- **HSTS:** `Strict-Transport-Security: max-age=15552000` (180 días), solo con `NODE_ENV=production`.
+
 ### Registro de accesos (AF-22)
 
 Cada acceso a datos personales deja una fila en `access_log`: estudio, persona (o nadie, si es el cliente con su
@@ -155,6 +175,5 @@ nombres, documentos ni datos de salud. El mockup escribía el nombre del cliente
 
 ## Pendiente (otras tareas)
 
-CSP y HSTS (AF-21),
 Postgres en el servidor (AF-7), envío de la copia al cliente
 (AF-16), proveedor de correo (AF-12), cumpleaños fiable con varias instancias (AF-15).

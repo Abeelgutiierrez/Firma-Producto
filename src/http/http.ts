@@ -9,8 +9,31 @@ export const SECURITY_HEADERS: Record<string, string> = {
   'X-Frame-Options': 'SAMEORIGIN',
 };
 
+/**
+ * Política de contenido de las páginas HTML (AF-21). Scripts solo de esta web y sin 'unsafe-inline'.
+ * Excepción acotada: atributos style="" (style-src-attr), usados para ajustes de maquetación y el color del
+ * estudio; no permiten ejecutar código. Las imágenes data: son los logos que sube el estudio.
+ */
+export const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "style-src-attr 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join('; ');
+
+/** HSTS de 180 días (unos 6 meses). Solo en producción, siempre detrás de HTTPS. */
+export const HSTS = 'max-age=15552000';
+
 export function send(res: ServerResponse, status: number, body: string | Buffer, type = 'text/html; charset=utf-8', extra: Record<string, string> = {}): void {
-  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...SECURITY_HEADERS, ...extra });
+  const csp: Record<string, string> = type.startsWith('text/html') ? { 'Content-Security-Policy': CSP } : {};
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...SECURITY_HEADERS, ...csp, ...extra });
   res.end(body);
 }
 

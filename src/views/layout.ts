@@ -27,7 +27,7 @@ export function page({ title, body, accent, bodyClass = '', head = '', scripts =
   const color = safeColor(accent);
   const favicon = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='${color}'/><path d='M9 17l5 5 9-11' stroke='${inkFor(color)}' stroke-width='3.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>`;
   return `<!doctype html>
-<html lang="es">
+<html lang="es" style="--accent:${color};--accent-ink:${inkFor(color)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -35,7 +35,6 @@ export function page({ title, body, accent, bodyClass = '', head = '', scripts =
 <title>${esc(title)}</title>
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(favicon)}">
 <link rel="stylesheet" href="/static/styles.css">
-<style>:root{--accent:${color};--accent-ink:${inkFor(color)}}</style>
 ${head}
 </head>
 <body class="${esc(bodyClass)}">

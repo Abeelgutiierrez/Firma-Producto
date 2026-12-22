@@ -1,7 +1,7 @@
 /* Formulario de consentimiento por pasos (móvil primero). */
 (function () {
   'use strict';
-  var CFG = window.CONSENT_CONFIG;
+  var CFG = JSON.parse(document.getElementById('consent-config').textContent);
   var form = document.getElementById('consent-form');
   var steps = Array.prototype.slice.call(form.querySelectorAll('.step'));
   var bars = form.querySelectorAll('.progress i');

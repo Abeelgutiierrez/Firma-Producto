@@ -11,7 +11,7 @@ import type { AccessAction, Client, Studio, StudioUser } from './domain/types.js
 import { authenticate, can, createEmployee, LOGIN_ERROR } from './domain/users.js';
 import type { Permission } from './domain/users.js';
 import { daysToBirthday, norm, str, todayIso } from './domain/util.js';
-import { HttpError, clientIp, html, json, parseCookies, readForm, redirect, send, sendPdf, serveStatic } from './http/http.js';
+import { HSTS, HttpError, clientIp, html, json, parseCookies, readForm, redirect, send, sendPdf, serveStatic } from './http/http.js';
 import type { FormBody } from './http/http.js';
 import { csrfToken, CSRF_FIELD, sameOrigin, validCsrf, withCsrf } from './http/csrf.js';
 import { limitKey, RULES } from './http/rate-limit.js';
@@ -83,6 +83,7 @@ export function createApp(deps: AppDeps): Handler {
     const p = url.pathname.replace(/\/+$/, '') || '/';
     const method = req.method ?? 'GET';
     let r: RegExpExecArray | null;
+    if (config.production) res.setHeader('Strict-Transport-Security', HSTS);
 
     if (method === 'GET' && p.startsWith('/static/')) return serveStatic(res, config.publicDir, p.slice(8));
     if (method === 'GET' && p === '/health') return json(res, { ok: true });

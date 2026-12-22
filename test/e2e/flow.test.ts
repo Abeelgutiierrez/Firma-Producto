@@ -56,7 +56,7 @@ describe('flujo completo', () => {
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
     const body = await res.text();
     assert.ok(body.includes('Paso 1 de 5') && body.includes('Paso 5 de 5'));
-    assert.ok(body.includes('window.CONSENT_CONFIG'));
+    assert.ok(body.includes('<script type="application/json" id="consent-config">'));
     assert.equal((await req('/static/form.js')).status, 200);
     assert.equal((await req('/static/../package.json')).status, 404);
   });
