@@ -1,17 +1,45 @@
 // Almacenamiento sobre Postgres (AF-8). Esquema: migrations/ y docs/esquema.md.
 // Cumple las reglas de Store: devuelve copias, todo lo de un estudio se consulta con su studioId
 // y las listas van de más reciente a más antiguo.
+import { KeyRing } from '../crypto/keys.js';
 import type { Db, Queryable } from '../db/db.js';
 import type { Annex, BirthdayConfig, Checks, Client, Consent, HealthAnswers, Ink, Mail, MinorData, ServiceKey, Signature, Studio } from '../domain/types.js';
 import type { Store } from './store.js';
 
-/** Cómo se guardan los datos de salud. AF-9 añade una implementación cifrada. */
+/** Cómo se guardan los datos de salud. consentId liga el dato a su consentimiento. */
 export interface HealthCodec {
-  encode(plain: string): string;
-  decode(stored: string): string;
+  encode(plain: string, consentId: string): string;
+  decode(stored: string, consentId: string): string;
 }
 
+/** Sin cifrar: solo para pruebas del propio almacenamiento. La app usa encryptedHealth (AF-9). */
 export const plainHealth: HealthCodec = { encode: (s) => s, decode: (s) => s };
+
+/** AES-256-GCM con las claves de DATA_KEYS; el id del consentimiento va como dato autenticado. */
+export function encryptedHealth(ring: KeyRing): HealthCodec {
+  return {
+    encode: (plain, consentId) => ring.encrypt(plain, `salud:${consentId}`),
+    decode: (stored, consentId) => ring.decrypt(stored, `salud:${consentId}`).toString('utf8'),
+  };
+}
+
+/**
+ * Vuelve a cifrar con la clave vigente todo lo cifrado con otra clave (o guardado en claro antes de AF-9).
+ * Devuelve cuántas filas ha cambiado. Ver docs/claves.md.
+ */
+export async function reencryptHealth(db: Db, ring: KeyRing): Promise<number> {
+  const codec = encryptedHealth(ring);
+  const rows = await db.query<{ consent_id: string; payload: string }>('SELECT consent_id, payload FROM consent_health');
+  let changed = 0;
+  for (const r of rows) {
+    const plain = r.payload.startsWith('{') ? r.payload : null;
+    if (!plain && KeyRing.keyIdOf(r.payload) === ring.current.id) continue;
+    const clear = plain ?? codec.decode(r.payload, r.consent_id);
+    await db.query('UPDATE consent_health SET payload = $2 WHERE consent_id = $1', [r.consent_id, codec.encode(clear, r.consent_id)]);
+    changed++;
+  }
+  return changed;
+}
 
 type Row = Record<string, unknown>;
 
@@ -61,10 +89,10 @@ const CONSENT_SELECT = `
     ) a ON true`;
 
 export class PgStore implements Store {
-  constructor(private readonly db: Db, private readonly health: HealthCodec = plainHealth) {}
+  constructor(private readonly db: Db, private readonly health: HealthCodec) {}
 
   private toConsent(r: Row): Consent {
-    const payload = r.health_payload ? (JSON.parse(this.health.decode(s(r.health_payload))) as { answers: HealthAnswers; notes: string }) : null;
+    const payload = r.health_payload ? (JSON.parse(this.health.decode(s(r.health_payload), s(r.id))) as { answers: HealthAnswers; notes: string }) : null;
     const annex: Annex | null = r.annex_updated_at
       ? { inks: r.annex_inks as Ink[], needles: s(r.annex_needles), notes: s(r.annex_notes), applicator: s(r.annex_applicator), updatedAt: iso(r.annex_updated_at) }
       : null;
@@ -162,7 +190,7 @@ export class PgStore implements Store {
       );
       await q.query(
         'INSERT INTO consent_health (consent_id, studio_id, payload) VALUES ($1, $2, $3) ON CONFLICT (consent_id) DO NOTHING',
-        [c.id, c.studioId, this.health.encode(JSON.stringify({ answers: c.health, notes: c.healthNotes }))],
+        [c.id, c.studioId, this.health.encode(JSON.stringify({ answers: c.health, notes: c.healthNotes }), c.id)],
       );
       if (c.annex) {
         const a = c.annex;

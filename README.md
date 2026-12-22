@@ -5,7 +5,7 @@ Consentimientos informados digitales para estudios de tatuaje, piercing y microp
 el dedo y el estudio recibe el PDF firmado con sus evidencias.
 
 > **Estado:** base del producto (AF-33), portada desde el mockup a TypeScript.
-> Los datos se guardan en Postgres, pero todavía **sin cifrar**: no usar con datos reales
+> Los datos se guardan en Postgres y la salud va cifrada, pero los PDFs todavía **sin cifrar**: no usar con datos reales
 > hasta cerrar las fases 1 y 2 y el bloque legal (ver Confluence, «Documentación ANAX Firma»).
 
 ## Requisitos
@@ -44,6 +44,7 @@ extremo (`test/e2e/seed.test.ts`) usan estos mismos datos.
 | `npm run lint` | ESLint. |
 | `npm test` | Pruebas unitarias y de extremo a extremo (`node:test`). |
 | `npm run check` | Todo lo anterior, igual que el CI. |
+| `npm run keys:new -- <id>` / `npm run keys:rotate` | Crear una clave de cifrado / volver a cifrar con la vigente. |
 | `npm run seed` | Borra los datos y carga la demo ficticia (solo con `DEMO_DATA=true`). |
 
 ## Variables de entorno
@@ -56,6 +57,7 @@ Todas están en [`.env.example`](.env.example), sin valores reales. Los secretos
 | `PORT` | Puerto HTTP (3000). |
 | `PUBLIC_URL` | Dirección pública que lleva el QR. Vacía: IP de la red local. |
 | `DATABASE_URL` | Postgres. Vacía: Postgres embebido (PGlite) en `DATA_DIR/pglite`, solo para desarrollo y demo. Obligatoria en producción. |
+| `DATA_KEYS` | Claves de cifrado de la salud y los PDFs ([docs/claves.md](docs/claves.md)). Obligatoria en producción. |
 | `DATA_DIR` | Carpeta de datos (PDFs y, sin `DATABASE_URL`, la base embebida). En Docker, `/app/data`. |
 | `DEMO_DATA` | `true` solo en local o en la demo: carga los datos ficticios y muestra las pistas. |
 | `RESEND_API_KEY`, `RESEND_FROM` | Envío real de correos. Vacías: correos simulados. |
@@ -74,5 +76,6 @@ La imagen no lleva secretos, corre con el usuario `node` (no root), guarda los d
 
 - [Arquitectura y decisiones](docs/arquitectura.md)
 - [Esquema de la base de datos](docs/esquema.md)
+- [Claves de cifrado y rotación](docs/claves.md)
 - Estado de cada requisito: Confluence AF, «Documentación ANAX Firma».
 - Mockup de referencia (no se toca): `consentimientos-digitales`.
