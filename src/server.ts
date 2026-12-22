@@ -6,22 +6,20 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { lanAddresses, loadEnvFile, readConfig } from './config.js';
-import type { Config } from './config.js';
-import { ResendMailer, SimulatedMailer, runBirthdayJob } from './domain/email.js';
-import type { Mailer } from './domain/email.js';
+import { runBirthdayJob } from './domain/email.js';
+import { mailerFor } from './domain/mailer.js';
 import { RateLimiter } from './http/rate-limit.js';
 import { DbSessions } from './http/sessions.js';
 import { openStore } from './storage/open-store.js';
-
-export function mailerFor(config: Config): Mailer {
-  return config.resendApiKey && config.resendFrom ? new ResendMailer(config.resendApiKey, config.resendFrom) : new SimulatedMailer();
-}
 
 async function main(): Promise<void> {
   loadEnvFile(path.resolve(process.cwd(), '.env'));
   const config = readConfig();
   const { db, store, pdfs } = await openStore(config);
   const mailer = mailerFor(config);
+  if (config.production && !config.demo && !mailer.live) {
+    console.warn('  ⚠ Correos en modo simulado: falta BREVO_API_KEY o MAIL_FROM. Ningún correo saldrá de verdad.');
+  }
 
   const { seed, demoStudiosPresent, demoEmails } = await import('../scripts/seed.js');
   if (!config.demo) {

@@ -25,7 +25,8 @@ src/
   domain/content.ts    textos legales, cuestionario de salud y servicios (CONSENT_VERSION)
   domain/consents.ts   validación, registro del consentimiento, huella y anexo
   domain/signature.ts  firma vectorial: validación, normalización, SVG y trazado para el PDF
-  domain/email.ts      felicitación de cumpleaños e interfaz Mailer (simulado / Resend)
+  domain/email.ts      felicitación de cumpleaños
+  domain/mailer.ts     envío único de correos: Brevo o simulado, y registro de cada envío (AF-12)
   domain/qr.ts         QR en SVG
   domain/users.ts      cuentas, contraseñas y permisos de dueño y empleado (AF-17)
   domain/util.ts       escape HTML, ids, SHA-256, JSON canónico, contraseñas, fechas
@@ -176,4 +177,4 @@ nombres, documentos ni datos de salud. El mockup escribía el nombre del cliente
 ## Pendiente (otras tareas)
 
 Postgres en el servidor (AF-7), envío de la copia al cliente
-(AF-16), proveedor de correo (AF-12), cumpleaños fiable con varias instancias (AF-15).
+(AF-16), cumpleaños fiable con varias instancias (AF-15).

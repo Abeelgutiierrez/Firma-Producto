@@ -365,11 +365,11 @@ export function birthdays(studio: Studio, { upcoming, sentThisYear }: { upcoming
 
 export function outbox({ mails, clientsById, live }: { mails: Mail[]; clientsById: ClientsById; live: boolean }): PanelView {
   const content = `
-  ${live ? '' : '<div class="notice">Modo demo: los correos se guardan aquí en lugar de enviarse. Configura <code>RESEND_API_KEY</code> y <code>RESEND_FROM</code> para enviarlos de verdad.</div>'}
+  ${live ? '' : '<div class="notice">Modo simulado: los correos se guardan aquí en lugar de enviarse. Para enviarlos de verdad con Brevo, configura <code>BREVO_API_KEY</code> y <code>MAIL_FROM</code>.</div>'}
   <div class="card">
     ${mails.length ? `<table class="list"><thead><tr><th>Para</th><th>Asunto</th><th>Código</th><th>Fecha</th><th>Estado</th></tr></thead><tbody>
     ${mails.map((m) => {
-      const cl = clientsById[m.clientId];
+      const cl = m.clientId ? clientsById[m.clientId] : undefined;
       return `<tr class="link" data-href="/panel/correos/${esc(m.id)}">
       <td><b>${esc(cl ? fullName(cl) : '')}</b><br><small class="muted">${esc(m.to)}</small></td>
       <td>${esc(m.subject)}${m.manual ? ' <span class="badge">simulación</span>' : ''}</td>

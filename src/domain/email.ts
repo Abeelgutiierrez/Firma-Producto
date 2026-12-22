@@ -1,43 +1,11 @@
 // Correos automáticos (felicitación de cumpleaños con descuento).
-// Por defecto se guardan en una bandeja simulada que se ve en el panel.
-// El envío real va detrás de la interfaz Mailer (AF-12 elegirá el proveedor definitivo).
+// El envío pasa siempre por deliver() (mailer.ts): Brevo en producción, bandeja simulada en desarrollo.
 import crypto from 'node:crypto';
-import type { Store } from '../storage/store.js';
-import type { Client, Mail, MailStatus, Studio } from './types.js';
-import { daysToBirthday, esc, fmtLongDate, id, todayIso } from './util.js';
+import { deliver } from './mailer.js';
+import type { MailDeps } from './mailer.js';
+import type { Client, Mail, Studio } from './types.js';
+import { daysToBirthday, esc, fmtLongDate, todayIso } from './util.js';
 
-export interface Mailer {
-  /** true si los correos salen de verdad; false si solo se simulan. */
-  readonly live: boolean;
-  send(msg: { to: string; subject: string; html: string }): Promise<{ status: MailStatus; error?: string }>;
-}
-
-export class SimulatedMailer implements Mailer {
-  readonly live = false;
-  async send(): Promise<{ status: MailStatus }> {
-    return { status: 'simulado' };
-  }
-}
-
-/** Envío con la API de Resend, como el mockup. La clave solo llega por variable de entorno. */
-export class ResendMailer implements Mailer {
-  readonly live = true;
-  constructor(private readonly apiKey: string, private readonly from: string) {}
-
-  async send(msg: { to: string; subject: string; html: string }): Promise<{ status: MailStatus; error?: string }> {
-    try {
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: this.from, to: [msg.to], subject: msg.subject, html: msg.html }),
-      });
-      if (res.ok) return { status: 'enviado' };
-      return { status: 'error', error: (await res.text()).slice(0, 300) };
-    } catch (err) {
-      return { status: 'error', error: String(err instanceof Error ? err.message : err) };
-    }
-  }
-}
 
 function couponCode(client: Pick<Client, 'firstName'>): string {
   const base = (client.firstName || 'CLIENTE').normalize('NFD').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 6) || 'CLIENTE';
@@ -87,25 +55,18 @@ Recibes este correo porque aceptaste recibir comunicaciones de ${esc(studio.name
   return { subject, html, code, validUntil: todayIso(until) };
 }
 
-export interface MailDeps {
-  store: Store;
-  mailer: Mailer;
-}
+export { BrevoMailer, SimulatedMailer, deliver, mailerFor } from './mailer.js';
+export type { MailDeps, Mailer } from './mailer.js';
 
 /** Crea y entrega la felicitación. Devuelve { error } si no se puede enviar. */
 export async function sendBirthday(deps: MailDeps, studio: Studio, client: Client, { manual = false, now = new Date(), userId = null as string | null, ip = null as string | null } = {}): Promise<{ error: string } | { msg: Mail }> {
   if (!client.marketing) return { error: `${client.firstName} no ha aceptado recibir comunicaciones comerciales, así que no se le puede enviar (RGPD).` };
   if (!client.email) return { error: `${client.firstName} no tiene correo electrónico.` };
   const mail = birthdayEmail(studio, client, now);
-  const result = await deps.mailer.send({ to: client.email, subject: mail.subject, html: mail.html });
-  const msg: Mail = {
-    id: id('em_'), studioId: studio.id, clientId: client.id, kind: 'cumpleaños', manual,
-    to: client.email, subject: mail.subject, html: mail.html, code: mail.code, validUntil: mail.validUntil,
-    createdAt: now.toISOString(), year: now.getFullYear(), status: result.status,
-    ...(result.error ? { error: result.error } : {}),
-  };
-  await deps.store.saveMail(msg);
-  await deps.store.logAccess({ studioId: studio.id, userId, action: 'enviar_correo', target: client.id, ip });
+  const msg = await deliver(deps, {
+    studioId: studio.id, clientId: client.id, kind: 'cumpleaños', manual, to: client.email, subject: mail.subject, html: mail.html,
+    ...(studio.email ? { replyTo: studio.email } : {}), code: mail.code, validUntil: mail.validUntil, now, userId, ip,
+  });
   return { msg };
 }
 

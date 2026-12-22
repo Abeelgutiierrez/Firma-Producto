@@ -152,12 +152,14 @@ export interface Consent {
 }
 
 export type MailStatus = 'simulado' | 'enviado' | 'error';
+export type MailKind = 'cumpleaños' | 'copia' | 'recuperacion' | 'invitacion';
 
 export interface Mail {
   id: string;
   studioId: string;
-  clientId: string;
-  kind: 'cumpleaños';
+  /** null en correos que no van a un cliente (recuperación, invitación). */
+  clientId: string | null;
+  kind: MailKind;
   manual: boolean;
   to: string;
   subject: string;

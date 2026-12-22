@@ -29,9 +29,11 @@ describe('PDFs cifrados (AF-10)', () => {
     assert.ok(row);
     assert.equal(row.studio_id, studio.id);
     assert.equal(row.consent_id, consent.id);
-    assert.ok(!row.data.includes('PDF') && !Buffer.from(row.data, 'latin1').includes('%PDF'));
     const bytes = await deps.pdfs.get(consent.pdfFile);
     assert.equal(bytes?.subarray(0, 5).toString(), '%PDF-');
+    // Ni el PDF en claro ni el PDF en base64 (comprobar «PDF» a secas fallaba al azar: el base64 cifrado puede contenerlo).
+    assert.ok(!row.data.includes('%PDF'));
+    assert.ok(!row.data.includes(bytes.subarray(0, 48).toString('base64')));
   });
 
   it('sin la clave no se puede leer', async () => {

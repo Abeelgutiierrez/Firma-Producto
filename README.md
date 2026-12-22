@@ -62,7 +62,7 @@ Todas están en [`.env.example`](.env.example), sin valores reales. Los secretos
 | `DATA_KEYS` | Claves de cifrado de la salud y los PDFs ([docs/claves.md](docs/claves.md)). Obligatoria en producción. |
 | `DATA_DIR` | Solo desarrollo y demo: base embebida (sin `DATABASE_URL`) y clave local. En Docker, `/app/data`. |
 | `DEMO_DATA` | `true` solo en local o en la demo: carga los datos ficticios y muestra las pistas. |
-| `RESEND_API_KEY`, `RESEND_FROM` | Envío real de correos. Vacías: correos simulados. |
+| `BREVO_API_KEY`, `MAIL_FROM`, `MAIL_FROM_NAME` | Envío real de correos con Brevo (ver `docs/correos.md`). Vacías: correos simulados. |
 
 ## Docker
 
@@ -79,5 +79,6 @@ La imagen no lleva secretos, corre con el usuario `node` (no root), guarda los d
 - [Arquitectura y decisiones](docs/arquitectura.md)
 - [Esquema de la base de datos](docs/esquema.md)
 - [Claves de cifrado y rotación](docs/claves.md)
+- [Correos con Brevo](docs/correos.md)
 - Estado de cada requisito: Confluence AF, «Documentación ANAX Firma».
 - Mockup de referencia (no se toca): `consentimientos-digitales`.
