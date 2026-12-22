@@ -12,8 +12,11 @@ const M = 48; // margen
 
 // Las fuentes estándar de PDF usan WinAnsi: sustituimos lo que no se puede representar.
 const WIN_ANSI_EXTRA = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
+// El catalán cabe entero en WinAnsi (à è é í ï ò ó ú ü ç ·). Solo la «ŀ» precompuesta (U+0140) no: se escribe «l·».
 export function clean(text: unknown): string {
   return String(text ?? '')
+    .normalize('NFC')
+    .replace(/ŀ/g, 'l·').replace(/Ŀ/g, 'L·')
     .replace(/[\r\t]/g, ' ')
     .split('')
     .map((ch) => {
