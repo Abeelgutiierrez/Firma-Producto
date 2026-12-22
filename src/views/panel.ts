@@ -61,14 +61,9 @@ export function shell(studio: Studio, user: StudioUser, active: NavKey, view: Pa
       ${content}
     </main>
   </div>
-  ${flash ? `<div class="notice ${esc(flash.type)} flash" role="status">${esc(flash.text)}</div><script>setTimeout(function(){var f=document.querySelector('.flash');if(f)f.remove()},5000)</script>` : ''}
-  <script>
-    document.addEventListener('click', function (e) {
-      var tr = e.target.closest('tr[data-href]');
-      if (tr && !e.target.closest('a,button,form')) window.location.href = tr.getAttribute('data-href');
-    });
-  </script>`;
-  return page({ title: `${title} · ${studio.name}`, body, accent: studio.color, scripts });
+  ${flash ? `<div class="notice ${esc(flash.type)} flash" role="status">${esc(flash.text)}</div>` : ''}
+`;
+  return page({ title: `${title} · ${studio.name}`, body, accent: studio.color, scripts: `${scripts}<script src="/static/panel.js"></script>` });
 }
 
 const svcLabel = (k: string): string => (isServiceKey(k) ? SERVICES[k].label : k);
@@ -264,16 +259,7 @@ export function consentDetail({ consent: c, client, verify, history = null }: { 
     <a class="btn" href="/panel/consentimientos/${esc(c.id)}/pdf" target="_blank">Ver PDF</a>
     <a class="btn ghost" href="/panel/consentimientos/${esc(c.id)}/pdf?download=1">Descargar</a>
     <a class="btn ghost" href="/panel/consentimientos/${esc(c.id)}?verificar=1">Verificar integridad</a>`;
-  const scripts = `<script>
-    document.getElementById('add-ink').addEventListener('click', function () {
-      var tb = document.getElementById('inks');
-      var tr = tb.rows[tb.rows.length - 1].cloneNode(true);
-      Array.prototype.forEach.call(tr.querySelectorAll('input'), function (i) { i.value = ''; });
-      tb.appendChild(tr);
-      tr.querySelector('input').focus();
-    });
-  </script>`;
-  return { title: `${svcLabel(c.service)} · ${fullName(client)}`, sub: `Ref. ${esc(c.id.toUpperCase())} · ${esc(fmtDateTime(c.createdAt))}`, actions, content, scripts };
+  return { title: `${svcLabel(c.service)} · ${fullName(client)}`, sub: `Ref. ${esc(c.id.toUpperCase())} · ${esc(fmtDateTime(c.createdAt))}`, actions, content };
 }
 
 export function clientsList({ clients, q, countByClient }: { clients: Upcoming[]; q: string; countByClient: Record<string, number> }): PanelView {
@@ -343,7 +329,7 @@ export function qrPage(studio: Studio, { url, svg, lanNote }: { url: string; svg
       <p class="label">Dirección del formulario</p>
       <div class="hash">${esc(url)}</div>
       ${lanNote ? `<div class="notice warn" style="margin-top:12px;font-size:.85rem">${esc(lanNote)}</div>` : ''}
-      <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn" onclick="window.print()">Imprimir cartel</button><a class="btn ghost" href="${esc(url)}" target="_blank">Probar enlace ↗</a></div>
+      <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button type="button" class="btn" data-print>Imprimir cartel</button><a class="btn ghost" href="${esc(url)}" target="_blank">Probar enlace ↗</a></div>
     </div>
   </div>`;
   return { title: 'QR del mostrador', sub: 'El cliente lo escanea y firma desde su móvil', content };
@@ -444,29 +430,7 @@ export function settings(studio: Studio): PanelView {
       <p class="muted" style="font-size:.82rem;margin-top:12px">Los cambios se aplican a los consentimientos nuevos. Los ya firmados conservan su PDF original.</p>
     </div>
   </form>`;
-  const scripts = `<script>
-    (function () {
-      var color = document.querySelector('input[name=color]');
-      var code = document.getElementById('color-code');
-      color.addEventListener('input', function () { code.textContent = color.value; document.documentElement.style.setProperty('--accent', color.value); });
-      Array.prototype.forEach.call(document.querySelectorAll('[data-color]'), function (b) {
-        b.addEventListener('click', function () { color.value = b.getAttribute('data-color'); color.dispatchEvent(new Event('input')); });
-      });
-      var file = document.getElementById('logo-file');
-      var data = document.getElementById('logo-data');
-      var prev = document.getElementById('logo-preview');
-      file.addEventListener('change', function () {
-        var f = file.files[0];
-        if (!f) return;
-        if (f.size > 400 * 1024) { alert('El logo pesa más de 400 KB. Usa una imagen más ligera.'); file.value = ''; return; }
-        var r = new FileReader();
-        r.onload = function () { data.value = r.result; prev.innerHTML = '<img src="' + r.result + '" style="max-height:70px;max-width:100%">'; };
-        r.readAsDataURL(f);
-      });
-      document.getElementById('logo-remove').addEventListener('click', function () { data.value = ''; file.value = ''; prev.innerHTML = '<span class="muted">Sin logo</span>'; });
-    })();
-  </script>`;
-  return { title: 'Ajustes del estudio', sub: 'Personaliza el formulario, el PDF y los correos', content, scripts };
+  return { title: 'Ajustes del estudio', sub: 'Personaliza el formulario, el PDF y los correos', content };
 }
 
 export function users({ users: list, me, errors = {}, values = {} }: { users: StudioUser[]; me: StudioUser; errors?: Record<string, string>; values?: Record<string, string> }): PanelView {

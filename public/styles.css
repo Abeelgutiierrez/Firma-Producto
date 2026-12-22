@@ -233,3 +233,4 @@ table.list tr.link:hover td { background: var(--soft); }
 .panel { background: linear-gradient(to right, #16161d 236px, var(--bg) 236px); }
 @media (max-width: 860px) { .panel { background: var(--bg); } }
 .ink-table { min-width: 680px; }
+.logo-preview-img{max-height:70px;max-width:100%}
