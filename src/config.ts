@@ -14,6 +14,8 @@ export interface Config {
   demo: boolean;
   /** Postgres. Vacía: PGlite en DATA_DIR/pglite (solo desarrollo y demo; en producción es obligatoria). */
   databaseUrl: string;
+  /** Claves de cifrado (AF-9). Obligatoria en producción. Ver docs/claves.md. */
+  dataKeys: string;
   production: boolean;
   resendApiKey: string;
   resendFrom: string;
@@ -40,6 +42,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     publicDir: path.resolve(cwd, env.PUBLIC_DIR || 'public'),
     demo: env.DEMO_DATA === 'true',
     databaseUrl: env.DATABASE_URL || '',
+    dataKeys: env.DATA_KEYS || '',
     production: env.NODE_ENV === 'production',
     resendApiKey: env.RESEND_API_KEY || '',
     resendFrom: env.RESEND_FROM || '',

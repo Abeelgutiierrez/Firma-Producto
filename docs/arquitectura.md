@@ -32,6 +32,7 @@ src/
   storage/pdf-storage.ts PDFs en disco o en memoria
   db/db.ts             conexión (Postgres real o PGlite) y migraciones
   db/open.ts           elige la base según DATABASE_URL
+  crypto/keys.ts       AES-256-GCM y claves de DATA_KEYS (docs/claves.md)
 migrations/            SQL versionado del esquema (docs/esquema.md)
   views/*.ts           HTML renderizado en el servidor
 public/                CSS y JavaScript del navegador (formulario y firma), sin compilar
@@ -94,5 +95,5 @@ nombres, documentos ni datos de salud. El mockup escribía el nombre del cliente
 ## Pendiente (otras tareas)
 
 Sesiones persistentes y cookie `Secure` (AF-18), límite de intentos y CSRF (AF-20), CSP y HSTS (AF-21),
-cifrado de salud (AF-9), PDFs cifrados (AF-10), Postgres en el servidor (AF-7), enlace del cliente con caducidad
+PDFs cifrados (AF-10), Postgres en el servidor (AF-7), enlace del cliente con caducidad
 (AF-16), proveedor de correo (AF-12), cumpleaños fiable con varias instancias (AF-15).

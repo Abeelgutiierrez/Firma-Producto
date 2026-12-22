@@ -14,6 +14,8 @@
     "dev": "tsx watch src/server.ts",
     "seed": "tsx scripts/seed.ts",
     "reset": "tsx scripts/seed.ts",
+    "keys:new": "tsx scripts/keys.ts new",
+    "keys:rotate": "tsx scripts/keys.ts rotate",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",

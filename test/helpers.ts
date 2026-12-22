@@ -5,7 +5,11 @@ import { migrate, PgDb, PGliteDb } from '../src/db/db.js';
 import type { Db } from '../src/db/db.js';
 import type { Studio } from '../src/domain/types.js';
 import { MemoryPdfStorage } from '../src/storage/pdf-storage.js';
-import { PgStore } from '../src/storage/pg-store.js';
+import { KeyRing } from '../src/crypto/keys.js';
+import { encryptedHealth, PgStore } from '../src/storage/pg-store.js';
+
+/** Claves de prueba, nuevas en cada ejecución. */
+export const TEST_KEYS = KeyRing.parse(KeyRing.generate('test'));
 
 let sharedDb: Promise<Db> | null = null;
 
@@ -16,7 +20,7 @@ let sharedDb: Promise<Db> | null = null;
 export async function testDeps(): Promise<{ db: Db; store: PgStore; pdfs: MemoryPdfStorage }> {
   sharedDb ??= openTestDb();
   const db = await sharedDb;
-  const store = new PgStore(db);
+  const store = new PgStore(db, encryptedHealth(TEST_KEYS));
   await store.reset();
   return { db, store, pdfs: new MemoryPdfStorage() };
 }

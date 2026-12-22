@@ -67,7 +67,8 @@ describe('PgStore (AF-8)', () => {
   it('guarda los datos de salud aparte del consentimiento', async () => {
     const consent = await sign(studio, validBody({ healthNotes: 'Nota de salud ficticia' }));
     const [row] = await deps.db.query<{ payload: string }>('SELECT payload FROM consent_health WHERE consent_id = $1', [consent.id]);
-    assert.match(row?.payload ?? '', /Nota de salud ficticia/);
+    assert.ok(row?.payload);
+    assert.equal((await deps.store.consentById(consent.id))?.healthNotes, 'Nota de salud ficticia');
     const cols = await deps.db.query<{ c: string }>(
       "SELECT column_name AS c FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'consents'");
     assert.ok(!cols.some((c) => /health/.test(c.c)));

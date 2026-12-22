@@ -10,9 +10,8 @@ import type { Config } from '../src/config.js';
 import { createConsent, updateAnnex } from '../src/domain/consents.js';
 import type { BirthdayConfig, HealthAnswers, MinorData, ServiceKey, Signature, Studio } from '../src/domain/types.js';
 import { checkPassword, hashPassword, id } from '../src/domain/util.js';
-import { openDb } from '../src/db/open.js';
 import { FilePdfStorage } from '../src/storage/pdf-storage.js';
-import { PgStore } from '../src/storage/pg-store.js';
+import { openStore } from '../src/storage/open-store.js';
 import type { PdfStorage, Store } from '../src/storage/store.js';
 
 export const DEMO_PASSWORD = 'demo1234';
@@ -205,8 +204,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   loadEnvFile(path.resolve(process.cwd(), '.env'));
   const config = readConfig();
   (async () => {
-    const db = await openDb(config);
-    const store = new PgStore(db);
+    const { db, store } = await openStore(config);
     await assertSeedAllowed(config, store);
     await seed(store, new FilePdfStorage(path.join(config.dataDir, 'pdfs')));
     await db.close();

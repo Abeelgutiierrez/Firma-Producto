@@ -10,9 +10,8 @@ import type { Config } from './config.js';
 import { ResendMailer, SimulatedMailer, runBirthdayJob } from './domain/email.js';
 import type { Mailer } from './domain/email.js';
 import { MemorySessions } from './http/sessions.js';
-import { openDb } from './db/open.js';
 import { FilePdfStorage } from './storage/pdf-storage.js';
-import { PgStore } from './storage/pg-store.js';
+import { openStore } from './storage/open-store.js';
 
 export function mailerFor(config: Config): Mailer {
   return config.resendApiKey && config.resendFrom ? new ResendMailer(config.resendApiKey, config.resendFrom) : new SimulatedMailer();
@@ -21,8 +20,7 @@ export function mailerFor(config: Config): Mailer {
 async function main(): Promise<void> {
   loadEnvFile(path.resolve(process.cwd(), '.env'));
   const config = readConfig();
-  const db = await openDb(config);
-  const store = new PgStore(db);
+  const { db, store } = await openStore(config);
   const pdfs = new FilePdfStorage(path.join(config.dataDir, 'pdfs'));
   const mailer = mailerFor(config);
 
