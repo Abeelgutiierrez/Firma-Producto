@@ -7,7 +7,7 @@ import { deliver } from './mailer.js';
 import type { MailDeps } from './mailer.js';
 import type { Client, Mail, Studio } from './types.js';
 import { unsubscribeHeaders, unsubscribeToken, unsubscribeUrl } from './unsubscribe.js';
-import { daysToBirthday, esc, fmtLongDate, todayIso } from './util.js';
+import { daysToBirthday, esc, fmtLongDate, madridDate, todayIso } from './util.js';
 
 
 function couponCode(client: Pick<Client, 'firstName'>): string {
@@ -74,18 +74,56 @@ export async function sendBirthday(deps: CommercialDeps, studio: Studio, client:
   return { msg };
 }
 
-/** Revisión automática: felicita a quien cumpla hoy (una vez al año). */
-export async function runBirthdayJob(deps: CommercialDeps, now = new Date()): Promise<number> {
-  let sent = 0;
-  for (const studio of await deps.store.listStudios()) {
-    if (!studio.birthday.enabled) continue;
-    for (const client of await deps.store.clientsOf(studio.id)) {
-      if (!client.marketing || !client.email) continue;
-      if (daysToBirthday(client.birthDate, now) !== 0) continue;
-      if (await deps.store.birthdayMailSent(client.id, now.getFullYear())) continue;
-      const r = await sendBirthday(deps, studio, client, { now });
-      if ('msg' in r) sent++;
+export const BIRTHDAY_JOB = 'cumpleaños';
+/** Intentos por cliente y año (el primero y dos reintentos), y espera entre ellos: 30 min, luego 60. */
+export const BIRTHDAY_MAX_ATTEMPTS = 3;
+export const BIRTHDAY_RETRY_MINUTES = 30;
+/** Una reserva sin cerrar tras este tiempo se da por abandonada (instancia caída a medias) y se reintenta. */
+export const BIRTHDAY_STALE_MINUTES = 30;
+/** Las ejecuciones se guardan 90 días. */
+const JOB_RUNS_DAYS = 90;
+
+export interface BirthdayRun {
+  sent: number;
+  errors: number;
+}
+
+/**
+ * Revisión automática (AF-15): felicita a quien cumpla hoy en España, una sola vez al año aunque haya varias
+ * instancias. Reintenta los errores hasta BIRTHDAY_MAX_ATTEMPTS y guarda el estado de cada ejecución.
+ * Se puede lanzar tan a menudo como se quiera: lo ya enviado o reservado no se repite.
+ */
+export async function runBirthdayJob(deps: CommercialDeps, now = new Date()): Promise<BirthdayRun> {
+  const { store } = deps;
+  const runId = await store.startJobRun(BIRTHDAY_JOB, now);
+  const run: BirthdayRun = { sent: 0, errors: 0 };
+  try {
+    const year = madridDate(now).year;
+    const staleBefore = new Date(now.getTime() - BIRTHDAY_STALE_MINUTES * 60000);
+    for (const studio of await store.listStudios()) {
+      if (!studio.birthday.enabled) continue;
+      for (const client of await store.clientsOf(studio.id)) {
+        if (!client.marketing || !client.email) continue;
+        if (daysToBirthday(client.birthDate, now) !== 0) continue;
+        const attempt = await store.claimBirthday({ studioId: studio.id, clientId: client.id, year }, now, { maxAttempts: BIRTHDAY_MAX_ATTEMPTS, staleBefore });
+        if (attempt === null) continue;
+        const r = await sendBirthday(deps, studio, client, { now });
+        const error = 'error' in r ? r.error : r.msg.status === 'error' ? (r.msg.error ?? 'Error del proveedor') : null;
+        if (error === null) {
+          run.sent++;
+          await store.finishBirthday(client.id, year, { status: 'enviado', mailId: 'msg' in r ? r.msg.id : null }, now);
+        } else {
+          run.errors++;
+          const retry = attempt < BIRTHDAY_MAX_ATTEMPTS ? new Date(now.getTime() + BIRTHDAY_RETRY_MINUTES * attempt * 60000) : null;
+          await store.finishBirthday(client.id, year, { status: 'error', mailId: 'msg' in r ? r.msg.id : null, error, nextAttemptAt: retry }, now);
+        }
+      }
     }
+    await store.finishJobRun(runId, { status: run.errors ? 'con_errores' : 'correcta', ...run }, new Date());
+    await store.purgeJobRuns(new Date(now.getTime() - JOB_RUNS_DAYS * 86400000));
+    return run;
+  } catch (err) {
+    await store.finishJobRun(runId, { status: 'fallida', ...run, error: String(err instanceof Error ? err.message : err).slice(0, 300) }, new Date()).catch(() => {});
+    throw err;
   }
-  return sent;
 }

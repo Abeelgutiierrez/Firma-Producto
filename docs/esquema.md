@@ -21,6 +21,8 @@ las mismas migraciones. El CI pasa además todas las pruebas contra un Postgres 
 | `mails` | Correos enviados o simulados, con su estado (AF-12). `client_id` vacío en recuperación e invitaciones; `consent_id` en las copias (migraciones 006 y 007). | `id` | `(studio_id, created_at)`; `(client_id, year)` de cumpleaños automáticos; `consent_id` |
 | `password_resets` | Enlaces de recuperación de contraseña (AF-19). Solo el SHA-256 del token; caducan en una hora y se usan una vez. | `token_hash` | `(studio_id, user_id)` |
 | `copy_links` | Enlaces de copia del cliente (AF-16). Solo el SHA-256 del token y su caducidad. | `token_hash` | `(studio_id, consent_id)` |
+| `birthday_sends` | Reserva de la felicitación automática por cliente y año (AF-15, migración 010). La clave primaria `(client_id, year)` impide enviarla dos veces aunque haya varias instancias. Guarda intentos, último error y cuándo reintentar. | `(client_id, year)` | `(studio_id, year)` |
+| `job_runs` | Estado de cada ejecución de las tareas programadas: inicio, fin, enviados, errores (AF-15). No es de ningún estudio. Se guardan 90 días. | `id` | `(job, started_at)` |
 | `sessions` | Sesiones del panel (AF-18). Solo el SHA-256 del identificador. | `id_hash` | `studio_id`, `expires_at` |
 | `access_log` | Registro de accesos a datos personales (AF-22). Solo se añaden filas: un disparador rechaza `UPDATE` y `DELETE` (migración 005). | `id` | `(studio_id, at)`, `(studio_id, target, at)` |
 

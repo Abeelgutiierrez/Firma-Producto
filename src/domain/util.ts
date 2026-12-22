@@ -52,10 +52,23 @@ export function ageOn(birthDate: string, ref = new Date()): number | null {
 }
 
 /** Días que faltan para el próximo cumpleaños (0 = hoy). */
+/** Zona horaria de los estudios (AF-15): el día de hoy es el de España, esté donde esté el servidor. */
+export const APP_TZ = 'Europe/Madrid';
+const MADRID_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: APP_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** Fecha de hoy (o de ese instante) en España. */
+export function madridDate(d = new Date()): { year: number; month: number; day: number; iso: string } {
+  const parts = Object.fromEntries(MADRID_DAY.formatToParts(d).map((p) => [p.type, p.value]));
+  const year = Number(parts.year), month = Number(parts.month), day = Number(parts.day);
+  return { year, month, day, iso: `${year}-${pad(month)}-${pad(day)}` };
+}
+
+/** Días hasta el próximo cumpleaños, contados desde el día de hoy en España. 0: es hoy. */
 export function daysToBirthday(birthDate: string, ref = new Date()): number | null {
   const b = new Date(birthDate + 'T00:00:00');
   if (Number.isNaN(b.getTime())) return null;
-  const today = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate());
+  const m = madridDate(ref);
+  const today = new Date(m.year, m.month - 1, m.day);
   let next = new Date(today.getFullYear(), b.getMonth(), b.getDate());
   if (next < today) next = new Date(today.getFullYear() + 1, b.getMonth(), b.getDate());
   return Math.round((next.getTime() - today.getTime()) / 86400000);

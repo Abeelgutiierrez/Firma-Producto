@@ -11,7 +11,7 @@ import type { Config } from '../src/config.js';
 import { createConsent, updateAnnex } from '../src/domain/consents.js';
 import type { BirthdayConfig, HealthAnswers, MinorData, ServiceKey, Signature, Studio } from '../src/domain/types.js';
 import { newUser } from '../src/domain/users.js';
-import { id } from '../src/domain/util.js';
+import { id, madridDate } from '../src/domain/util.js';
 import { openStore } from '../src/storage/open-store.js';
 import type { PdfStorage, Store } from '../src/storage/store.js';
 
@@ -111,7 +111,8 @@ const pad = (n: number): string => String(n).padStart(2, '0');
 
 /** Fecha de nacimiento para que el cumpleaños caiga dentro de `inDays` días. */
 export function birthIn(inDays: number, age: number): string {
-  const d = new Date();
+  const m = madridDate();
+  const d = new Date(m.year, m.month - 1, m.day);
   d.setDate(d.getDate() + inDays);
   return `${d.getFullYear() - age}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }

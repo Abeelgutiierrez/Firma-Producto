@@ -191,6 +191,18 @@ export interface CopyLink {
   expiresAt: string;
 }
 
+/** Ejecución de una tarea programada (AF-15). */
+export interface JobRun {
+  id: number;
+  job: string;
+  startedAt: string;
+  finishedAt: string | null;
+  status: 'en_curso' | 'correcta' | 'con_errores' | 'fallida';
+  sent: number;
+  errors: number;
+  error: string | null;
+}
+
 /** Solicitud de recuperación de contraseña (AF-19). Solo el hash del token. */
 export interface PasswordReset {
   tokenHash: string;

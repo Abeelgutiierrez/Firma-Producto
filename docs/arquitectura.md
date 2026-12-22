@@ -195,5 +195,4 @@ nombres, documentos ni datos de salud. El mockup escribía el nombre del cliente
 
 ## Pendiente (otras tareas)
 
-Postgres en el servidor (AF-7), envío de la copia al cliente
-(AF-16), cumpleaños fiable con varias instancias (AF-15).
+Postgres en el servidor (AF-7) y alerta si falla la revisión de cumpleaños (AF-31).

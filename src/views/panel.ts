@@ -377,7 +377,7 @@ export function qrPage(studio: Studio, { url, svg, lanNote }: { url: string; svg
   return { title: 'QR del mostrador', sub: 'El cliente lo escanea y firma desde su móvil', content };
 }
 
-export function birthdays(studio: Studio, { upcoming, sentThisYear }: { upcoming: Upcoming[]; sentThisYear: number }): PanelView {
+export function birthdays(studio: Studio, { upcoming, sentThisYear, lastCheck }: { upcoming: Upcoming[]; sentThisYear: number; lastCheck: string | null }): PanelView {
   const b = studio.birthday;
   const content = `
   <div class="cols">
@@ -396,7 +396,7 @@ export function birthdays(studio: Studio, { upcoming, sentThisYear }: { upcoming
     </form>
     <div class="card">
       <h2>Próximos 60 días</h2>
-      <p class="muted" style="font-size:.85rem">${sentThisYear} felicitaciones enviadas este año.</p>
+      <p class="muted" style="font-size:.85rem">${sentThisYear} ${sentThisYear === 1 ? "felicitación enviada" : "felicitaciones enviadas"} este año. ${lastCheck ? `Última revisión automática: ${esc(fmtDateTime(lastCheck))}.` : 'Todavía no se ha hecho ninguna revisión automática.'}</p>
       ${upcoming.length ? `<table class="list"><tbody>${upcoming.map(({ client, days }) => `
         <tr><td><a href="/panel/clientes/${esc(client.id)}"><b>${esc(fullName(client))}</b></a><br><small class="muted">${esc(fmtDate(client.birthDate).slice(0, 5))} · ${client.marketing ? 'acepta promociones' : '<span style="color:var(--bad)">no acepta promociones</span>'}</small></td>
         <td style="text-align:right">${birthdayBadge(days)}<form method="post" action="/panel/clientes/${esc(client.id)}/cumpleanos?volver=cumpleanos" style="margin-top:6px"><button class="btn ghost small" ${client.marketing && client.email ? '' : 'disabled title="Sin permiso de promociones o sin correo"'}>Simular</button></form></td></tr>`).join('')}</tbody></table>` : '<div class="empty">Nadie cumple años en los próximos 60 días.</div>'}

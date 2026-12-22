@@ -3,7 +3,7 @@
 import type { Config } from '../config.js';
 import type { Store } from '../storage/store.js';
 import type { Mail, MailKind, MailStatus } from './types.js';
-import { id } from './util.js';
+import { id, madridDate } from './util.js';
 
 export interface OutgoingMail {
   to: string;
@@ -115,7 +115,7 @@ export async function deliver(deps: MailDeps, input: DeliverInput): Promise<Mail
   const mail: Mail = {
     id: id('em_'), studioId: input.studioId, clientId: input.clientId, consentId: input.consentId ?? null, kind: input.kind, manual: input.manual ?? false,
     to: input.to, subject: input.subject, html: input.storedHtml ?? input.html, code: input.code ?? '',
-    validUntil: input.validUntil ?? '', createdAt: now.toISOString(), year: now.getFullYear(), status: result.status,
+    validUntil: input.validUntil ?? '', createdAt: now.toISOString(), year: madridDate(now).year, status: result.status,
     ...(result.error ? { error: result.error } : {}),
   };
   await deps.store.saveMail(mail);

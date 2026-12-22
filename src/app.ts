@@ -7,14 +7,14 @@ import { consentPdf, createConsent, PdfIntegrityError, PUBLIC_LINK_DAYS, publicL
 import { SERVICES, isServiceKey } from './domain/content.js';
 import { changePassword, completeReset, requestReset, RESET_SENT, userForReset } from './domain/passwords.js';
 import { COPY_LINK_DAYS, COPY_TOKEN_RE, copyLinkExpired, hashCopyToken, sendCopy } from './domain/copy.js';
-import { birthdayEmail, sendBirthday } from './domain/email.js';
+import { BIRTHDAY_JOB, birthdayEmail, sendBirthday } from './domain/email.js';
 import type { Mailer } from './domain/email.js';
 import { qrSvg } from './domain/qr.js';
 import { unsubscribe, verifyUnsubscribeToken } from './domain/unsubscribe.js';
 import type { AccessAction, Client, Studio, StudioUser } from './domain/types.js';
 import { authenticate, can, createEmployee, LOGIN_ERROR } from './domain/users.js';
 import type { Permission } from './domain/users.js';
-import { daysToBirthday, norm, str, todayIso } from './domain/util.js';
+import { daysToBirthday, madridDate, norm, str, todayIso } from './domain/util.js';
 import { HSTS, HttpError, clientIp, html, json, parseCookies, readForm, redirect, send, sendPdf, serveStatic } from './http/http.js';
 import type { FormBody } from './http/http.js';
 import { csrfToken, CSRF_FIELD, sameOrigin, validCsrf, withCsrf } from './http/csrf.js';
@@ -512,9 +512,11 @@ export function createApp(deps: AppDeps): Handler {
   }
 
   async function birthdaysView(studio: Studio, clients: Client[]): Promise<PanelView> {
-    const year = new Date().getFullYear();
+    const year = madridDate().year;
     const sentThisYear = (await store.mailsOf(studio.id)).filter((x) => x.kind === 'cumpleaños' && x.year === year && !x.manual).length;
-    return panel.birthdays(studio, { upcoming: upcomingBirthdays(clients, 60), sentThisYear });
+    // Solo la hora de la última revisión: los recuentos de job_runs suman todos los estudios.
+    const lastCheck = (await store.lastJobRun(BIRTHDAY_JOB))?.startedAt ?? null;
+    return panel.birthdays(studio, { upcoming: upcomingBirthdays(clients, 60), sentThisYear, lastCheck });
   }
 
   return async (req, res) => {

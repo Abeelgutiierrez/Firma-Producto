@@ -49,6 +49,23 @@ Al firmar, si el cliente dio correo, recibe un **enlace personal** a su copia; e
 
 `PUBLIC_URL` debe ser la dirección pública con HTTPS (AF-29); sin ella, los enlaces usarían la IP local.
 
+## Felicitación de cumpleaños automática (AF-15)
+
+La revisión corre al arrancar y cada 15 minutos en cada instancia. Es segura aunque haya varias o se reinicien:
+
+- **Una felicitación por cliente y año.** Antes de enviar, la instancia reserva la fila `(cliente, año)` de
+  `birthday_sends` en una sola sentencia; la clave primaria hace que solo una lo consiga.
+- **Reintentos:** si el proveedor falla, se reintenta a los 30 y a los 60 minutos (3 intentos en total). Cada
+  intento queda en «Correos enviados» con su estado, y el último motivo en `birthday_sends.last_error`. Una
+  reserva que se queda a medias (instancia caída) se retoma pasados 30 minutos.
+- **Estado de cada ejecución** en `job_runs`: cuándo, cuántas enviadas, cuántos errores, o el fallo si se cae.
+  El panel de Cumpleaños muestra la hora de la última revisión. La alerta si falla es AF-31.
+- **Hora de España** (`Europe/Madrid`) para decidir quién cumple hoy y de qué año es la felicitación, esté donde
+  esté el servidor. El panel cuenta los días hasta el cumpleaños con la misma fecha.
+- Solo estudios con la felicitación activada y clientes con permiso de promociones y correo. Quien cumple el
+  29 de febrero, en años no bisiestos la recibe el 1 de marzo.
+- «Simular cumpleaños» (envío manual) no pasa por la reserva: no cuenta ni impide la automática.
+
 ## Baja de las promociones (AF-14)
 
 Cada correo comercial (hoy, la felicitación de cumpleaños) lleva en el pie un **enlace de baja** y las cabeceras
