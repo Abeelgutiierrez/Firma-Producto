@@ -1,7 +1,7 @@
 # Correos (AF-12)
 
 Todos los correos de la app pasan por una sola función, `deliver()`, en `src/domain/mailer.ts`:
-felicitación de cumpleaños y, cuando lleguen, la copia al cliente (AF-16), la recuperación de contraseña (AF-19)
+felicitación de cumpleaños, copia al cliente (AF-16), recuperación de contraseña (AF-19)
 y la invitación de usuarios.
 
 ## Proveedor

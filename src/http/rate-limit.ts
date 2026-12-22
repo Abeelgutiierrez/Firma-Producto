@@ -17,6 +17,10 @@ export const RULES = {
   loginEmail: { limit: 5, windowSec: 15 * 60 },
   /** Consentimientos enviados desde una misma IP (la tablet del estudio comparte IP). */
   consentIp: { limit: 60, windowSec: 60 * 60 },
+  /** Solicitudes de recuperación de contraseña desde una misma IP (AF-19). */
+  resetIp: { limit: 10, windowSec: 60 * 60 },
+  /** Correos de recuperación a una misma dirección: después no se envían más durante la hora. */
+  resetEmail: { limit: 3, windowSec: 60 * 60 },
 } satisfies Record<string, Rule>;
 
 export interface Verdict {

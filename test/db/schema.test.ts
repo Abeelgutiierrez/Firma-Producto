@@ -12,7 +12,7 @@ describe('esquema (AF-6)', () => {
 
   it('las migraciones se aplican desde cero y una sola vez', async () => {
     const fresh = await PGliteDb.open();
-    assert.deepEqual(await migrate(fresh), ['001_esquema_inicial.sql', '002_pdfs_cifrados.sql', '003_usuarios.sql', '004_limites.sql', '005_registro_accesos.sql', '006_correos.sql', '007_copia_cliente.sql']);
+    assert.deepEqual(await migrate(fresh), ['001_esquema_inicial.sql', '002_pdfs_cifrados.sql', '003_usuarios.sql', '004_limites.sql', '005_registro_accesos.sql', '006_correos.sql', '007_copia_cliente.sql', '008_contrasenas.sql']);
     assert.deepEqual(await migrate(fresh), []);
     await fresh.close();
   });
@@ -52,7 +52,7 @@ describe('esquema (AF-6)', () => {
   it('toda tabla con datos de un estudio tiene studio_id obligatorio e indexado', async () => {
     const cols = await db.query<{ t: string; nullable: string }>(
       "SELECT table_name AS t, is_nullable AS nullable FROM information_schema.columns WHERE table_schema = current_schema() AND column_name = 'studio_id'");
-    assert.equal(cols.length, 10);
+    assert.equal(cols.length, 11);
     for (const c of cols) assert.equal(c.nullable, 'NO', `${c.t}.studio_id admite NULL`);
     const idx = await db.query<{ t: string }>("SELECT tablename AS t FROM pg_indexes WHERE schemaname = current_schema() AND indexdef LIKE '%(studio_id%'");
     const indexed = new Set(idx.map((r) => r.t));

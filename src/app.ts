@@ -4,6 +4,7 @@ import { baseUrl } from './config.js';
 import type { Config } from './config.js';
 import { consentPdf, createConsent, PdfIntegrityError, PUBLIC_LINK_DAYS, publicLinkExpired, updateAnnex, verifyPdf } from './domain/consents.js';
 import { SERVICES, isServiceKey } from './domain/content.js';
+import { changePassword, completeReset, requestReset, RESET_SENT, userForReset } from './domain/passwords.js';
 import { COPY_LINK_DAYS, COPY_TOKEN_RE, copyLinkExpired, hashCopyToken, sendCopy } from './domain/copy.js';
 import { birthdayEmail, sendBirthday } from './domain/email.js';
 import type { Mailer } from './domain/email.js';
@@ -50,6 +51,7 @@ const FLASH: Record<string, Flash> = {
   cumple_cfg: { type: 'ok', text: 'Configuración de cumpleaños guardada.' },
   cumple_ok: { type: 'ok', text: 'Felicitación enviada. La tienes en «Correos enviados».' },
   copia_ok: { type: 'ok', text: 'Copia enviada al cliente con un enlace nuevo. Los enlaces anteriores ya no sirven.' },
+  contrasena: { type: 'ok', text: 'Contraseña cambiada. Se han cerrado tus sesiones en otros dispositivos.' },
   copia_error: { type: 'bad', text: 'No se ha podido enviar la copia. Revisa el motivo en «Copia al cliente» y vuelve a intentarlo.' },
   usuario: { type: 'ok', text: 'Empleado dado de alta. Ya puede entrar con su correo.' },
   baja: { type: 'ok', text: 'Acceso retirado.' },
@@ -168,7 +170,41 @@ export function createApp(deps: AppDeps): Handler {
 
     // --- Acceso al panel
     const demoEmails = config.demo ? (deps.demoEmails ?? []) : [];
-    if (method === 'GET' && p === '/panel/login') return html(res, pub.login({ demoEmails }));
+    if (method === 'GET' && p === '/panel/login') {
+      const info = url.searchParams.get('msg') === 'restablecida' ? 'Contraseña guardada. Ya puedes entrar con la nueva.' : undefined;
+      return html(res, pub.login({ demoEmails, ...(info ? { info } : {}) }));
+    }
+
+    // Recuperación de contraseña (AF-19). La respuesta no dice si la cuenta existe, y el envío va en segundo
+    // plano para que tampoco lo delate el tiempo de respuesta.
+    if (method === 'GET' && p === '/panel/recuperar') return html(res, pub.forgotPassword());
+    if (method === 'POST' && p === '/panel/recuperar') {
+      const body = await readForm(req);
+      const byIp = await limiter.hit(`reset-ip:${ipOf(req)}`, RULES.resetIp);
+      if (!byIp.allowed) return tooMany(res, byIp, pub.forgotPassword({ error: TOO_MANY }));
+      const byEmail = await limiter.hit(limitKey('reset-email', str(body.email, 160)), RULES.resetEmail);
+      if (byEmail.allowed) {
+        background(requestReset(mailDeps, body.email).catch((err: unknown) => log(`  ✖ Recuperación de contraseña: ${err instanceof Error ? err.message : String(err)}`)));
+      }
+      return html(res, pub.forgotPassword({ sent: RESET_SENT }));
+    }
+    if ((r = /^\/panel\/restablecer\/([\w-]+)$/.exec(p)) && (method === 'GET' || method === 'POST')) {
+      const token = r[1] as string;
+      if (method === 'GET') {
+        const found = await userForReset(deps, token);
+        return found ? html(res, pub.resetPassword({ token, name: found.user.name })) : html(res, pub.resetInvalid(), 410);
+      }
+      const result = await completeReset(deps, token, await readForm(req));
+      if ('invalid' in result) return html(res, pub.resetInvalid(), 410);
+      if ('errors' in result) {
+        const found = await userForReset(deps, token);
+        return html(res, pub.resetPassword({ token, name: found?.user.name ?? '', errors: result.errors }), 422);
+      }
+      await sessions.endAllFor(result.user.id);
+      await limiter.reset(limitKey('login-email', result.user.email));
+      await store.logAccess({ studioId: result.user.studioId, userId: result.user.id, action: 'restablecer_contrasena', target: result.user.id, ip: ipOf(req) });
+      return redirect(res, '/panel/login?msg=restablecida');
+    }
     if (method === 'POST' && p === '/panel/login') {
       const body = await readForm(req);
       const email = str(body.email, 160);
@@ -401,6 +437,25 @@ export function createApp(deps: AppDeps): Handler {
     }
 
     // Usuarios (solo el dueño)
+    // Mi cuenta (AF-19): para todos los roles.
+    if (method === 'GET' && p === '/panel/cuenta') return render('cuenta', panel.account({ user }));
+    if (method === 'POST' && p === '/panel/cuenta/contrasena') {
+      const emailKey = limitKey('login-email', user.email);
+      const v = await limiter.check(emailKey, RULES.loginEmail);
+      if (!v.allowed) return tooMany(res, v, withCsrf(panel.shell(studio, user, 'cuenta', panel.account({ user }), { type: 'bad', text: TOO_MANY }), csrf));
+      const result = changePassword(user, form);
+      if ('errors' in result) {
+        if (result.wrongCurrent) await limiter.hit(emailKey, RULES.loginEmail);
+        return render('cuenta', panel.account({ user, errors: result.errors }), { type: 'bad', text: 'No se ha cambiado la contraseña.' });
+      }
+      await store.saveUser(result.user);
+      await store.usePasswordResets(user.id, new Date());
+      // Se cierran todas sus sesiones y se abre una nueva en este dispositivo.
+      await sessions.endAllFor(user.id);
+      await audit('cambiar_contrasena', user.id);
+      return redirect(res, '/panel/cuenta?msg=contrasena', { 'Set-Cookie': await sessions.start({ studioId: user.studioId, userId: user.id }) });
+    }
+
     if (method === 'GET' && p === '/panel/usuarios') return render('usuarios', panel.users({ users: await store.usersOf(studio.id), me: user }));
     if (method === 'POST' && p === '/panel/usuarios') {
       const body = form;
