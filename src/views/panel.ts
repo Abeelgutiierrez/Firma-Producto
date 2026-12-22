@@ -59,6 +59,7 @@ export function shell(studio: Studio, user: StudioUser, active: NavKey, view: Pa
         <div><h1>${esc(title)}</h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div>
         <div class="actions" style="display:flex;gap:8px;flex-wrap:wrap">${actions}</div>
       </div>
+      ${studio.status === 'pendiente' ? '<div class="notice warn" style="margin-bottom:16px"><b>Estudio pendiente de activar.</b> Ya puedes preparar la marca, el equipo y el QR, pero el formulario no acepta firmas hasta que ANAX registre el contrato de encargado del tratamiento.</div>' : ''}
       ${content}
     </main>
   </div>

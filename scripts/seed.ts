@@ -61,6 +61,7 @@ export function demoStudio(input: StudioInput): Studio {
   return {
     id: id('st_'), ...input, logo: null,
     birthday: { ...DEFAULT_BIRTHDAY }, createdAt: new Date().toISOString(),
+    status: 'activo', dpa: null, closedAt: null,
   };
 }
 

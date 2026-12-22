@@ -55,6 +55,9 @@ function toStudio(r: Row): Studio {
     city: s(r.city), address: s(r.address), cif: s(r.cif), phone: s(r.phone), email: s(r.email),
     logo: (r.logo as string | null) ?? null,
     birthday: r.birthday as BirthdayConfig, createdAt: iso(r.created_at),
+    status: (r.status as Studio['status'] | undefined) ?? 'activo',
+    dpa: r.dpa_version ? { version: s(r.dpa_version), acceptedAt: iso(r.dpa_accepted_at), acceptedBy: s(r.dpa_accepted_by) } : null,
+    closedAt: isoOrNull(r.closed_at),
   };
 }
 
@@ -134,13 +137,27 @@ export class PgStore implements Store {
   }
   async saveStudio(st: Studio): Promise<void> {
     await this.db.query(
-      `INSERT INTO studios (id, slug, name, color, services, artists, city, address, cif, phone, email, logo, birthday, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+      `INSERT INTO studios (id, slug, name, color, services, artists, city, address, cif, phone, email, logo, birthday, created_at,
+         status, dpa_version, dpa_accepted_at, dpa_accepted_by, closed_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
        ON CONFLICT (id) DO UPDATE SET slug = $2, name = $3, color = $4, services = $5, artists = $6, city = $7, address = $8,
-         cif = $9, phone = $10, email = $11, logo = $12, birthday = $13`,
+         cif = $9, phone = $10, email = $11, logo = $12, birthday = $13, status = $15, dpa_version = $16,
+         dpa_accepted_at = $17, dpa_accepted_by = $18, closed_at = $19`,
       [st.id, st.slug, st.name, st.color, st.services, st.artists, st.city, st.address, st.cif, st.phone, st.email,
-        st.logo, json(st.birthday), st.createdAt],
+        st.logo, json(st.birthday), st.createdAt, st.status, st.dpa?.version ?? null, st.dpa?.acceptedAt ?? null,
+        st.dpa?.acceptedBy ?? null, st.closedAt],
     );
+  }
+
+  /**
+   * Borra un estudio y todos sus datos (AF-32), también su registro de accesos: es la única purga que permite
+   * el disparador de access_log, y solo dentro de esta transacción.
+   */
+  async deleteStudio(id: string): Promise<void> {
+    await this.db.tx(async (q) => {
+      await q.query("SELECT set_config('firma.purga_registro', 'on', true)");
+      await q.query('DELETE FROM studios WHERE id = $1', [id]);
+    });
   }
 
   // ── Registro de accesos ───────────────────────────────────────────────────

@@ -47,6 +47,7 @@ extremo (`test/e2e/seed.test.ts`) usan estos mismos datos.
 | `npm test` | Pruebas unitarias y de extremo a extremo (`node:test`). |
 | `npm run check` | Todo lo anterior, igual que el CI. |
 | `npm run keys:new -- <id>` / `npm run keys:rotate` | Crear una clave de cifrado / volver a cifrar con la vigente. |
+| `npm run estudio -- <orden>` | Alta, activación, baja, exportación y borrado de estudios reales (ver `docs/estudios.md`). |
 | `npm run seed` | Borra los datos y carga la demo ficticia (solo con `DEMO_DATA=true`). |
 
 ## Variables de entorno
