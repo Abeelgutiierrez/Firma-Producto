@@ -48,6 +48,27 @@ export interface StudioUser {
   createdAt: string;
 }
 
+/** Acciones que quedan en el registro de accesos (AF-22). */
+export type AccessAction = 'ver_consentimiento' | 'ver_pdf' | 'descargar_pdf' | 'editar_anexo' | 'verificar_integridad'
+  | 'ver_cliente' | 'enviar_correo' | 'ver_correo' | 'descarga_cliente';
+
+/** Entrada del registro. Sin datos de salud ni contenido: solo quién, qué, sobre qué id y cuándo. */
+export interface AccessEntry {
+  studioId: string;
+  /** null: el propio cliente con su enlace, o un proceso automático. */
+  userId: string | null;
+  action: AccessAction;
+  /** Id del consentimiento, cliente o correo afectado. */
+  target: string;
+  ip: string | null;
+}
+
+export interface AccessRecord extends AccessEntry {
+  at: string;
+  /** Nombre de la persona del estudio, si la hay. */
+  userName: string | null;
+}
+
 export interface Client {
   id: string;
   studioId: string;

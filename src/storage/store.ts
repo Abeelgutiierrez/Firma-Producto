@@ -5,7 +5,7 @@
 // - Todo devuelve copias: cambiar un objeto devuelto no cambia nada hasta llamar a save*().
 // - Todo lo que pertenece a un estudio se consulta con su studioId (aislamiento entre estudios).
 // - Las listas van ordenadas de más reciente a más antiguo (createdAt descendente).
-import type { Client, Consent, Mail, Studio, StudioUser } from '../domain/types.js';
+import type { AccessEntry, AccessRecord, Client, Consent, Mail, Studio, StudioUser } from '../domain/types.js';
 
 export interface Store {
   listStudios(): Promise<Studio[]>;
@@ -35,6 +35,11 @@ export interface Store {
   /** ¿Se envió ya la felicitación automática (no manual) de ese año? */
   birthdayMailSent(clientId: string, year: number): Promise<boolean>;
   saveMail(mail: Mail): Promise<void>;
+
+  /** Registro de accesos (AF-22): solo añadir. */
+  logAccess(entry: AccessEntry): Promise<void>;
+  /** Historial de accesos a un consentimiento, cliente o correo de un estudio, del más reciente al más antiguo. */
+  accessLogFor(studioId: string, target: string, limit?: number): Promise<AccessRecord[]>;
 
   /** Borra todos los datos. Solo para el script de demo y las pruebas. */
   reset(): Promise<void>;

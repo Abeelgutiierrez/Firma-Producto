@@ -1,7 +1,7 @@
 // Vistas del panel del estudio.
 import { HEALTH_QUESTIONS, SERVICES, isServiceKey } from '../domain/content.js';
 import { signatureSvg } from '../domain/signature.js';
-import type { Client, Consent, Ink, Mail, Studio, StudioUser } from '../domain/types.js';
+import type { AccessAction, AccessRecord, Client, Consent, Ink, Mail, Studio, StudioUser } from '../domain/types.js';
 import { can, MIN_PASSWORD } from '../domain/users.js';
 import type { Permission } from '../domain/users.js';
 import { ageOn, daysToBirthday, esc, fmtDate, fmtDateTime, fmtLongDate } from '../domain/util.js';
@@ -157,7 +157,28 @@ export function consentsList({ consents, clientsById, q }: { consents: Consent[]
   };
 }
 
-export function consentDetail({ consent: c, client, verify }: { consent: Consent; client: Client; verify: { ok: boolean } | null }): PanelView {
+const ACCESS_LABELS: Record<AccessAction, string> = {
+  ver_consentimiento: 'Abrió el detalle',
+  ver_pdf: 'Vio el PDF',
+  descargar_pdf: 'Descargó el PDF',
+  editar_anexo: 'Editó el anexo de tintas',
+  verificar_integridad: 'Verificó la integridad',
+  ver_cliente: 'Abrió la ficha del cliente',
+  enviar_correo: 'Envió un correo',
+  ver_correo: 'Abrió un correo',
+  descarga_cliente: 'Descargó su copia',
+};
+
+/** Historial de accesos (AF-22). Solo lo ve el dueño. */
+function accessHistory(history: AccessRecord[]): string {
+  const who = (e: AccessRecord): string => e.userName ? esc(e.userName) : e.action === 'descarga_cliente' ? 'El cliente (enlace)' : 'Proceso automático';
+  return `<div class="card"><h2>Historial de accesos <span class="muted" style="font-size:.8rem;font-weight:500">No se puede editar ni borrar</span></h2>
+    ${history.length ? `<table class="list"><tbody>${history.map((e) => `<tr><td><b>${who(e)}</b><br><small class="muted">${esc(fmtDateTime(e.at))}${e.ip ? ` · ${esc(e.ip)}` : ''}</small></td><td style="text-align:right">${esc(ACCESS_LABELS[e.action])}</td></tr>`).join('')}</tbody></table>`
+      : '<div class="empty">Sin accesos registrados.</div>'}
+  </div>`;
+}
+
+export function consentDetail({ consent: c, client, verify, history = null }: { consent: Consent; client: Client; verify: { ok: boolean } | null; history?: AccessRecord[] | null }): PanelView {
   const a = c.annex ?? { inks: [], needles: '', notes: '', applicator: c.artist, updatedAt: '' };
   const inks: Array<Partial<Ink>> = a.inks.length ? a.inks : [{}];
   const inkRow = (ink: Partial<Ink>): string => `<tr>
@@ -236,6 +257,7 @@ export function consentDetail({ consent: c, client, verify }: { consent: Consent
         <div class="hash">${esc(c.pdfHash)}</div>
         <p class="muted" style="font-size:.8rem;margin:12px 0 0">Dispositivo: ${esc(c.evidence.userAgent || '—')}</p>
       </div>
+      ${history ? accessHistory(history) : ''}
     </div>
   </div>`;
   const actions = `
