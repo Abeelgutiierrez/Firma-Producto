@@ -26,9 +26,13 @@ async function main(): Promise<void> {
   const pdfs = new FilePdfStorage(path.join(config.dataDir, 'pdfs'));
   const mailer = mailerFor(config);
 
+  const { seed, studiosWithDemoPassword } = await import('../scripts/seed.js');
+  if (!config.demo) {
+    const withDemoPassword = await studiosWithDemoPassword(store);
+    if (withDemoPassword.length) throw new Error(`Estudios con la contraseña de la demo fuera del modo demo: ${withDemoPassword.join(', ')}. Cámbiala antes de arrancar.`);
+  }
   if (config.demo && !(await store.listStudios()).length) {
     console.log('Base de datos vacía y DEMO_DATA=true: cargando los datos de demostración…');
-    const { seed } = await import('../scripts/seed.js');
     await seed(store, pdfs);
   }
 

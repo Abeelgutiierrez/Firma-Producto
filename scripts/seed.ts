@@ -1,19 +1,37 @@
 // Datos de demostración. TODO es ficticio: nombres, documentos, correos (dominio example) y firmas.
 //   npm run seed      → borra los datos actuales y vuelve a cargar la demo
+// Solo funciona con DEMO_DATA=true y en una base que solo tenga estudios de la demo (AF-11).
 // Las fechas se calculan respecto a hoy para que siempre haya cumpleaños próximos.
 // Es el ÚNICO sitio con datos fijos de demo: la app no tiene ninguno.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadEnvFile, readConfig } from '../src/config.js';
+import type { Config } from '../src/config.js';
 import { createConsent, updateAnnex } from '../src/domain/consents.js';
 import type { BirthdayConfig, HealthAnswers, MinorData, ServiceKey, Signature, Studio } from '../src/domain/types.js';
-import { hashPassword, id } from '../src/domain/util.js';
+import { checkPassword, hashPassword, id } from '../src/domain/util.js';
 import { openDb } from '../src/db/open.js';
 import { FilePdfStorage } from '../src/storage/pdf-storage.js';
 import { PgStore } from '../src/storage/pg-store.js';
 import type { PdfStorage, Store } from '../src/storage/store.js';
 
 export const DEMO_PASSWORD = 'demo1234';
+export const DEMO_SLUGS = ['aguja-fina', 'lumiere-estetica'];
+
+/**
+ * El script de demo borra TODOS los datos. Se niega si el entorno no es de demo o si la base
+ * tiene algún estudio que no sea de la demo (señal de que es una base real).
+ */
+export async function assertSeedAllowed(config: Pick<Config, 'demo'>, store: Store): Promise<void> {
+  if (!config.demo) throw new Error('npm run seed borra todos los datos: solo se ejecuta con DEMO_DATA=true (entorno de demo).');
+  const real = (await store.listStudios()).filter((s) => !DEMO_SLUGS.includes(s.slug));
+  if (real.length) throw new Error(`La base tiene ${real.length} estudio(s) que no son de la demo: no se borra nada.`);
+}
+
+/** Estudios cuya contraseña es la de la demo. Fuera del modo demo, la app no arranca si hay alguno. */
+export async function studiosWithDemoPassword(store: Store): Promise<string[]> {
+  return (await store.listStudios()).filter((s) => checkPassword(DEMO_PASSWORD, s.salt, s.passwordHash)).map((s) => s.slug);
+}
 
 export const DEFAULT_BIRTHDAY: BirthdayConfig = {
   enabled: true,
@@ -188,7 +206,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const config = readConfig();
   (async () => {
     const db = await openDb(config);
-    await seed(new PgStore(db), new FilePdfStorage(path.join(config.dataDir, 'pdfs')));
+    const store = new PgStore(db);
+    await assertSeedAllowed(config, store);
+    await seed(store, new FilePdfStorage(path.join(config.dataDir, 'pdfs')));
     await db.close();
   })().catch((err: unknown) => { console.error(err); process.exit(1); });
 }
