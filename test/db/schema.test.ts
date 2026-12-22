@@ -12,9 +12,33 @@ describe('esquema (AF-6)', () => {
 
   it('las migraciones se aplican desde cero y una sola vez', async () => {
     const fresh = await PGliteDb.open();
-    assert.deepEqual(await migrate(fresh), ['001_esquema_inicial.sql', '002_pdfs_cifrados.sql']);
+    assert.deepEqual(await migrate(fresh), ['001_esquema_inicial.sql', '002_pdfs_cifrados.sql', '003_usuarios.sql']);
     assert.deepEqual(await migrate(fresh), []);
     await fresh.close();
+  });
+
+  it('003: la contraseña de cada estudio pasa a su primer usuario (dueño)', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const { migrationsDir } = await import('../../src/db/db.js');
+    const { hashPassword, checkPassword } = await import('../../src/domain/util.js');
+    const only001 = fs.mkdtempSync(path.join(os.tmpdir(), 'mig-'));
+    fs.copyFileSync(path.join(migrationsDir(), '001_esquema_inicial.sql'), path.join(only001, '001_esquema_inicial.sql'));
+    const old = await PGliteDb.open();
+    await migrate(old, only001);
+    const pw = hashPassword('clave-antigua-del-estudio');
+    await old.query(`INSERT INTO studios (id, slug, name, color, salt, password_hash, birthday, created_at)
+      VALUES ('st_a', 'estudio-a', 'A', '#000000', $1, $2, '{}', now()), ('st_b', 'estudio-b', 'B', '#000000', $1, $2, '{}', now())`, [pw.salt, pw.hash]);
+    await old.query("UPDATE studios SET email = 'Hola@Estudio-A.example' WHERE id = 'st_a'");
+    await migrate(old);
+    const users = await old.query<{ studio_id: string; email: string; role: string; salt: string; password_hash: string }>('SELECT * FROM studio_users ORDER BY studio_id');
+    assert.deepEqual(users.map((u) => [u.studio_id, u.email, u.role]), [['st_a', 'hola@estudio-a.example', 'dueño'], ['st_b', 'estudio-b@sin-correo.invalid', 'dueño']]);
+    assert.ok(checkPassword('clave-antigua-del-estudio', users[0]?.salt ?? '', users[0]?.password_hash ?? ''));
+    const cols = await old.query("SELECT 1 FROM information_schema.columns WHERE table_name = 'studios' AND column_name IN ('salt', 'password_hash')");
+    assert.equal(cols.length, 0);
+    await old.close();
+    fs.rmSync(only001, { recursive: true, force: true });
   });
 
   it('crea todas las tablas', async () => {
@@ -37,8 +61,8 @@ describe('esquema (AF-6)', () => {
 
   it('lo firmado no se puede modificar, pero el PDF vigente sí (anexo)', async () => {
     await db.exec(`
-      INSERT INTO studios (id, slug, name, color, salt, password_hash, birthday, created_at)
-        VALUES ('st_1', 'estudio', 'Estudio', '#000000', 's', 'h', '{}', now());
+      INSERT INTO studios (id, slug, name, color, birthday, created_at)
+        VALUES ('st_1', 'estudio', 'Estudio', '#000000', '{}', now());
       INSERT INTO clients (id, studio_id, first_name, last_name, dni, birth_date, created_at, updated_at)
         VALUES ('cl_1', 'st_1', 'Ana', 'Ficticia', '00000000T', '1990-01-01', now(), now());
       INSERT INTO consents (id, studio_id, client_id, created_at, service, zone, age_at_signing, checks, signature,

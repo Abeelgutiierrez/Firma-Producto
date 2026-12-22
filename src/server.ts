@@ -22,17 +22,17 @@ async function main(): Promise<void> {
   const { db, store, pdfs } = await openStore(config);
   const mailer = mailerFor(config);
 
-  const { seed, studiosWithDemoPassword } = await import('../scripts/seed.js');
+  const { seed, demoStudiosPresent, demoEmails } = await import('../scripts/seed.js');
   if (!config.demo) {
-    const withDemoPassword = await studiosWithDemoPassword(store);
-    if (withDemoPassword.length) throw new Error(`Estudios con la contraseña de la demo fuera del modo demo: ${withDemoPassword.join(', ')}. Cámbiala antes de arrancar.`);
+    const demo = await demoStudiosPresent(store);
+    if (demo.length) throw new Error(`Hay estudios de la demo fuera del modo demo (${demo.join(', ')}): esta base no puede ser la de producción.`);
   }
   if (config.demo && !(await store.listStudios()).length) {
     console.log('Base de datos vacía y DEMO_DATA=true: cargando los datos de demostración…');
     await seed(store, pdfs);
   }
 
-  const handler = createApp({ config, store, pdfs, mailer, sessions: new MemorySessions() });
+  const handler = createApp({ config, store, pdfs, mailer, sessions: new MemorySessions(), demoEmails: config.demo ? await demoEmails(store) : [] });
   const server = http.createServer((req, res) => { void handler(req, res); });
 
   server.on('error', (err: NodeJS.ErrnoException) => {
@@ -49,7 +49,7 @@ async function main(): Promise<void> {
     console.log(`  En este ordenador:   http://localhost:${config.port}`);
     if (!config.publicUrl) for (const ip of lanAddresses()) console.log(`  Desde el móvil:      http://${ip}:${config.port}`);
     else console.log(`  Dirección pública:   ${config.publicUrl}`);
-    console.log(`  Panel del estudio:   http://localhost:${config.port}/panel${config.demo ? '   (demo: contraseña demo1234)' : ''}`);
+    console.log(`  Panel del estudio:   http://localhost:${config.port}/panel`);
     console.log('  ─────────────────────────────────────────────\n');
     runBirthdayJob({ store, mailer })
       .then((sent) => { if (sent) console.log(`  🎂 ${sent} felicitación(es) de cumpleaños enviada(s) hoy.`); })

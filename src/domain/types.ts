@@ -29,9 +29,22 @@ export interface Studio {
   phone: string;
   email: string;
   logo: string | null;
+  birthday: BirthdayConfig;
+  createdAt: string;
+}
+
+export type Role = 'dueño' | 'empleado';
+
+/** Persona que entra al panel de un estudio (AF-17). */
+export interface StudioUser {
+  id: string;
+  studioId: string;
+  email: string;
+  name: string;
+  role: Role;
   salt: string;
   passwordHash: string;
-  birthday: BirthdayConfig;
+  active: boolean;
   createdAt: string;
 }
 

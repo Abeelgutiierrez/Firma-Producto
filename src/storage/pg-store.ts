@@ -3,7 +3,7 @@
 // y las listas van de más reciente a más antiguo.
 import { KeyRing } from '../crypto/keys.js';
 import type { Db, Queryable } from '../db/db.js';
-import type { Annex, BirthdayConfig, Checks, Client, Consent, HealthAnswers, Ink, Mail, MinorData, ServiceKey, Signature, Studio } from '../domain/types.js';
+import type { Annex, BirthdayConfig, Checks, Client, Consent, HealthAnswers, Ink, Mail, MinorData, Role, ServiceKey, Signature, Studio, StudioUser } from '../domain/types.js';
 import type { Store } from './store.js';
 
 /** Cómo se guardan los datos de salud. consentId liga el dato a su consentimiento. */
@@ -53,8 +53,15 @@ function toStudio(r: Row): Studio {
     id: s(r.id), slug: s(r.slug), name: s(r.name), color: s(r.color),
     services: r.services as ServiceKey[], artists: r.artists as string[],
     city: s(r.city), address: s(r.address), cif: s(r.cif), phone: s(r.phone), email: s(r.email),
-    logo: (r.logo as string | null) ?? null, salt: s(r.salt), passwordHash: s(r.password_hash),
+    logo: (r.logo as string | null) ?? null,
     birthday: r.birthday as BirthdayConfig, createdAt: iso(r.created_at),
+  };
+}
+
+function toUser(r: Row): StudioUser {
+  return {
+    id: s(r.id), studioId: s(r.studio_id), email: s(r.email), name: s(r.name), role: r.role as Role,
+    salt: s(r.salt), passwordHash: s(r.password_hash), active: r.active === true, createdAt: iso(r.created_at),
   };
 }
 
@@ -126,12 +133,34 @@ export class PgStore implements Store {
   }
   async saveStudio(st: Studio): Promise<void> {
     await this.db.query(
-      `INSERT INTO studios (id, slug, name, color, services, artists, city, address, cif, phone, email, logo, salt, password_hash, birthday, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+      `INSERT INTO studios (id, slug, name, color, services, artists, city, address, cif, phone, email, logo, birthday, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
        ON CONFLICT (id) DO UPDATE SET slug = $2, name = $3, color = $4, services = $5, artists = $6, city = $7, address = $8,
-         cif = $9, phone = $10, email = $11, logo = $12, salt = $13, password_hash = $14, birthday = $15`,
+         cif = $9, phone = $10, email = $11, logo = $12, birthday = $13`,
       [st.id, st.slug, st.name, st.color, st.services, st.artists, st.city, st.address, st.cif, st.phone, st.email,
-        st.logo, st.salt, st.passwordHash, json(st.birthday), st.createdAt],
+        st.logo, json(st.birthday), st.createdAt],
+    );
+  }
+
+  // ── Usuarios del estudio ──────────────────────────────────────────────────
+  async userByEmail(email: string): Promise<StudioUser | null> {
+    const [r] = await this.db.query<Row>('SELECT * FROM studio_users WHERE lower(email) = lower($1)', [email.trim()]);
+    return r ? toUser(r) : null;
+  }
+  async userById(studioId: string, id: string): Promise<StudioUser | null> {
+    const [r] = await this.db.query<Row>('SELECT * FROM studio_users WHERE studio_id = $1 AND id = $2', [studioId, id]);
+    return r ? toUser(r) : null;
+  }
+  async usersOf(studioId: string): Promise<StudioUser[]> {
+    return (await this.db.query<Row>("SELECT * FROM studio_users WHERE studio_id = $1 ORDER BY role = 'empleado', created_at", [studioId])).map(toUser);
+  }
+  async saveUser(u: StudioUser): Promise<void> {
+    await this.db.query(
+      `INSERT INTO studio_users (id, studio_id, email, name, role, salt, password_hash, active, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+       ON CONFLICT (id) DO UPDATE SET email = $3, name = $4, role = $5, salt = $6, password_hash = $7, active = $8
+       WHERE studio_users.studio_id = $2`,
+      [u.id, u.studioId, u.email.trim().toLowerCase(), u.name, u.role, u.salt, u.passwordHash, u.active, u.createdAt],
     );
   }
 

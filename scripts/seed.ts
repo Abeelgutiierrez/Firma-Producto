@@ -3,18 +3,27 @@
 // Solo funciona con DEMO_DATA=true y en una base que solo tenga estudios de la demo (AF-11).
 // Las fechas se calculan respecto a hoy para que siempre haya cumpleaños próximos.
 // Es el ÚNICO sitio con datos fijos de demo: la app no tiene ninguno.
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadEnvFile, readConfig } from '../src/config.js';
 import type { Config } from '../src/config.js';
 import { createConsent, updateAnnex } from '../src/domain/consents.js';
 import type { BirthdayConfig, HealthAnswers, MinorData, ServiceKey, Signature, Studio } from '../src/domain/types.js';
-import { checkPassword, hashPassword, id } from '../src/domain/util.js';
+import { newUser } from '../src/domain/users.js';
+import { id } from '../src/domain/util.js';
 import { openStore } from '../src/storage/open-store.js';
 import type { PdfStorage, Store } from '../src/storage/store.js';
 
-export const DEMO_PASSWORD = 'demo1234';
 export const DEMO_SLUGS = ['aguja-fina', 'lumiere-estetica'];
+
+/**
+ * Contraseña de las cuentas de la demo: la de DEMO_PASSWORD o, si no hay, una aleatoria que se muestra
+ * al cargar la demo. No hay ninguna contraseña fija en el código (AF-17).
+ */
+export function demoPassword(env: NodeJS.ProcessEnv = process.env): string {
+  return env.DEMO_PASSWORD && env.DEMO_PASSWORD.length >= 10 ? env.DEMO_PASSWORD : crypto.randomBytes(9).toString('base64url');
+}
 
 /**
  * El script de demo borra TODOS los datos. Se niega si el entorno no es de demo o si la base
@@ -26,9 +35,16 @@ export async function assertSeedAllowed(config: Pick<Config, 'demo'>, store: Sto
   if (real.length) throw new Error(`La base tiene ${real.length} estudio(s) que no son de la demo: no se borra nada.`);
 }
 
-/** Estudios cuya contraseña es la de la demo. Fuera del modo demo, la app no arranca si hay alguno. */
-export async function studiosWithDemoPassword(store: Store): Promise<string[]> {
-  return (await store.listStudios()).filter((s) => checkPassword(DEMO_PASSWORD, s.salt, s.passwordHash)).map((s) => s.slug);
+/** Estudios de la demo presentes. Fuera del modo demo, la app no arranca si hay alguno. */
+export async function demoStudiosPresent(store: Store): Promise<string[]> {
+  return (await store.listStudios()).filter((s) => DEMO_SLUGS.includes(s.slug)).map((s) => s.slug);
+}
+
+/** Correos de las cuentas de la demo (para la pista de la pantalla de acceso). */
+export async function demoEmails(store: Store): Promise<string[]> {
+  const out: string[] = [];
+  for (const s of await store.listStudios()) if (DEMO_SLUGS.includes(s.slug)) out.push(...(await store.usersOf(s.id)).map((u) => u.email));
+  return out;
 }
 
 export const DEFAULT_BIRTHDAY: BirthdayConfig = {
@@ -41,10 +57,9 @@ export const DEFAULT_BIRTHDAY: BirthdayConfig = {
 
 type StudioInput = Pick<Studio, 'slug' | 'name' | 'color' | 'services' | 'artists' | 'city' | 'address' | 'cif' | 'phone' | 'email'>;
 
-export function demoStudio(input: StudioInput, password = DEMO_PASSWORD): Studio {
-  const pw = hashPassword(password);
+export function demoStudio(input: StudioInput): Studio {
   return {
-    id: id('st_'), ...input, logo: null, salt: pw.salt, passwordHash: pw.hash,
+    id: id('st_'), ...input, logo: null,
     birthday: { ...DEFAULT_BIRTHDAY }, createdAt: new Date().toISOString(),
   };
 }
@@ -171,8 +186,8 @@ async function addPeople(deps: { store: Store; pdfs: PdfStorage }, st: Studio, p
   }
 }
 
-/** Borra todo y carga los dos estudios de demostración. */
-export async function seed(store: Store, pdfs: PdfStorage): Promise<void> {
+/** Borra todo y carga los dos estudios de demostración. Devuelve la contraseña de sus cuentas. */
+export async function seed(store: Store, pdfs: PdfStorage, password = demoPassword()): Promise<string> {
   await store.reset();
   await pdfs.clear();
   const a = demoStudio({
@@ -187,6 +202,10 @@ export async function seed(store: Store, pdfs: PdfStorage): Promise<void> {
   });
   await store.saveStudio(a);
   await store.saveStudio(b);
+  // Cuentas ficticias: un dueño y una empleada en el primero, una dueña en el segundo.
+  await store.saveUser(newUser({ studioId: a.id, email: 'dueno@agujafina.example', name: 'Marc Soler', role: 'dueño', password }));
+  await store.saveUser(newUser({ studioId: a.id, email: 'equipo@agujafina.example', name: 'Laia Ferrer', role: 'empleado', password }));
+  await store.saveUser(newUser({ studioId: b.id, email: 'duena@lumiere.example', name: 'Elena Rius', role: 'dueño', password }));
   await addPeople({ store, pdfs }, a, PEOPLE_A, INK_BRANDS);
   await addPeople({ store, pdfs }, b, PEOPLE_B, PMU_INK);
   const studios = await store.listStudios();
@@ -197,6 +216,8 @@ export async function seed(store: Store, pdfs: PdfStorage): Promise<void> {
     consents += (await store.consentsOf(s.id)).length;
   }
   console.log(`  Demo cargada: ${studios.length} estudios, ${clients} clientes, ${consents} consentimientos.`);
+  console.log(`  Cuentas de la demo: ${(await demoEmails(store)).join(', ')} · contraseña: ${password}`);
+  return password;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

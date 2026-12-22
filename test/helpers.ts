@@ -3,7 +3,8 @@ import { birthIn, demoStudio, fakeDni, fakeSignature, NO_HEALTH } from '../scrip
 import { randomBytes } from 'node:crypto';
 import { migrate, PgDb, PGliteDb } from '../src/db/db.js';
 import type { Db } from '../src/db/db.js';
-import type { Studio } from '../src/domain/types.js';
+import type { Role, Studio, StudioUser } from '../src/domain/types.js';
+import { newUser } from '../src/domain/users.js';
 import { PgPdfStorage } from '../src/storage/pdf-storage.js';
 import { KeyRing } from '../src/crypto/keys.js';
 import { encryptedHealth, PgStore } from '../src/storage/pg-store.js';
@@ -31,7 +32,7 @@ export function testStudio(overrides: Partial<Studio> = {}): Studio {
       slug: 'estudio-prueba', name: 'Estudio de Prueba', color: '#224466', services: ['tatuaje', 'piercing'],
       artists: ['Artista Uno'], city: '00000 Ciudad', address: 'Calle Falsa, 1', cif: 'B99999999',
       phone: '900 000 000', email: 'hola@estudio.example',
-    }, 'clave-de-prueba'),
+    }),
     ...overrides,
   };
 }
@@ -76,4 +77,12 @@ export async function openTestDb(): Promise<Db> {
   }
   await migrate(db);
   return db;
+}
+
+/** Contraseña de las cuentas de prueba. */
+export const TEST_PASSWORD = 'clave-de-prueba';
+
+/** Cuenta de prueba de un estudio (no la guarda). */
+export function testUser(studio: Studio, role: Role = 'dueño', email = `${role === 'dueño' ? 'dueno' : 'empleado'}@${studio.slug}.example`): StudioUser {
+  return newUser({ studioId: studio.id, email, name: role === 'dueño' ? 'Dueña Ficticia' : 'Empleado Ficticio', role, password: TEST_PASSWORD });
 }
