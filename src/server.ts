@@ -17,6 +17,9 @@ async function main(): Promise<void> {
   const config = readConfig();
   const { db, store, pdfs } = await openStore(config);
   const mailer = mailerFor(config);
+  if (config.production && !config.publicUrl) {
+    console.warn('  ⚠ Falta PUBLIC_URL: el QR y los enlaces de copia del cliente usarían la IP local.');
+  }
   if (config.production && !config.demo && !mailer.live) {
     console.warn('  ⚠ Correos en modo simulado: falta BREVO_API_KEY o MAIL_FROM. Ningún correo saldrá de verdad.');
   }

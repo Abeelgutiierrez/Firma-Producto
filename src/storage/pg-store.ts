@@ -3,7 +3,7 @@
 // y las listas van de más reciente a más antiguo.
 import { KeyRing } from '../crypto/keys.js';
 import type { Db, Queryable } from '../db/db.js';
-import type { AccessEntry, AccessRecord, Annex, BirthdayConfig, Checks, Client, Consent, HealthAnswers, Ink, Mail, MinorData, Role, ServiceKey, Signature, Studio, StudioUser } from '../domain/types.js';
+import type { AccessEntry, AccessRecord, Annex, BirthdayConfig, Checks, Client, Consent, CopyLink, HealthAnswers, Ink, Mail, MinorData, Role, ServiceKey, Signature, Studio, StudioUser } from '../domain/types.js';
 import type { Store } from './store.js';
 
 /** Cómo se guardan los datos de salud. consentId liga el dato a su consentimiento. */
@@ -76,7 +76,7 @@ function toClient(r: Row): Client {
 
 function toMail(r: Row): Mail {
   const mail: Mail = {
-    id: s(r.id), studioId: s(r.studio_id), clientId: (r.client_id as string | null) ?? null, kind: r.kind as Mail['kind'],
+    id: s(r.id), studioId: s(r.studio_id), clientId: (r.client_id as string | null) ?? null, consentId: (r.consent_id as string | null) ?? null, kind: r.kind as Mail['kind'],
     manual: r.manual === true, to: s(r.recipient), subject: s(r.subject), html: s(r.html), code: s(r.code),
     validUntil: s(r.valid_until), createdAt: iso(r.created_at), year: Number(r.year),
     status: r.status as Mail['status'],
@@ -263,12 +263,32 @@ export class PgStore implements Store {
   }
   async saveMail(m: Mail): Promise<void> {
     await this.db.query(
-      `INSERT INTO mails (id, studio_id, client_id, kind, manual, recipient, subject, html, code, valid_until, created_at, year, status, error)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+      `INSERT INTO mails (id, studio_id, client_id, kind, manual, recipient, subject, html, code, valid_until, created_at, year, status, error, consent_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
        ON CONFLICT (id) DO UPDATE SET status = $13, error = $14 WHERE mails.studio_id = $2`,
       [m.id, m.studioId, m.clientId, m.kind, m.manual, m.to, m.subject, m.html, m.code, m.validUntil || null,
-        m.createdAt, m.year, m.status, m.error ?? null],
+        m.createdAt, m.year, m.status, m.error ?? null, m.consentId ?? null],
     );
+  }
+
+  async mailsOfConsent(studioId: string, consentId: string): Promise<Mail[]> {
+    return (await this.db.query<Row>('SELECT * FROM mails WHERE studio_id = $1 AND consent_id = $2 ORDER BY created_at DESC', [studioId, consentId])).map(toMail);
+  }
+
+  async saveCopyLink(l: CopyLink): Promise<void> {
+    await this.db.query(
+      'INSERT INTO copy_links (token_hash, studio_id, consent_id, created_at, expires_at) VALUES ($1, $2, $3, $4, $5)',
+      [l.tokenHash, l.studioId, l.consentId, l.createdAt, l.expiresAt],
+    );
+  }
+
+  async copyLinkByHash(tokenHash: string): Promise<CopyLink | null> {
+    const [r] = await this.db.query<Row>('SELECT * FROM copy_links WHERE token_hash = $1', [tokenHash]);
+    return r ? { tokenHash: s(r.token_hash), studioId: s(r.studio_id), consentId: s(r.consent_id), createdAt: iso(r.created_at), expiresAt: iso(r.expires_at) } : null;
+  }
+
+  async expireCopyLinks(studioId: string, consentId: string, now: Date): Promise<void> {
+    await this.db.query('UPDATE copy_links SET expires_at = $3 WHERE studio_id = $1 AND consent_id = $2 AND expires_at > $3', [studioId, consentId, now.toISOString()]);
   }
 
   async reset(): Promise<void> {

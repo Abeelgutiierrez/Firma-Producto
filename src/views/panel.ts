@@ -173,7 +173,7 @@ function accessHistory(history: AccessRecord[]): string {
   </div>`;
 }
 
-export function consentDetail({ consent: c, client, verify, history = null }: { consent: Consent; client: Client; verify: { ok: boolean } | null; history?: AccessRecord[] | null }): PanelView {
+export function consentDetail({ consent: c, client, verify, history = null, copies = [] }: { consent: Consent; client: Client; verify: { ok: boolean } | null; history?: AccessRecord[] | null; copies?: Mail[] }): PanelView {
   const a = c.annex ?? { inks: [], needles: '', notes: '', applicator: c.artist, updatedAt: '' };
   const inks: Array<Partial<Ink>> = a.inks.length ? a.inks : [{}];
   const inkRow = (ink: Partial<Ink>): string => `<tr>
@@ -252,6 +252,7 @@ export function consentDetail({ consent: c, client, verify, history = null }: { 
         <div class="hash">${esc(c.pdfHash)}</div>
         <p class="muted" style="font-size:.8rem;margin:12px 0 0">Dispositivo: ${esc(c.evidence.userAgent || '—')}</p>
       </div>
+      ${copyCard(c, client, copies)}
       ${history ? accessHistory(history) : ''}
     </div>
   </div>`;
@@ -260,6 +261,21 @@ export function consentDetail({ consent: c, client, verify, history = null }: { 
     <a class="btn ghost" href="/panel/consentimientos/${esc(c.id)}/pdf?download=1">Descargar</a>
     <a class="btn ghost" href="/panel/consentimientos/${esc(c.id)}?verificar=1">Verificar integridad</a>`;
   return { title: `${svcLabel(c.service)} · ${fullName(client)}`, sub: `Ref. ${esc(c.id.toUpperCase())} · ${esc(fmtDateTime(c.createdAt))}`, actions, content };
+}
+
+/** Copia al cliente (AF-16): envíos de este consentimiento y botón para reenviar con un enlace nuevo. */
+function copyCard(c: Consent, client: Client, copies: Mail[]): string {
+  const list = copies.length
+    ? `<ul class="health">${copies.map((m) => `<li><span>${esc(fmtDateTime(m.createdAt))} · ${esc(m.to)}${m.manual ? ' · reenvío' : ''}${m.error ? `<br><small class="muted">${esc(m.error)}</small>` : ''}</span>${statusBadge(m)}</li>`).join('')}</ul>`
+    : `<p class="muted" style="font-size:.85rem">${client.email ? 'Todavía no se ha enviado.' : 'El cliente no dio correo: no se envía copia.'}</p>`;
+  return `<div class="card">
+        <h2>Copia al cliente</h2>
+        ${list}
+        <form method="post" action="/panel/consentimientos/${esc(c.id)}/copia" style="margin-top:12px">
+          <button class="btn ghost small" ${client.email ? '' : 'disabled title="Sin correo del cliente"'}>Reenviar copia</button>
+          <small class="muted" style="display:block;margin-top:6px">Se envía un enlace nuevo, válido 30 días; los anteriores dejan de servir.</small>
+        </form>
+      </div>`;
 }
 
 export function clientsList({ clients, q, countByClient }: { clients: Upcoming[]; q: string; countByClient: Record<string, number> }): PanelView {
@@ -285,7 +301,7 @@ export function clientDetail({ client, consents, mails, clientsById, canMail }: 
     <div>
       <div class="card"><h2>Consentimientos firmados</h2>${consentRows(consents, clientsById, { showClient: false })}</div>
       ${canMail ? `<div class="card"><h2>Correos enviados</h2>
-        ${mails.length ? `<table class="list"><tbody>${mails.map((m) => `<tr class="link" data-href="/panel/correos/${esc(m.id)}"><td><b>${esc(m.subject)}</b><br><small class="muted">${esc(fmtDateTime(m.createdAt))} · código ${esc(m.code)}</small></td><td style="text-align:right">${statusBadge(m)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Ningún correo enviado todavía.</div>'}
+        ${mails.length ? `<table class="list"><tbody>${mails.map((m) => `<tr class="link" data-href="/panel/correos/${esc(m.id)}"><td><b>${esc(m.subject)}</b><br><small class="muted">${esc(fmtDateTime(m.createdAt))}${m.code ? ` · código ${esc(m.code)}` : ''}</small></td><td style="text-align:right">${statusBadge(m)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Ningún correo enviado todavía.</div>'}
       </div>` : ''}
     </div>
     <div>
@@ -379,16 +395,23 @@ export function outbox({ mails, clientsById, live }: { mails: Mail[]; clientsByI
     </tr>`;
     }).join('')}</tbody></table>` : '<div class="empty">Todavía no se ha enviado ningún correo. Prueba a <a href="/panel/cumpleanos">simular un cumpleaños</a>.</div>'}
   </div>`;
-  return { title: 'Correos enviados', sub: 'Felicitaciones de cumpleaños y promociones', content };
+  return { title: 'Correos enviados', sub: 'Felicitaciones de cumpleaños y copias de los consentimientos', content };
 }
+
+const MAIL_TITLES: Record<Mail['kind'], string> = {
+  cumpleaños: 'Correo de cumpleaños',
+  copia: 'Copia del consentimiento',
+  recuperacion: 'Recuperación de contraseña',
+  invitacion: 'Invitación',
+};
 
 export function mailView({ mail, client }: { mail: Mail; client: Client | undefined }): PanelView {
   const content = `
   <div class="card" style="margin-bottom:18px">
-    <dl class="kv"><dt>Para</dt><dd>${esc(client ? fullName(client) : '')} &lt;${esc(mail.to)}&gt;</dd><dt>Asunto</dt><dd>${esc(mail.subject)}</dd><dt>Código</dt><dd class="mono">${esc(mail.code)} · válido hasta ${esc(fmtDate(mail.validUntil))}</dd><dt>Estado</dt><dd>${esc(mail.status)}${mail.error ? ' · ' + esc(mail.error) : ''}</dd></dl>
+    <dl class="kv"><dt>Para</dt><dd>${esc(client ? fullName(client) : '')} &lt;${esc(mail.to)}&gt;</dd><dt>Asunto</dt><dd>${esc(mail.subject)}</dd>${mail.code ? `<dt>Código</dt><dd class="mono">${esc(mail.code)} · válido hasta ${esc(fmtDate(mail.validUntil))}</dd>` : mail.validUntil ? `<dt>Enlace válido hasta</dt><dd>${esc(fmtDate(mail.validUntil))}</dd>` : ''}<dt>Estado</dt><dd>${esc(mail.status)}${mail.error ? ' · ' + esc(mail.error) : ''}</dd></dl>
   </div>
   <iframe class="mail-frame" sandbox="" srcdoc="${esc(mail.html)}" title="Vista del correo"></iframe>`;
-  return { title: 'Correo de cumpleaños', sub: esc(fmtDateTime(mail.createdAt)), actions: '<a class="btn ghost" href="/panel/correos">← Volver</a>', content };
+  return { title: MAIL_TITLES[mail.kind], sub: esc(fmtDateTime(mail.createdAt)), actions: '<a class="btn ghost" href="/panel/correos">← Volver</a>', content };
 }
 
 const PALETTE = ['#111111', '#7a1f2b', '#b4532a', '#1f4d3a', '#1e3a5f', '#5b3f8c', '#c2185b', '#d4a373'];

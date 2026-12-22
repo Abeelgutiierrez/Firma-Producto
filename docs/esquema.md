@@ -18,7 +18,8 @@ las mismas migraciones. El CI pasa además todas las pruebas contra un Postgres 
 | `consent_health` | Cuestionario y notas de salud, aparte para cifrarlos (AF-9). | `consent_id` | `studio_id` |
 | `consent_annexes` | Historial de anexos de tintas y lotes, uno por versión del PDF. | `(consent_id, pdf_version)` | `studio_id` |
 | `consent_pdfs` | PDFs firmados, cifrados con AES-256-GCM (AF-10, migración 002). | `name` | `studio_id`, `consent_id` |
-| `mails` | Correos enviados o simulados. | `id` | `(studio_id, created_at)`; `(client_id, year)` de cumpleaños automáticos |
+| `mails` | Correos enviados o simulados, con su estado (AF-12). `client_id` vacío en recuperación e invitaciones; `consent_id` en las copias (migraciones 006 y 007). | `id` | `(studio_id, created_at)`; `(client_id, year)` de cumpleaños automáticos; `consent_id` |
+| `copy_links` | Enlaces de copia del cliente (AF-16). Solo el SHA-256 del token y su caducidad. | `token_hash` | `(studio_id, consent_id)` |
 | `sessions` | Sesiones del panel (AF-18). Solo el SHA-256 del identificador. | `id_hash` | `studio_id`, `expires_at` |
 | `access_log` | Registro de accesos a datos personales (AF-22). Solo se añaden filas: un disparador rechaza `UPDATE` y `DELETE` (migración 005). | `id` | `(studio_id, at)`, `(studio_id, target, at)` |
 

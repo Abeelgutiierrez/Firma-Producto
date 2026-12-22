@@ -76,6 +76,7 @@ export function mailerFor(config: Pick<Config, 'brevoApiKey' | 'mailFrom' | 'mai
 export interface DeliverInput extends OutgoingMail {
   studioId: string;
   clientId: string | null;
+  consentId?: string | null;
   kind: MailKind;
   manual?: boolean;
   /** Lo que se guarda en la bandeja si no debe ser el HTML enviado (p. ej. sin enlaces de un solo uso). */
@@ -106,7 +107,7 @@ export async function deliver(deps: MailDeps, input: DeliverInput): Promise<Mail
     result = { status: 'error', error: String(err instanceof Error ? err.message : err).slice(0, 300) };
   }
   const mail: Mail = {
-    id: id('em_'), studioId: input.studioId, clientId: input.clientId, kind: input.kind, manual: input.manual ?? false,
+    id: id('em_'), studioId: input.studioId, clientId: input.clientId, consentId: input.consentId ?? null, kind: input.kind, manual: input.manual ?? false,
     to: input.to, subject: input.subject, html: input.storedHtml ?? input.html, code: input.code ?? '',
     validUntil: input.validUntil ?? '', createdAt: now.toISOString(), year: now.getFullYear(), status: result.status,
     ...(result.error ? { error: result.error } : {}),

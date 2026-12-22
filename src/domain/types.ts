@@ -159,6 +159,8 @@ export interface Mail {
   studioId: string;
   /** null en correos que no van a un cliente (recuperación, invitación). */
   clientId: string | null;
+  /** Consentimiento al que va ligado (copia al cliente). */
+  consentId?: string | null;
   kind: MailKind;
   manual: boolean;
   to: string;
@@ -170,4 +172,13 @@ export interface Mail {
   year: number;
   status: MailStatus;
   error?: string;
+}
+
+/** Enlace de un solo consentimiento para que el cliente descargue su copia (AF-16). */
+export interface CopyLink {
+  tokenHash: string;
+  studioId: string;
+  consentId: string;
+  createdAt: string;
+  expiresAt: string;
 }

@@ -4,6 +4,7 @@ import { baseUrl } from './config.js';
 import type { Config } from './config.js';
 import { consentPdf, createConsent, PdfIntegrityError, PUBLIC_LINK_DAYS, publicLinkExpired, updateAnnex, verifyPdf } from './domain/consents.js';
 import { SERVICES, isServiceKey } from './domain/content.js';
+import { COPY_LINK_DAYS, COPY_TOKEN_RE, copyLinkExpired, hashCopyToken, sendCopy } from './domain/copy.js';
 import { birthdayEmail, sendBirthday } from './domain/email.js';
 import type { Mailer } from './domain/email.js';
 import { qrSvg } from './domain/qr.js';
@@ -32,6 +33,8 @@ export interface AppDeps {
   log?: (msg: string) => void;
   /** Correos de las cuentas de la demo, para la pista de la pantalla de acceso (solo con DEMO_DATA). */
   demoEmails?: string[];
+  /** Recibe las tareas que no hacen esperar al cliente (envío de la copia). Las pruebas las esperan. */
+  background?: (task: Promise<unknown>) => void;
 }
 
 const TOO_MANY = 'Demasiados intentos. Espera unos minutos y vuelve a probar.';
@@ -46,6 +49,8 @@ const FLASH: Record<string, Flash> = {
   ajustes: { type: 'ok', text: 'Ajustes guardados.' },
   cumple_cfg: { type: 'ok', text: 'Configuración de cumpleaños guardada.' },
   cumple_ok: { type: 'ok', text: 'Felicitación enviada. La tienes en «Correos enviados».' },
+  copia_ok: { type: 'ok', text: 'Copia enviada al cliente con un enlace nuevo. Los enlaces anteriores ya no sirven.' },
+  copia_error: { type: 'bad', text: 'No se ha podido enviar la copia. Revisa el motivo en «Copia al cliente» y vuelve a intentarlo.' },
   usuario: { type: 'ok', text: 'Empleado dado de alta. Ya puede entrar con su correo.' },
   baja: { type: 'ok', text: 'Acceso retirado.' },
   alta: { type: 'ok', text: 'Acceso reactivado.' },
@@ -77,6 +82,8 @@ export function createApp(deps: AppDeps): Handler {
     return asJson ? json(res, { error: TOO_MANY }, 429) : html(res, page, 429);
   };
   const log = deps.log ?? ((msg: string) => console.log(msg));
+  const background = deps.background ?? ((task: Promise<unknown>) => { void task; });
+  const mailDeps = { store, mailer: deps.mailer, baseUrl: baseUrl(config) };
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://local');
@@ -115,6 +122,14 @@ export function createApp(deps: AppDeps): Handler {
       if ('errors' in result) return json(res, { errors: result.errors }, 422);
       // Sin datos personales en el registro: solo identificadores.
       log(`  ✔ Consentimiento firmado: ${result.consent.id} (${studio.slug})`);
+      // Copia al cliente (AF-16) sin hacerle esperar. Un fallo nunca afecta a la firma, que ya está guardada.
+      if (result.client.email) {
+        const consentId = result.consent.id;
+        const task = sendCopy(mailDeps, studio, result.consent, result.client)
+          .then((sent) => { if ('mail' in sent && sent.mail.status === 'error') log(`  ✖ Copia al cliente no enviada: ${consentId}`); })
+          .catch((err: unknown) => log(`  ✖ Copia al cliente no enviada: ${consentId} (${err instanceof Error ? err.message : String(err)})`));
+        background(task);
+      }
       return json(res, { ok: true, redirect: `/s/${studio.slug}/gracias/${result.consent.id}?t=${result.consent.publicToken}` }, 201);
     }
 
@@ -128,6 +143,19 @@ export function createApp(deps: AppDeps): Handler {
       const client = await store.clientById(studio.id, consent.clientId);
       if (!client) return html(res, pub.notFound(), 404);
       return html(res, pub.thanks(studio, consent, client));
+    }
+
+    // Enlace de copia del correo (AF-16): el token es la única llave y solo vale para su consentimiento.
+    if (method === 'GET' && (r = /^\/copia\/([\w-]+)(\/pdf)?$/.exec(p))) {
+      const token = r[1] as string;
+      const link = COPY_TOKEN_RE.test(token) ? await store.copyLinkByHash(hashCopyToken(token)) : null;
+      const studio = link && await store.studioById(link.studioId);
+      const consent = link && await store.consentById(link.consentId);
+      if (!link || !studio || !consent || consent.studioId !== studio.id) return html(res, pub.notFound('Enlace no válido'), 404);
+      if (copyLinkExpired(link)) return html(res, pub.copyExpired(studio, COPY_LINK_DAYS), 410);
+      if (!r[2]) return html(res, pub.copyPage(studio, consent, `/copia/${token}/pdf`, link.expiresAt));
+      await store.logAccess({ studioId: studio.id, userId: null, action: 'descarga_cliente', target: consent.id, ip: ipOf(req) });
+      return sendPdf(res, await consentPdf(deps, consent), `consentimiento-${consent.id}.pdf`, true);
     }
 
     if (method === 'GET' && (r = /^\/c\/(\w+)\/pdf$/.exec(p))) {
@@ -243,7 +271,20 @@ export function createApp(deps: AppDeps): Handler {
       await audit(verifying ? 'verificar_integridad' : 'ver_consentimiento', consent.id);
       const verify = verifying ? { ok: await verifyPdf(deps, consent) } : null;
       const history = can(user, 'usuarios') ? await store.accessLogFor(studio.id, consent.id, 50) : null;
-      return render('consentimientos', panel.consentDetail({ consent, client, verify, history }));
+      const copies = await store.mailsOfConsent(studio.id, consent.id);
+      return render('consentimientos', panel.consentDetail({ consent, client, verify, history, copies }));
+    }
+
+    if (method === 'POST' && (r = /^\/panel\/consentimientos\/(\w+)\/copia$/.exec(p))) {
+      const consent = await ownConsent(r[1] as string);
+      const client = consent && clientsById[consent.clientId];
+      if (!consent || !client) return notFound();
+      const sent = await sendCopy(mailDeps, studio, consent, client, { userId: user.id, ip: ipOf(req) });
+      if ('error' in sent) {
+        const copies = await store.mailsOfConsent(studio.id, consent.id);
+        return render('consentimientos', panel.consentDetail({ consent, client, verify: null, copies }), { type: 'bad', text: sent.error });
+      }
+      return redirect(res, `/panel/consentimientos/${consent.id}?msg=${sent.mail.status === 'error' ? 'copia_error' : 'copia_ok'}`);
     }
 
     if (method === 'GET' && (r = /^\/panel\/consentimientos\/(\w+)\/pdf$/.exec(p))) {

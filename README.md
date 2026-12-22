@@ -57,7 +57,7 @@ Todas están en [`.env.example`](.env.example), sin valores reales. Los secretos
 | Variable | Para qué |
 | --- | --- |
 | `PORT` | Puerto HTTP (3000). |
-| `PUBLIC_URL` | Dirección pública que lleva el QR. Vacía: IP de la red local. |
+| `PUBLIC_URL` | Dirección pública que llevan el QR y los enlaces de copia del cliente. Vacía: IP de la red local. Obligatoria en producción. |
 | `DATABASE_URL` | Postgres. Vacía: Postgres embebido (PGlite) en `DATA_DIR/pglite`, solo para desarrollo y demo. Obligatoria en producción. |
 | `DATA_KEYS` | Claves de cifrado de la salud y los PDFs ([docs/claves.md](docs/claves.md)). Obligatoria en producción. |
 | `DATA_DIR` | Solo desarrollo y demo: base embebida (sin `DATABASE_URL`) y clave local. En Docker, `/app/data`. |
