@@ -28,7 +28,11 @@ src/
   domain/util.ts       escape HTML, ids, SHA-256, JSON canónico, contraseñas, fechas
   pdf/pdf.ts           PDF con pdf-lib
   storage/store.ts     interfaces Store y PdfStorage
-  storage/json-store.ts implementación provisional (JSON en disco o en memoria)
+  storage/pg-store.ts  implementación sobre Postgres (AF-8)
+  storage/pdf-storage.ts PDFs en disco o en memoria
+  db/db.ts             conexión (Postgres real o PGlite) y migraciones
+  db/open.ts           elige la base según DATABASE_URL
+migrations/            SQL versionado del esquema (docs/esquema.md)
   views/*.ts           HTML renderizado en el servidor
 public/                CSS y JavaScript del navegador (formulario y firma), sin compilar
 scripts/seed.ts        ÚNICO sitio con datos fijos de demo (todos ficticios)
@@ -40,9 +44,10 @@ test/unit, test/e2e    pruebas con node:test
 ### Almacenamiento detrás de una interfaz
 
 Las rutas y la lógica solo usan `Store` y `PdfStorage` (`src/storage/store.ts`). Hoy la implementación
-es `JsonStore` (un JSON en `DATA_DIR`, como el mockup) y `FilePdfStorage` (PDFs en `DATA_DIR/pdfs`).
+es `PgStore` (Postgres, AF-8; esquema en `docs/esquema.md`) y `FilePdfStorage` (PDFs en `DATA_DIR/pdfs`).
+Sin `DATABASE_URL` se usa PGlite, el mismo Postgres compilado a WebAssembly, guardado en `DATA_DIR/pglite`:
+sirve para desarrollar y para la demo sin instalar nada. En producción `DATABASE_URL` es obligatoria.
 
-- AF-8 añade una implementación Postgres de `Store` sin tocar rutas ni lógica.
 - AF-10 añade una implementación cifrada de `PdfStorage`.
 - Todas las consultas de datos de un estudio llevan su `studioId`, para que el aislamiento entre
   estudios (AF-6) se pueda reforzar en la base de datos.
@@ -89,5 +94,5 @@ nombres, documentos ni datos de salud. El mockup escribía el nombre del cliente
 ## Pendiente (otras tareas)
 
 Sesiones persistentes y cookie `Secure` (AF-18), límite de intentos y CSRF (AF-20), CSP y HSTS (AF-21),
-cifrado de salud (AF-9), PDFs cifrados (AF-10), Postgres (AF-7, AF-8), enlace del cliente con caducidad
+cifrado de salud (AF-9), PDFs cifrados (AF-10), Postgres en el servidor (AF-7), enlace del cliente con caducidad
 (AF-16), proveedor de correo (AF-12), cumpleaños fiable con varias instancias (AF-15).

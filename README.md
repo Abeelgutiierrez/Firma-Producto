@@ -5,7 +5,7 @@ Consentimientos informados digitales para estudios de tatuaje, piercing y microp
 el dedo y el estudio recibe el PDF firmado con sus evidencias.
 
 > **Estado:** base del producto (AF-33), portada desde el mockup a TypeScript.
-> Los datos se guardan todavía en un fichero JSON **sin cifrar**: no usar con datos reales
+> Los datos se guardan en Postgres, pero todavía **sin cifrar**: no usar con datos reales
 > hasta cerrar las fases 1 y 2 y el bloque legal (ver Confluence, «Documentación ANAX Firma»).
 
 ## Requisitos
@@ -43,7 +43,8 @@ Todas están en [`.env.example`](.env.example), sin valores reales. Los secretos
 | --- | --- |
 | `PORT` | Puerto HTTP (3000). |
 | `PUBLIC_URL` | Dirección pública que lleva el QR. Vacía: IP de la red local. |
-| `DATA_DIR` | Carpeta de datos (JSON y PDFs). En Docker, `/app/data`. |
+| `DATABASE_URL` | Postgres. Vacía: Postgres embebido (PGlite) en `DATA_DIR/pglite`, solo para desarrollo y demo. Obligatoria en producción. |
+| `DATA_DIR` | Carpeta de datos (PDFs y, sin `DATABASE_URL`, la base embebida). En Docker, `/app/data`. |
 | `DEMO_DATA` | `true` solo en local o en la demo: carga los datos ficticios y muestra las pistas. |
 | `RESEND_API_KEY`, `RESEND_FROM` | Envío real de correos. Vacías: correos simulados. |
 

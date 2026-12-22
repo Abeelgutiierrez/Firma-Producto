@@ -5,7 +5,7 @@ import { SimulatedMailer, birthdayEmail, runBirthdayJob, sendBirthday } from '..
 import { qrSvg } from '../../src/domain/qr.js';
 import type { Client } from '../../src/domain/types.js';
 import { ageOn, daysToBirthday, esc, fmtDate } from '../../src/domain/util.js';
-import { memoryDeps, testStudio } from '../helpers.js';
+import { testDeps, testStudio } from '../helpers.js';
 
 describe('utilidades', () => {
   it('escapa el HTML', () => {
@@ -47,7 +47,7 @@ describe('felicitación de cumpleaños', () => {
   });
 
   it('no se envía sin permiso de promociones (RGPD) ni sin correo', async () => {
-    const deps = { ...memoryDeps(), mailer: new SimulatedMailer() };
+    const deps = { ...(await testDeps()), mailer: new SimulatedMailer() };
     const studio = testStudio();
     assert.ok('error' in (await sendBirthday(deps, studio, client({ marketing: false }))));
     assert.ok('error' in (await sendBirthday(deps, studio, client({ email: '' }))));
@@ -55,7 +55,7 @@ describe('felicitación de cumpleaños', () => {
   });
 
   it('la revisión automática felicita una sola vez al año', async () => {
-    const deps = { ...memoryDeps(), mailer: new SimulatedMailer() };
+    const deps = { ...(await testDeps()), mailer: new SimulatedMailer() };
     const studio = testStudio({ id: 'st_x' });
     await deps.store.saveStudio(studio);
     await deps.store.saveClient(client());

@@ -3,10 +3,10 @@ import { beforeEach, describe, it } from 'node:test';
 import { consentPdf, createConsent, signedPayload, updateAnnex, validateConsent, verifyPdf } from '../../src/domain/consents.js';
 import type { Consent, Studio } from '../../src/domain/types.js';
 import { canonicalJson, sha256 } from '../../src/domain/util.js';
-import { memoryDeps, minorBody, testStudio, validBody } from '../helpers.js';
+import { testDeps, minorBody, testStudio, validBody } from '../helpers.js';
 
 const NOW = new Date();
-let deps: ReturnType<typeof memoryDeps>;
+let deps: Awaited<ReturnType<typeof testDeps>>;
 let studio: Studio;
 
 async function sign(body = validBody(), now = NOW): Promise<Consent> {
@@ -16,7 +16,7 @@ async function sign(body = validBody(), now = NOW): Promise<Consent> {
 }
 
 beforeEach(async () => {
-  deps = memoryDeps();
+  deps = await testDeps();
   studio = testStudio();
   await deps.store.saveStudio(studio);
 });

@@ -8,7 +8,9 @@ import { loadEnvFile, readConfig } from '../src/config.js';
 import { createConsent, updateAnnex } from '../src/domain/consents.js';
 import type { BirthdayConfig, HealthAnswers, MinorData, ServiceKey, Signature, Studio } from '../src/domain/types.js';
 import { hashPassword, id } from '../src/domain/util.js';
-import { FilePdfStorage, JsonStore } from '../src/storage/json-store.js';
+import { openDb } from '../src/db/open.js';
+import { FilePdfStorage } from '../src/storage/pdf-storage.js';
+import { PgStore } from '../src/storage/pg-store.js';
 import type { PdfStorage, Store } from '../src/storage/store.js';
 
 export const DEMO_PASSWORD = 'demo1234';
@@ -184,6 +186,9 @@ export async function seed(store: Store, pdfs: PdfStorage): Promise<void> {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   loadEnvFile(path.resolve(process.cwd(), '.env'));
   const config = readConfig();
-  seed(new JsonStore(path.join(config.dataDir, 'db.json')), new FilePdfStorage(path.join(config.dataDir, 'pdfs')))
-    .catch((err: unknown) => { console.error(err); process.exit(1); });
+  (async () => {
+    const db = await openDb(config);
+    await seed(new PgStore(db), new FilePdfStorage(path.join(config.dataDir, 'pdfs')));
+    await db.close();
+  })().catch((err: unknown) => { console.error(err); process.exit(1); });
 }

@@ -10,7 +10,9 @@ import type { Config } from './config.js';
 import { ResendMailer, SimulatedMailer, runBirthdayJob } from './domain/email.js';
 import type { Mailer } from './domain/email.js';
 import { MemorySessions } from './http/sessions.js';
-import { FilePdfStorage, JsonStore } from './storage/json-store.js';
+import { openDb } from './db/open.js';
+import { FilePdfStorage } from './storage/pdf-storage.js';
+import { PgStore } from './storage/pg-store.js';
 
 export function mailerFor(config: Config): Mailer {
   return config.resendApiKey && config.resendFrom ? new ResendMailer(config.resendApiKey, config.resendFrom) : new SimulatedMailer();
@@ -19,7 +21,8 @@ export function mailerFor(config: Config): Mailer {
 async function main(): Promise<void> {
   loadEnvFile(path.resolve(process.cwd(), '.env'));
   const config = readConfig();
-  const store = new JsonStore(path.join(config.dataDir, 'db.json'));
+  const db = await openDb(config);
+  const store = new PgStore(db);
   const pdfs = new FilePdfStorage(path.join(config.dataDir, 'pdfs'));
   const mailer = mailerFor(config);
 
@@ -56,7 +59,7 @@ async function main(): Promise<void> {
   // Revisión de cumpleaños cada hora (AF-15 la hará fiable con varias instancias y reinicios).
   setInterval(() => { runBirthdayJob({ store, mailer }).catch((err: unknown) => console.error(err)); }, 3600000).unref();
 
-  const stop = (): void => { server.close(() => process.exit(0)); };
+  const stop = (): void => { server.close(() => { void db.close().finally(() => process.exit(0)); }); };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
 }

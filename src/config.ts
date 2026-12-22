@@ -12,6 +12,9 @@ export interface Config {
   publicDir: string;
   /** Modo demo: carga los datos ficticios si no hay datos y muestra las pistas de la demo. */
   demo: boolean;
+  /** Postgres. Vacía: PGlite en DATA_DIR/pglite (solo desarrollo y demo; en producción es obligatoria). */
+  databaseUrl: string;
+  production: boolean;
   resendApiKey: string;
   resendFrom: string;
 }
@@ -36,6 +39,8 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dataDir: path.resolve(cwd, env.DATA_DIR || 'data'),
     publicDir: path.resolve(cwd, env.PUBLIC_DIR || 'public'),
     demo: env.DEMO_DATA === 'true',
+    databaseUrl: env.DATABASE_URL || '',
+    production: env.NODE_ENV === 'production',
     resendApiKey: env.RESEND_API_KEY || '',
     resendFrom: env.RESEND_FROM || '',
   };

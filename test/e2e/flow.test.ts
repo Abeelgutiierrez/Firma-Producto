@@ -10,9 +10,9 @@ import { readConfig } from '../../src/config.js';
 import { SimulatedMailer } from '../../src/domain/email.js';
 import { sha256 } from '../../src/domain/util.js';
 import { MemorySessions } from '../../src/http/sessions.js';
-import { memoryDeps, minorBody, testStudio, validBody } from '../helpers.js';
+import { testDeps, minorBody, testStudio, validBody } from '../helpers.js';
 
-const deps = memoryDeps();
+const deps = await testDeps();
 const studio = testStudio();
 let server: http.Server;
 let base = '';

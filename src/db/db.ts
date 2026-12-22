@@ -32,7 +32,7 @@ export class PgDb implements Db {
     this.pool = new pg.Pool({
       connectionString,
       max: 10,
-      ...(searchPath ? { options: `-c search_path=${searchPath}` } : {}),
+      ...(searchPath ? { options: `-c search_path=${searchPath}`, allowExitOnIdle: true } : {}),
       types: { getTypeParser: (oid: number, format?: string) => (oid === DATE_OID ? (v: string) => v : pg.types.getTypeParser(oid, format as 'text')) },
     });
   }

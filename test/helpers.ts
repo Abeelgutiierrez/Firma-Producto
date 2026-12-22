@@ -4,10 +4,21 @@ import { randomBytes } from 'node:crypto';
 import { migrate, PgDb, PGliteDb } from '../src/db/db.js';
 import type { Db } from '../src/db/db.js';
 import type { Studio } from '../src/domain/types.js';
-import { JsonStore, MemoryPdfStorage } from '../src/storage/json-store.js';
+import { MemoryPdfStorage } from '../src/storage/pdf-storage.js';
+import { PgStore } from '../src/storage/pg-store.js';
 
-export function memoryDeps(): { store: JsonStore; pdfs: MemoryPdfStorage } {
-  return { store: new JsonStore(null), pdfs: new MemoryPdfStorage() };
+let sharedDb: Promise<Db> | null = null;
+
+/**
+ * Almacenamiento para las pruebas: una base por fichero de pruebas (cada fichero corre en su proceso),
+ * vaciada en cada llamada, y PDFs en memoria.
+ */
+export async function testDeps(): Promise<{ db: Db; store: PgStore; pdfs: MemoryPdfStorage }> {
+  sharedDb ??= openTestDb();
+  const db = await sharedDb;
+  const store = new PgStore(db);
+  await store.reset();
+  return { db, store, pdfs: new MemoryPdfStorage() };
 }
 
 export function testStudio(overrides: Partial<Studio> = {}): Studio {
