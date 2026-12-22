@@ -19,8 +19,11 @@ export interface Config {
   production: boolean;
   /** Detrás de un proxy (Easypanel): la IP del cliente sale de X-Forwarded-For. Por defecto, en producción. */
   trustProxy: boolean;
-  resendApiKey: string;
-  resendFrom: string;
+  /** Clave de la API de Brevo (secreto de Easypanel). Vacía: correos simulados. */
+  brevoApiKey: string;
+  /** Remitente verificado en Brevo (dominio propio, AF-13), p. ej. avisos@dominio. */
+  mailFrom: string;
+  mailFromName: string;
 }
 
 /** Carga un fichero .env sencillo sin pisar variables ya definidas. */
@@ -47,8 +50,9 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dataKeys: env.DATA_KEYS || '',
     production: env.NODE_ENV === 'production',
     trustProxy: env.TRUST_PROXY ? env.TRUST_PROXY === 'true' : env.NODE_ENV === 'production',
-    resendApiKey: env.RESEND_API_KEY || '',
-    resendFrom: env.RESEND_FROM || '',
+    brevoApiKey: env.BREVO_API_KEY || '',
+    mailFrom: env.MAIL_FROM || '',
+    mailFromName: env.MAIL_FROM_NAME || 'ANAX Firma',
   };
 }
 

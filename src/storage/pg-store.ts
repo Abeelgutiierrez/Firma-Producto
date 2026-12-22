@@ -76,7 +76,7 @@ function toClient(r: Row): Client {
 
 function toMail(r: Row): Mail {
   const mail: Mail = {
-    id: s(r.id), studioId: s(r.studio_id), clientId: s(r.client_id), kind: 'cumpleaños',
+    id: s(r.id), studioId: s(r.studio_id), clientId: (r.client_id as string | null) ?? null, kind: r.kind as Mail['kind'],
     manual: r.manual === true, to: s(r.recipient), subject: s(r.subject), html: s(r.html), code: s(r.code),
     validUntil: s(r.valid_until), createdAt: iso(r.created_at), year: Number(r.year),
     status: r.status as Mail['status'],

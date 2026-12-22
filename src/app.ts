@@ -333,7 +333,7 @@ export function createApp(deps: AppDeps): Handler {
       const mail = await store.mailById(studio.id, r[1] as string);
       if (!mail) return notFound();
       await audit('ver_correo', mail.id);
-      return render('correos', panel.mailView({ mail, client: clientsById[mail.clientId] }));
+      return render('correos', panel.mailView({ mail, client: mail.clientId ? clientsById[mail.clientId] : undefined }));
     }
 
     // Ajustes
