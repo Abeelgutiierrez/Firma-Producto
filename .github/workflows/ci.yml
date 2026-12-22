@@ -54,7 +54,10 @@ jobs:
         run: docker build -t anax-firma:ci .
       - name: Arrancar y comprobar /health
         run: |
-          docker run -d --name firma -p 3000:3000 anax-firma:ci
+          docker network create firma
+          docker run -d --name db --network firma -e POSTGRES_USER=firma -e POSTGRES_PASSWORD=firma-ci -e POSTGRES_DB=firma postgres:16-alpine
+          for i in $(seq 1 30); do docker exec db pg_isready -U firma && break; sleep 1; done
+          docker run -d --name firma --network firma -p 3000:3000 -e DATABASE_URL=postgres://firma:firma-ci@db:5432/firma anax-firma:ci
           for i in $(seq 1 20); do curl -fsS http://localhost:3000/health && exit 0; sleep 1; done
           docker logs firma
           exit 1

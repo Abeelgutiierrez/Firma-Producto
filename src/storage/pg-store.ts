@@ -1,0 +1,205 @@
+// Almacenamiento sobre Postgres (AF-8). Esquema: migrations/ y docs/esquema.md.
+// Cumple las reglas de Store: devuelve copias, todo lo de un estudio se consulta con su studioId
+// y las listas van de más reciente a más antiguo.
+import type { Db, Queryable } from '../db/db.js';
+import type { Annex, BirthdayConfig, Checks, Client, Consent, HealthAnswers, Ink, Mail, MinorData, ServiceKey, Signature, Studio } from '../domain/types.js';
+import type { Store } from './store.js';
+
+/** Cómo se guardan los datos de salud. AF-9 añade una implementación cifrada. */
+export interface HealthCodec {
+  encode(plain: string): string;
+  decode(stored: string): string;
+}
+
+export const plainHealth: HealthCodec = { encode: (s) => s, decode: (s) => s };
+
+type Row = Record<string, unknown>;
+
+const iso = (v: unknown): string => (v instanceof Date ? v.toISOString() : String(v));
+const isoOrNull = (v: unknown): string | null => (v === null || v === undefined ? null : iso(v));
+const s = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
+const json = (v: unknown): string | null => (v === null || v === undefined ? null : JSON.stringify(v));
+
+function toStudio(r: Row): Studio {
+  return {
+    id: s(r.id), slug: s(r.slug), name: s(r.name), color: s(r.color),
+    services: r.services as ServiceKey[], artists: r.artists as string[],
+    city: s(r.city), address: s(r.address), cif: s(r.cif), phone: s(r.phone), email: s(r.email),
+    logo: (r.logo as string | null) ?? null, salt: s(r.salt), passwordHash: s(r.password_hash),
+    birthday: r.birthday as BirthdayConfig, createdAt: iso(r.created_at),
+  };
+}
+
+function toClient(r: Row): Client {
+  return {
+    id: s(r.id), studioId: s(r.studio_id), firstName: s(r.first_name), lastName: s(r.last_name),
+    dni: s(r.dni), birthDate: s(r.birth_date), email: s(r.email), phone: s(r.phone), address: s(r.address),
+    marketing: r.marketing === true, marketingAt: isoOrNull(r.marketing_at),
+    createdAt: iso(r.created_at), updatedAt: iso(r.updated_at),
+  };
+}
+
+function toMail(r: Row): Mail {
+  const mail: Mail = {
+    id: s(r.id), studioId: s(r.studio_id), clientId: s(r.client_id), kind: 'cumpleaños',
+    manual: r.manual === true, to: s(r.recipient), subject: s(r.subject), html: s(r.html), code: s(r.code),
+    validUntil: s(r.valid_until), createdAt: iso(r.created_at), year: Number(r.year),
+    status: r.status as Mail['status'],
+  };
+  if (r.error) mail.error = s(r.error);
+  return mail;
+}
+
+const CONSENT_SELECT = `
+  SELECT c.*, h.payload AS health_payload,
+         a.inks AS annex_inks, a.needles AS annex_needles, a.notes AS annex_notes,
+         a.applicator AS annex_applicator, a.updated_at AS annex_updated_at
+    FROM consents c
+    LEFT JOIN consent_health h ON h.consent_id = c.id
+    LEFT JOIN LATERAL (
+      SELECT * FROM consent_annexes x WHERE x.consent_id = c.id ORDER BY x.pdf_version DESC LIMIT 1
+    ) a ON true`;
+
+export class PgStore implements Store {
+  constructor(private readonly db: Db, private readonly health: HealthCodec = plainHealth) {}
+
+  private toConsent(r: Row): Consent {
+    const payload = r.health_payload ? (JSON.parse(this.health.decode(s(r.health_payload))) as { answers: HealthAnswers; notes: string }) : null;
+    const annex: Annex | null = r.annex_updated_at
+      ? { inks: r.annex_inks as Ink[], needles: s(r.annex_needles), notes: s(r.annex_notes), applicator: s(r.annex_applicator), updatedAt: iso(r.annex_updated_at) }
+      : null;
+    return {
+      id: s(r.id), studioId: s(r.studio_id), clientId: s(r.client_id), createdAt: iso(r.created_at),
+      service: r.service as ServiceKey, zone: s(r.zone), description: s(r.description), artist: s(r.artist),
+      ageAtSigning: Number(r.age_at_signing),
+      health: payload?.answers ?? {}, healthNotes: payload?.notes ?? '',
+      checks: r.checks as Checks, minor: (r.minor as MinorData | null) ?? null,
+      signature: r.signature as Signature, tutorSignature: (r.tutor_signature as Signature | null) ?? null,
+      annex, publicToken: s(r.public_token),
+      evidence: {
+        signedAt: iso(r.signed_at), ip: s(r.ip), userAgent: s(r.user_agent),
+        consentVersion: s(r.consent_version), signHash: s(r.sign_hash),
+      },
+      pdfVersion: Number(r.pdf_version), pdfFile: s(r.pdf_file), pdfHash: s(r.pdf_hash),
+    };
+  }
+
+  // ── Estudios ──────────────────────────────────────────────────────────────
+  async listStudios(): Promise<Studio[]> {
+    return (await this.db.query<Row>('SELECT * FROM studios ORDER BY created_at, name')).map(toStudio);
+  }
+  async studioBySlug(slug: string): Promise<Studio | null> {
+    const [r] = await this.db.query<Row>('SELECT * FROM studios WHERE slug = $1', [slug]);
+    return r ? toStudio(r) : null;
+  }
+  async studioById(id: string): Promise<Studio | null> {
+    const [r] = await this.db.query<Row>('SELECT * FROM studios WHERE id = $1', [id]);
+    return r ? toStudio(r) : null;
+  }
+  async saveStudio(st: Studio): Promise<void> {
+    await this.db.query(
+      `INSERT INTO studios (id, slug, name, color, services, artists, city, address, cif, phone, email, logo, salt, password_hash, birthday, created_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+       ON CONFLICT (id) DO UPDATE SET slug = $2, name = $3, color = $4, services = $5, artists = $6, city = $7, address = $8,
+         cif = $9, phone = $10, email = $11, logo = $12, salt = $13, password_hash = $14, birthday = $15`,
+      [st.id, st.slug, st.name, st.color, st.services, st.artists, st.city, st.address, st.cif, st.phone, st.email,
+        st.logo, st.salt, st.passwordHash, json(st.birthday), st.createdAt],
+    );
+  }
+
+  // ── Clientes ──────────────────────────────────────────────────────────────
+  async clientById(studioId: string, id: string): Promise<Client | null> {
+    const [r] = await this.db.query<Row>('SELECT * FROM clients WHERE studio_id = $1 AND id = $2', [studioId, id]);
+    return r ? toClient(r) : null;
+  }
+  async clientByDni(studioId: string, dni: string): Promise<Client | null> {
+    const [r] = await this.db.query<Row>('SELECT * FROM clients WHERE studio_id = $1 AND dni = $2', [studioId, dni]);
+    return r ? toClient(r) : null;
+  }
+  async clientsOf(studioId: string): Promise<Client[]> {
+    return (await this.db.query<Row>('SELECT * FROM clients WHERE studio_id = $1 ORDER BY created_at DESC', [studioId])).map(toClient);
+  }
+  async saveClient(c: Client): Promise<void> {
+    await this.db.query(
+      `INSERT INTO clients (id, studio_id, first_name, last_name, dni, birth_date, email, phone, address, marketing, marketing_at, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+       ON CONFLICT (id) DO UPDATE SET first_name = $3, last_name = $4, dni = $5, birth_date = $6, email = $7, phone = $8,
+         address = $9, marketing = $10, marketing_at = $11, updated_at = $13
+       WHERE clients.studio_id = $2`,
+      [c.id, c.studioId, c.firstName, c.lastName, c.dni, c.birthDate, c.email, c.phone, c.address, c.marketing,
+        c.marketingAt, c.createdAt, c.updatedAt],
+    );
+  }
+
+  // ── Consentimientos ───────────────────────────────────────────────────────
+  async consentById(id: string): Promise<Consent | null> {
+    const [r] = await this.db.query<Row>(`${CONSENT_SELECT} WHERE c.id = $1`, [id]);
+    return r ? this.toConsent(r) : null;
+  }
+  async consentsOf(studioId: string): Promise<Consent[]> {
+    return (await this.db.query<Row>(`${CONSENT_SELECT} WHERE c.studio_id = $1 ORDER BY c.created_at DESC`, [studioId])).map((r) => this.toConsent(r));
+  }
+  async consentsOfClient(studioId: string, clientId: string): Promise<Consent[]> {
+    return (await this.db.query<Row>(`${CONSENT_SELECT} WHERE c.studio_id = $1 AND c.client_id = $2 ORDER BY c.created_at DESC`, [studioId, clientId]))
+      .map((r) => this.toConsent(r));
+  }
+
+  /**
+   * Guarda un consentimiento. La primera vez inserta todo; después solo pueden cambiar el PDF vigente
+   * y el anexo (lo firmado está protegido además por un disparador de la base de datos).
+   */
+  async saveConsent(c: Consent): Promise<void> {
+    await this.db.tx(async (q: Queryable) => {
+      const ev = c.evidence;
+      await q.query(
+        `INSERT INTO consents (id, studio_id, client_id, created_at, service, zone, description, artist, age_at_signing, checks, minor,
+           signature, tutor_signature, public_token, signed_at, ip, user_agent, consent_version, sign_hash, pdf_version, pdf_file, pdf_hash)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+         ON CONFLICT (id) DO UPDATE SET pdf_version = $20, pdf_file = $21, pdf_hash = $22 WHERE consents.studio_id = $2`,
+        [c.id, c.studioId, c.clientId, c.createdAt, c.service, c.zone, c.description, c.artist, c.ageAtSigning,
+          json(c.checks), json(c.minor), json(c.signature), json(c.tutorSignature), c.publicToken,
+          ev.signedAt, ev.ip, ev.userAgent, ev.consentVersion, ev.signHash, c.pdfVersion, c.pdfFile, c.pdfHash],
+      );
+      await q.query(
+        'INSERT INTO consent_health (consent_id, studio_id, payload) VALUES ($1, $2, $3) ON CONFLICT (consent_id) DO NOTHING',
+        [c.id, c.studioId, this.health.encode(JSON.stringify({ answers: c.health, notes: c.healthNotes }))],
+      );
+      if (c.annex) {
+        const a = c.annex;
+        await q.query(
+          `INSERT INTO consent_annexes (consent_id, pdf_version, studio_id, inks, needles, notes, applicator, updated_at, pdf_hash)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+           ON CONFLICT (consent_id, pdf_version) DO UPDATE SET inks = $4, needles = $5, notes = $6, applicator = $7, updated_at = $8, pdf_hash = $9`,
+          [c.id, c.pdfVersion, c.studioId, json(a.inks), a.needles, a.notes, a.applicator, a.updatedAt, c.pdfHash],
+        );
+      }
+    });
+  }
+
+  // ── Correos ───────────────────────────────────────────────────────────────
+  async mailById(studioId: string, id: string): Promise<Mail | null> {
+    const [r] = await this.db.query<Row>('SELECT * FROM mails WHERE studio_id = $1 AND id = $2', [studioId, id]);
+    return r ? toMail(r) : null;
+  }
+  async mailsOf(studioId: string): Promise<Mail[]> {
+    return (await this.db.query<Row>('SELECT * FROM mails WHERE studio_id = $1 ORDER BY created_at DESC', [studioId])).map(toMail);
+  }
+  async birthdayMailSent(clientId: string, year: number): Promise<boolean> {
+    const rows = await this.db.query<Row>(
+      "SELECT 1 FROM mails WHERE client_id = $1 AND year = $2 AND kind = 'cumpleaños' AND NOT manual LIMIT 1", [clientId, year]);
+    return rows.length > 0;
+  }
+  async saveMail(m: Mail): Promise<void> {
+    await this.db.query(
+      `INSERT INTO mails (id, studio_id, client_id, kind, manual, recipient, subject, html, code, valid_until, created_at, year, status, error)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+       ON CONFLICT (id) DO UPDATE SET status = $13, error = $14 WHERE mails.studio_id = $2`,
+      [m.id, m.studioId, m.clientId, m.kind, m.manual, m.to, m.subject, m.html, m.code, m.validUntil || null,
+        m.createdAt, m.year, m.status, m.error ?? null],
+    );
+  }
+
+  async reset(): Promise<void> {
+    await this.db.exec('TRUNCATE studios CASCADE');
+  }
+}
