@@ -12,7 +12,7 @@ import { authenticate, can, createEmployee, LOGIN_ERROR } from './domain/users.j
 import type { Permission } from './domain/users.js';
 import { daysToBirthday, norm, str, todayIso } from './domain/util.js';
 import { HttpError, clientIp, html, json, parseCookies, readForm, redirect, send, sendPdf, serveStatic } from './http/http.js';
-import type { MemorySessions } from './http/sessions.js';
+import type { DbSessions } from './http/sessions.js';
 import type { PdfStorage, Store } from './storage/store.js';
 import * as panel from './views/panel.js';
 import type { ClientsById, Flash, NavKey, PanelView } from './views/panel.js';
@@ -23,7 +23,7 @@ export interface AppDeps {
   store: Store;
   pdfs: PdfStorage;
   mailer: Mailer;
-  sessions: MemorySessions;
+  sessions: DbSessions;
   log?: (msg: string) => void;
   /** Correos de las cuentas de la demo, para la pista de la pantalla de acceso (solo con DEMO_DATA). */
   demoEmails?: string[];
@@ -123,15 +123,15 @@ export function createApp(deps: AppDeps): Handler {
       const email = str(body.email, 160);
       const user = await authenticate(store, email, typeof body.password === 'string' ? body.password : '');
       if (!user) return html(res, pub.login({ error: LOGIN_ERROR, email, demoEmails }), 401);
-      return redirect(res, '/panel', { 'Set-Cookie': sessions.start({ studioId: user.studioId, userId: user.id }) });
+      return redirect(res, '/panel', { 'Set-Cookie': await sessions.start({ studioId: user.studioId, userId: user.id }) });
     }
     if (method === 'POST' && p === '/panel/logout') {
-      return redirect(res, '/panel/login', { 'Set-Cookie': sessions.end(parseCookies(req).sid) });
+      return redirect(res, '/panel/login', { 'Set-Cookie': await sessions.end(parseCookies(req).sid) });
     }
 
     // --- Panel (requiere sesión)
     if (p === '/panel' || p.startsWith('/panel/')) {
-      const who = sessions.userFor(parseCookies(req).sid);
+      const who = await sessions.userFor(parseCookies(req).sid);
       const user = who ? await store.userById(who.studioId, who.userId) : null;
       const studio = user?.active ? await store.studioById(user.studioId) : null;
       if (!user || !studio) return redirect(res, '/panel/login');
@@ -324,6 +324,7 @@ export function createApp(deps: AppDeps): Handler {
       if (!target || target.role !== 'empleado') return notFound();
       target.active = r[2] === 'alta';
       await store.saveUser(target);
+      if (!target.active) await sessions.endAllFor(target.id);
       return redirect(res, `/panel/usuarios?msg=${r[2] as string}`);
     }
 

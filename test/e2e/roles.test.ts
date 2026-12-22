@@ -8,7 +8,7 @@ import { createApp } from '../../src/app.js';
 import { readConfig } from '../../src/config.js';
 import { createConsent } from '../../src/domain/consents.js';
 import { SimulatedMailer } from '../../src/domain/email.js';
-import { MemorySessions } from '../../src/http/sessions.js';
+import { DbSessions } from '../../src/http/sessions.js';
 import { TEST_PASSWORD, testDeps, testStudio, testUser, validBody } from '../helpers.js';
 
 const deps = await testDeps();
@@ -46,7 +46,7 @@ before(async () => {
   consentId = r.consent.id;
   clientId = r.client.id;
   const config = { ...readConfig({}), publicDir: path.resolve('public') };
-  const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new MemorySessions(), log: () => {} });
+  const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new DbSessions(deps.db, { secure: false }), log: () => {} });
   server = http.createServer((rq, rs) => { void handler(rq, rs); });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

@@ -18,7 +18,7 @@ src/
   app.ts               rutas HTTP (público, API del formulario, panel con sesión)
   config.ts            variables de entorno (.env) y dirección pública del QR
   http/http.ts         respuestas, ficheros estáticos, cookies y lectura de formularios
-  http/sessions.ts     sesiones del panel en memoria (AF-18 las hará persistentes)
+  http/sessions.ts     sesiones del panel en Postgres (AF-18)
   domain/types.ts      tipos: Studio, Client, Consent, Mail…
   domain/content.ts    textos legales, cuestionario de salud y servicios (CONSENT_VERSION)
   domain/consents.ts   validación, registro del consentimiento, huella y anexo
@@ -89,6 +89,13 @@ caracteres). El error de acceso es siempre el mismo y tarda lo mismo exista o no
 Los permisos se comprueban en el servidor por ruta (`permissionFor` en `app.ts`) y el menú solo muestra lo
 permitido. Dar de baja a un empleado le cierra el acceso al momento, aunque tenga una sesión abierta.
 
+### Sesiones (AF-18)
+
+Las sesiones viven en la tabla `sessions`, así que sobreviven a reinicios y despliegues y funcionan con varias
+instancias. La cookie `sid` lleva `HttpOnly`, `SameSite=Lax` y, en producción (`NODE_ENV=production`), `Secure`.
+Duran 12 horas desde el acceso; cada acceso crea un identificador nuevo. Cerrar sesión borra la fila; dar de baja
+a un empleado borra todas las suyas. Las caducadas se borran al arrancar y cada hora.
+
 ### Datos personales fuera de los registros
 
 El registro del servidor solo escribe identificadores (por ejemplo, el id del consentimiento), nunca
@@ -103,12 +110,12 @@ nombres, documentos ni datos de salud. El mockup escribía el nombre del cliente
 | Almacenamiento detrás de `Store` / `PdfStorage` | Criterio de AF-33, prepara AF-8 y AF-10. |
 | Datos de demo solo con `DEMO_DATA=true` | Criterio de AF-33. |
 | Registro sin nombres de clientes | Regla del proyecto: datos personales fuera de los logs. |
-| Identificador de sesión más largo (48 caracteres hex) | Más difícil de adivinar. |
+| Identificador de sesión de 256 bits; en la base solo su SHA-256 | Más difícil de adivinar; un volcado de la tabla no sirve para entrar. |
 | PDF con fechas internas fijas | Verificación reproducible. |
 | Errores 500 sin detalles al navegador | El detalle solo va al registro. |
 
 ## Pendiente (otras tareas)
 
-Sesiones persistentes y cookie `Secure` (AF-18), límite de intentos y CSRF (AF-20), CSP y HSTS (AF-21),
+Límite de intentos y CSRF (AF-20), CSP y HSTS (AF-21),
 Postgres en el servidor (AF-7), envío de la copia al cliente
 (AF-16), proveedor de correo (AF-12), cumpleaños fiable con varias instancias (AF-15).

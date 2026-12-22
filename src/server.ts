@@ -9,7 +9,7 @@ import { lanAddresses, loadEnvFile, readConfig } from './config.js';
 import type { Config } from './config.js';
 import { ResendMailer, SimulatedMailer, runBirthdayJob } from './domain/email.js';
 import type { Mailer } from './domain/email.js';
-import { MemorySessions } from './http/sessions.js';
+import { DbSessions } from './http/sessions.js';
 import { openStore } from './storage/open-store.js';
 
 export function mailerFor(config: Config): Mailer {
@@ -32,7 +32,12 @@ async function main(): Promise<void> {
     await seed(store, pdfs);
   }
 
-  const handler = createApp({ config, store, pdfs, mailer, sessions: new MemorySessions(), demoEmails: config.demo ? await demoEmails(store) : [] });
+  const sessions = new DbSessions(db, { secure: config.production });
+  // Limpieza de sesiones caducadas al arrancar y cada hora.
+  const purge = (): void => { sessions.purgeExpired().catch((err: unknown) => console.error('Limpieza de sesiones:', err)); };
+  purge();
+  setInterval(purge, 3600000).unref();
+  const handler = createApp({ config, store, pdfs, mailer, sessions, demoEmails: config.demo ? await demoEmails(store) : [] });
   const server = http.createServer((req, res) => { void handler(req, res); });
 
   server.on('error', (err: NodeJS.ErrnoException) => {

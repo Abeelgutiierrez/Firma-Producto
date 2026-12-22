@@ -61,7 +61,7 @@ Ningún dato del mockup se pierde.
 | `consents[].annex` (`inks, needles, notes, applicator, updatedAt`) | `consent_annexes` (fila por versión; vigente = mayor `pdf_version`) |
 | `outbox[].id, studioId, clientId, kind, manual, to, subject, html, code` | `mails.id, studio_id, client_id, kind, manual, recipient, subject, html, code` |
 | `outbox[].validUntil, createdAt, year, status, error` | `mails.valid_until, created_at, year, status, error` |
-| — (sesiones en memoria) | `sessions` (AF-18) |
+| — (sesiones en memoria) | `sessions` (AF-18, ya en uso) |
 | — | `studio_users` (AF-17), `access_log` (AF-22) |
 
 ## Decisiones

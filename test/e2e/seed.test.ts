@@ -8,7 +8,7 @@ import { assertSeedAllowed, demoEmails, demoStudiosPresent, seed } from '../../s
 import { createApp } from '../../src/app.js';
 import { readConfig } from '../../src/config.js';
 import { SimulatedMailer } from '../../src/domain/email.js';
-import { MemorySessions } from '../../src/http/sessions.js';
+import { DbSessions } from '../../src/http/sessions.js';
 import { testDeps, testStudio } from '../helpers.js';
 
 const deps = await testDeps();
@@ -19,7 +19,7 @@ let base = '';
 before(async () => {
   await seed(deps.store, deps.pdfs, DEMO_PASSWORD);
   const config = { ...readConfig({}), demo: true, publicDir: path.resolve('public') };
-  const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new MemorySessions(), log: () => {} });
+  const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new DbSessions(deps.db, { secure: false }), log: () => {} });
   server = http.createServer((rq, rs) => { void handler(rq, rs); });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
