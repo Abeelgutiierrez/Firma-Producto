@@ -1,5 +1,8 @@
 // Utilidades de las pruebas. Solo datos ficticios.
 import { birthIn, demoStudio, fakeDni, fakeSignature, NO_HEALTH } from '../scripts/seed.js';
+import { randomBytes } from 'node:crypto';
+import { migrate, PgDb, PGliteDb } from '../src/db/db.js';
+import type { Db } from '../src/db/db.js';
 import type { Studio } from '../src/domain/types.js';
 import { JsonStore, MemoryPdfStorage } from '../src/storage/json-store.js';
 
@@ -38,4 +41,24 @@ export function minorBody(age: number, minor: Record<string, unknown> = {}): Rec
     minor: { tutorName: 'Tutor Ficticio', tutorDni: fakeDni(87654321), relation: 'Madre', maturityCert: false, ...minor },
     tutorSignature: fakeSignature(11),
   });
+}
+
+/**
+ * Base de datos de pruebas con el esquema aplicado. Con TEST_DATABASE_URL (el CI) usa un Postgres real,
+ * en un esquema propio para que los ficheros de prueba no se pisen; sin ella, PGlite en memoria.
+ */
+export async function openTestDb(): Promise<Db> {
+  const url = process.env.TEST_DATABASE_URL;
+  let db: Db;
+  if (url) {
+    const schema = 't_' + randomBytes(6).toString('hex');
+    const admin = new PgDb(url);
+    await admin.exec(`CREATE SCHEMA ${schema}`);
+    await admin.close();
+    db = new PgDb(url, schema);
+  } else {
+    db = await PGliteDb.open();
+  }
+  await migrate(db);
+  return db;
 }

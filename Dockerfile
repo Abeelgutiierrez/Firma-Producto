@@ -18,6 +18,7 @@ COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node package.json ./
 COPY --chown=node:node public ./public
+COPY --chown=node:node migrations ./migrations
 RUN mkdir -p /app/data && chown node:node /app/data
 # Usuario sin privilegios (no root).
 USER node
