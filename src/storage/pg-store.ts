@@ -369,6 +369,9 @@ export class PgStore implements Store {
     await this.db.query('UPDATE copy_links SET expires_at = $3 WHERE studio_id = $1 AND consent_id = $2 AND expires_at > $3', [studioId, consentId, now.toISOString()]);
   }
 
+  async ping(): Promise<void> {
+    await this.db.query('SELECT 1');
+  }
   async reset(): Promise<void> {
     await this.db.exec('TRUNCATE studios, job_runs CASCADE');
   }

@@ -72,6 +72,9 @@ export interface Store {
   /** Historial de accesos a un consentimiento, cliente o correo de un estudio, del más reciente al más antiguo. */
   accessLogFor(studioId: string, target: string, limit?: number): Promise<AccessRecord[]>;
 
+  /** Comprueba que la base responde (/health). */
+  ping(): Promise<void>;
+
   /** Borra todos los datos. Solo para el script de demo y las pruebas. */
   reset(): Promise<void>;
 }

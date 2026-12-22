@@ -3,6 +3,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { baseUrl } from './config.js';
 import type { Config } from './config.js';
 import type { KeyRing } from './crypto/keys.js';
+import type { Alerter } from './ops/alerts.js';
+import { noAlerts } from './ops/alerts.js';
+import type { Logger } from './ops/log.js';
+import { errorInfo, jsonLogger, safePath } from './ops/log.js';
 import { consentPdf, createConsent, PdfIntegrityError, PUBLIC_LINK_DAYS, publicLinkExpired, updateAnnex, verifyPdf } from './domain/consents.js';
 import { SERVICES, isServiceKey } from './domain/content.js';
 import { changePassword, completeReset, requestReset, RESET_SENT, userForReset } from './domain/passwords.js';
@@ -35,7 +39,10 @@ export interface AppDeps {
   mailer: Mailer;
   sessions: DbSessions;
   limiter: RateLimiter;
-  log?: (msg: string) => void;
+  /** Registro JSON sin datos personales (AF-31). Por defecto, a la salida estándar. */
+  log?: Logger;
+  /** Avisos al equipo (AF-31): errores 500 y fallos de envío. */
+  alerts?: Alerter;
   /** Correos de las cuentas de la demo, para la pista de la pantalla de acceso (solo con DEMO_DATA). */
   demoEmails?: string[];
   /** Recibe las tareas que no hacen esperar al cliente (envío de la copia). Las pruebas las esperan. */
@@ -88,9 +95,10 @@ export function createApp(deps: AppDeps): Handler {
     res.setHeader('Retry-After', String(v.retryAfter));
     return asJson ? json(res, { error: TOO_MANY }, 429) : html(res, page, 429);
   };
-  const log = deps.log ?? ((msg: string) => console.log(msg));
+  const log = deps.log ?? jsonLogger();
+  const alerts = deps.alerts ?? noAlerts;
   const background = deps.background ?? ((task: Promise<unknown>) => { void task; });
-  const mailDeps = { store, mailer: deps.mailer, baseUrl: baseUrl(config), keys: deps.keys };
+  const mailDeps = { store, mailer: deps.mailer, baseUrl: baseUrl(config), keys: deps.keys, alerts };
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://local');
@@ -100,7 +108,16 @@ export function createApp(deps: AppDeps): Handler {
     if (config.production) res.setHeader('Strict-Transport-Security', HSTS);
 
     if (method === 'GET' && p.startsWith('/static/')) return serveStatic(res, config.publicDir, p.slice(8));
-    if (method === 'GET' && p === '/health') return json(res, { ok: true });
+    if (method === 'GET' && p === '/health') {
+      // Para la vigilancia externa (AF-31): 200 si la app y la base responden; 503 si la base no.
+      try {
+        await store.ping();
+        return json(res, { ok: true });
+      } catch (err) {
+        log({ level: 'error', event: 'health_sin_base', ...errorInfo(err) });
+        return json(res, { ok: false, error: 'base de datos' }, 503);
+      }
+    }
 
     // Baja de las promociones (AF-14). Va antes de la comprobación de origen: el POST de «un clic» lo manda el
     // programa de correo (RFC 8058) desde sus servidores. No necesita CSRF: el propio token firmado es el permiso.
@@ -144,13 +161,13 @@ export function createApp(deps: AppDeps): Handler {
       const result = await createConsent(deps, studio, body, { ip: ipOf(req), userAgent: req.headers['user-agent'] });
       if ('errors' in result) return json(res, { errors: result.errors }, 422);
       // Sin datos personales en el registro: solo identificadores.
-      log(`  ✔ Consentimiento firmado: ${result.consent.id} (${studio.slug})`);
+      log({ level: 'info', event: 'consentimiento_firmado', consent: result.consent.id, studio: studio.id });
       // Copia al cliente (AF-16) sin hacerle esperar. Un fallo nunca afecta a la firma, que ya está guardada.
       if (result.client.email) {
         const consentId = result.consent.id;
         const task = sendCopy(mailDeps, studio, result.consent, result.client)
-          .then((sent) => { if ('mail' in sent && sent.mail.status === 'error') log(`  ✖ Copia al cliente no enviada: ${consentId}`); })
-          .catch((err: unknown) => log(`  ✖ Copia al cliente no enviada: ${consentId} (${err instanceof Error ? err.message : String(err)})`));
+          .then((sent) => { if ('mail' in sent && sent.mail.status === 'error') log({ level: 'warn', event: 'copia_no_enviada', consent: consentId, mail: sent.mail.id }); })
+          .catch((err: unknown) => log({ level: 'error', event: 'copia_no_enviada', consent: consentId, ...errorInfo(err) }));
         background(task);
       }
       return json(res, { ok: true, redirect: `/s/${studio.slug}/gracias/${result.consent.id}?t=${result.consent.publicToken}` }, 201);
@@ -205,7 +222,7 @@ export function createApp(deps: AppDeps): Handler {
       if (!byIp.allowed) return tooMany(res, byIp, pub.forgotPassword({ error: TOO_MANY }));
       const byEmail = await limiter.hit(limitKey('reset-email', str(body.email, 160)), RULES.resetEmail);
       if (byEmail.allowed) {
-        background(requestReset(mailDeps, body.email).catch((err: unknown) => log(`  ✖ Recuperación de contraseña: ${err instanceof Error ? err.message : String(err)}`)));
+        background(requestReset(mailDeps, body.email).catch((err: unknown) => log({ level: 'error', event: 'recuperacion_fallida', ...errorInfo(err) })));
       }
       return html(res, pub.forgotPassword({ sent: RESET_SENT }));
     }
@@ -525,12 +542,18 @@ export function createApp(deps: AppDeps): Handler {
     try {
       await handle(req, res);
     } catch (err) {
-      // El detalle del error va al registro del servidor; nunca a la respuesta.
-      console.error(err instanceof Error ? err.stack : err);
+      // El detalle del error va al registro del servidor (sin datos personales); nunca a la respuesta.
+      const status = err instanceof PdfIntegrityError ? 409 : err instanceof HttpError ? err.status : 500;
+      const ctx = { method: req.method ?? 'GET', path: safePath(new URL(req.url ?? '/', 'http://local').pathname), status };
+      log({ level: status >= 500 || status === 409 ? 'error' : 'warn', event: 'error_peticion', ...ctx, ...errorInfo(err) });
+      if (status >= 500 || status === 409) {
+        const info = errorInfo(err);
+        void alerts.alert(`peticion:${status}`, status === 409 ? 'Un PDF no coincide con su huella' : 'Errores del servidor',
+          `${ctx.method} ${ctx.path} → ${status}\n${info.error}: ${info.message}${info.stack ? `\n${info.stack}` : ''}`).catch(() => {});
+      }
       if (!res.headersSent && err instanceof PdfIntegrityError) {
         send(res, 409, pub.notice('El PDF no coincide con su huella', 'No se entrega un documento que puede haber sido modificado. Usa «Verificar integridad» en el panel y avisa al responsable técnico.'));
       } else if (!res.headersSent) {
-        const status = err instanceof HttpError ? err.status : 500;
         send(res, status, pub.notFound(status === 500 ? 'Ha ocurrido un error inesperado' : 'Petición no válida'));
       } else {
         res.end();

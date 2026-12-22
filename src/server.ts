@@ -8,6 +8,8 @@ import { createApp } from './app.js';
 import { baseUrl, lanAddresses, loadEnvFile, readConfig } from './config.js';
 import { runBirthdayJob } from './domain/email.js';
 import { mailerFor } from './domain/mailer.js';
+import { AlertHub } from './ops/alerts.js';
+import { errorInfo, jsonLogger } from './ops/log.js';
 import { RateLimiter } from './http/rate-limit.js';
 import { DbSessions } from './http/sessions.js';
 import { openStore } from './storage/open-store.js';
@@ -17,6 +19,16 @@ async function main(): Promise<void> {
   const config = readConfig();
   const { db, store, pdfs, keys } = await openStore(config);
   const mailer = mailerFor(config);
+  const log = jsonLogger();
+  const alerts = new AlertHub({ email: config.alertEmail, webhookUrl: config.alertWebhookUrl, environment: config.environment }, mailer, log);
+  if (config.production && !alerts.configured) {
+    console.warn('  ⚠ Sin ALERT_EMAIL ni ALERT_WEBHOOK_URL: los avisos de errores solo quedarán en el registro.');
+  }
+  // Un fallo que nadie captura queda registrado y avisa, en vez de perderse.
+  process.on('unhandledRejection', (err) => {
+    log({ level: 'error', event: 'promesa_sin_capturar', ...errorInfo(err) });
+    void alerts.alert('proceso:promesa', 'Error sin capturar en el servidor', `${errorInfo(err).error}: ${errorInfo(err).message}`);
+  });
   if (config.production && !config.publicUrl) {
     console.warn('  ⚠ Falta PUBLIC_URL: el QR y los enlaces de copia del cliente usarían la IP local.');
   }
@@ -42,8 +54,8 @@ async function main(): Promise<void> {
   };
   purge();
   setInterval(purge, 3600000).unref();
-  const commercial = { store, mailer, keys, baseUrl: baseUrl(config) };
-  const handler = createApp({ config, store, pdfs, keys, mailer, sessions, limiter, demoEmails: config.demo ? await demoEmails(store) : [] });
+  const commercial = { store, mailer, keys, baseUrl: baseUrl(config), alerts };
+  const handler = createApp({ config, store, pdfs, keys, mailer, log, alerts, sessions, limiter, demoEmails: config.demo ? await demoEmails(store) : [] });
   const server = http.createServer((req, res) => { void handler(req, res); });
 
   server.on('error', (err: NodeJS.ErrnoException) => {
@@ -70,10 +82,13 @@ async function main(): Promise<void> {
   function birthdays(): void {
     runBirthdayJob(commercial)
       .then(({ sent, errors }) => {
-        if (sent) console.log(`  🎂 ${sent} felicitación(es) de cumpleaños enviada(s).`);
-        if (errors) console.error(`  ✖ ${errors} felicitación(es) de cumpleaños con error: se reintentarán (ver «Correos enviados»).`);
+        if (sent || errors) log({ level: errors ? 'warn' : 'info', event: 'revision_cumpleanos', sent, errors });
+        // Cada envío fallido ya avisa desde deliver() («correo:cumpleaños»).
       })
-      .catch((err: unknown) => console.error('Revisión de cumpleaños fallida:', err));
+      .catch((err: unknown) => {
+        log({ level: 'error', event: 'revision_cumpleanos_fallida', ...errorInfo(err) });
+        void alerts.alert('cumpleaños:fallida', 'Ha fallado la revisión de cumpleaños', `${errorInfo(err).error}: ${errorInfo(err).message}\nSe reintenta sola cada 15 minutos. Estado en la tabla job_runs.`);
+      });
   }
   setInterval(birthdays, 15 * 60000).unref();
 
