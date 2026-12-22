@@ -114,10 +114,14 @@ export async function readForm(req: IncomingMessage): Promise<FormBody> {
   return out;
 }
 
-export function clientIp(req: IncomingMessage): string {
+/**
+ * IP del cliente. Detrás del proxy de Easypanel (trustProxy) se usa la última entrada de X-Forwarded-For,
+ * la que añade el propio proxy: las anteriores las puede inventar el cliente. Sin proxy, la del socket.
+ */
+export function clientIp(req: IncomingMessage, trustProxy = false): string {
   const fwd = req.headers['x-forwarded-for'];
-  const first = Array.isArray(fwd) ? fwd[0] : fwd?.split(',')[0];
-  let ip = (first ?? req.socket.remoteAddress ?? '').trim();
+  const last = trustProxy ? (Array.isArray(fwd) ? fwd.join(',') : fwd)?.split(',').pop() : undefined;
+  let ip = (last || req.socket.remoteAddress || '').trim();
   if (ip.startsWith('::ffff:')) ip = ip.slice(7);
   return ip;
 }

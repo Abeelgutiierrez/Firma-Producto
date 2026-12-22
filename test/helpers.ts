@@ -5,6 +5,7 @@ import { migrate, PgDb, PGliteDb } from '../src/db/db.js';
 import type { Db } from '../src/db/db.js';
 import type { Role, Studio, StudioUser } from '../src/domain/types.js';
 import { newUser } from '../src/domain/users.js';
+import { csrfToken } from '../src/http/csrf.js';
 import { PgPdfStorage } from '../src/storage/pdf-storage.js';
 import { KeyRing } from '../src/crypto/keys.js';
 import { encryptedHealth, PgStore } from '../src/storage/pg-store.js';
@@ -85,4 +86,12 @@ export const TEST_PASSWORD = 'clave-de-prueba';
 /** Cuenta de prueba de un estudio (no la guarda). */
 export function testUser(studio: Studio, role: Role = 'dueño', email = `${role === 'dueño' ? 'dueno' : 'empleado'}@${studio.slug}.example`): StudioUser {
   return newUser({ studioId: studio.id, email, name: role === 'dueño' ? 'Dueña Ficticia' : 'Empleado Ficticio', role, password: TEST_PASSWORD });
+}
+
+/** Añade el token CSRF de la sesión de la cookie («sid=...») a un cuerpo de formulario, como hace el navegador. */
+export function csrfBody(cookie: string, body = ''): string {
+  const sid = /sid=([^;]+)/.exec(cookie)?.[1] ?? '';
+  const params = new URLSearchParams(body);
+  params.set('_csrf', csrfToken(sid));
+  return params.toString();
 }

@@ -8,8 +8,9 @@ import { createApp } from '../../src/app.js';
 import { readConfig } from '../../src/config.js';
 import { createConsent } from '../../src/domain/consents.js';
 import { SimulatedMailer } from '../../src/domain/email.js';
+import { RateLimiter } from '../../src/http/rate-limit.js';
 import { DbSessions } from '../../src/http/sessions.js';
-import { TEST_PASSWORD, testDeps, testStudio, testUser, validBody } from '../helpers.js';
+import { csrfBody, TEST_PASSWORD, testDeps, testStudio, testUser, validBody } from '../helpers.js';
 
 const deps = await testDeps();
 const studio = testStudio();
@@ -33,7 +34,7 @@ function as(cookie: string) {
     redirect: 'manual',
     method: body ? 'POST' : 'GET',
     headers: { Cookie: cookie, ...(body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
-    ...(body ? { body: new URLSearchParams(body).toString() } : {}),
+    ...(body ? { body: csrfBody(cookie, new URLSearchParams(body).toString()) } : {}),
   });
 }
 
@@ -46,7 +47,7 @@ before(async () => {
   consentId = r.consent.id;
   clientId = r.client.id;
   const config = { ...readConfig({}), publicDir: path.resolve('public') };
-  const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new DbSessions(deps.db, { secure: false }), log: () => {} });
+  const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new DbSessions(deps.db, { secure: false }), limiter: new RateLimiter(deps.db), log: () => {} });
   server = http.createServer((rq, rs) => { void handler(rq, rs); });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
