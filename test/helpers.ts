@@ -1,0 +1,41 @@
+// Utilidades de las pruebas. Solo datos ficticios.
+import { birthIn, demoStudio, fakeDni, fakeSignature, NO_HEALTH } from '../scripts/seed.js';
+import type { Studio } from '../src/domain/types.js';
+import { JsonStore, MemoryPdfStorage } from '../src/storage/json-store.js';
+
+export function memoryDeps(): { store: JsonStore; pdfs: MemoryPdfStorage } {
+  return { store: new JsonStore(null), pdfs: new MemoryPdfStorage() };
+}
+
+export function testStudio(overrides: Partial<Studio> = {}): Studio {
+  return {
+    ...demoStudio({
+      slug: 'estudio-prueba', name: 'Estudio de Prueba', color: '#224466', services: ['tatuaje', 'piercing'],
+      artists: ['Artista Uno'], city: '00000 Ciudad', address: 'Calle Falsa, 1', cif: 'B99999999',
+      phone: '900 000 000', email: 'hola@estudio.example',
+    }, 'clave-de-prueba'),
+    ...overrides,
+  };
+}
+
+/** Cuerpo de formulario válido para una persona adulta. */
+export function validBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    firstName: 'Ana', lastName: 'Prueba Ficticia', dni: fakeDni(12345678), birthDate: birthIn(-40, 30),
+    email: 'ana@persona.example', phone: '600000000', address: '',
+    service: 'tatuaje', zone: 'Antebrazo', description: 'Línea fina', artist: 'Artista Uno',
+    health: { ...NO_HEALTH }, healthNotes: '',
+    checks: { read: true, privacy: true, marketing: false, images: false },
+    signature: fakeSignature(7),
+    ...overrides,
+  };
+}
+
+/** Datos del menor y su representante, con la edad indicada. */
+export function minorBody(age: number, minor: Record<string, unknown> = {}): Record<string, unknown> {
+  return validBody({
+    birthDate: birthIn(-40, age),
+    minor: { tutorName: 'Tutor Ficticio', tutorDni: fakeDni(87654321), relation: 'Madre', maturityCert: false, ...minor },
+    tutorSignature: fakeSignature(11),
+  });
+}

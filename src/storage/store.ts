@@ -1,0 +1,42 @@
+// Interfaz del almacenamiento de datos. El resto de la app solo habla con esto,
+// así AF-8 puede cambiar la implementación por Postgres sin tocar rutas ni lógica.
+//
+// Reglas para cualquier implementación:
+// - Todo devuelve copias: cambiar un objeto devuelto no cambia nada hasta llamar a save*().
+// - Todo lo que pertenece a un estudio se consulta con su studioId (aislamiento entre estudios).
+// - Las listas van ordenadas de más reciente a más antiguo (createdAt descendente).
+import type { Client, Consent, Mail, Studio } from '../domain/types.js';
+
+export interface Store {
+  listStudios(): Promise<Studio[]>;
+  studioBySlug(slug: string): Promise<Studio | null>;
+  studioById(id: string): Promise<Studio | null>;
+  saveStudio(studio: Studio): Promise<void>;
+
+  clientById(studioId: string, id: string): Promise<Client | null>;
+  clientByDni(studioId: string, dni: string): Promise<Client | null>;
+  clientsOf(studioId: string): Promise<Client[]>;
+  saveClient(client: Client): Promise<void>;
+
+  /** Sin studioId: lo usan los enlaces públicos, que se protegen con publicToken. */
+  consentById(id: string): Promise<Consent | null>;
+  consentsOf(studioId: string): Promise<Consent[]>;
+  consentsOfClient(studioId: string, clientId: string): Promise<Consent[]>;
+  saveConsent(consent: Consent): Promise<void>;
+
+  mailById(studioId: string, id: string): Promise<Mail | null>;
+  mailsOf(studioId: string): Promise<Mail[]>;
+  /** ¿Se envió ya la felicitación automática (no manual) de ese año? */
+  birthdayMailSent(clientId: string, year: number): Promise<boolean>;
+  saveMail(mail: Mail): Promise<void>;
+
+  /** Borra todos los datos. Solo para el script de demo y las pruebas. */
+  reset(): Promise<void>;
+}
+
+/** Almacenamiento de los PDF firmados (AF-10 lo cambiará por uno cifrado). */
+export interface PdfStorage {
+  put(name: string, bytes: Uint8Array): Promise<void>;
+  get(name: string): Promise<Buffer | null>;
+  clear(): Promise<void>;
+}

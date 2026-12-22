@@ -1,0 +1,58 @@
+// Configuración leída de variables de entorno. Ningún valor secreto tiene un valor por defecto.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+export interface Config {
+  port: number;
+  host: string;
+  /** Dirección pública que se codifica en el QR. Vacía: la IP de la red local. */
+  publicUrl: string;
+  dataDir: string;
+  publicDir: string;
+  /** Modo demo: carga los datos ficticios si no hay datos y muestra las pistas de la demo. */
+  demo: boolean;
+  resendApiKey: string;
+  resendFrom: string;
+}
+
+/** Carga un fichero .env sencillo sin pisar variables ya definidas. */
+export function loadEnvFile(file: string): void {
+  if (!fs.existsSync(file)) return;
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    if (line.trim().startsWith('#')) continue;
+    const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/i.exec(line);
+    if (!m?.[1] || m[2] === undefined) continue;
+    if (process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
+  }
+}
+
+export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const cwd = process.cwd();
+  return {
+    port: Number(env.PORT) || 3000,
+    host: env.HOST || '0.0.0.0',
+    publicUrl: (env.PUBLIC_URL || '').replace(/\/$/, ''),
+    dataDir: path.resolve(cwd, env.DATA_DIR || 'data'),
+    publicDir: path.resolve(cwd, env.PUBLIC_DIR || 'public'),
+    demo: env.DEMO_DATA === 'true',
+    resendApiKey: env.RESEND_API_KEY || '',
+    resendFrom: env.RESEND_FROM || '',
+  };
+}
+
+export function lanAddresses(): string[] {
+  const out: string[] = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list ?? []) {
+      if (a.family === 'IPv4' && !a.internal) out.push(a.address);
+    }
+  }
+  return out;
+}
+
+export function baseUrl(config: Config): string {
+  if (config.publicUrl) return config.publicUrl;
+  const ip = lanAddresses()[0] ?? 'localhost';
+  return `http://${ip}:${config.port}`;
+}

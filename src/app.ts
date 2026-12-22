@@ -1,0 +1,319 @@
+// Rutas HTTP: parte pública (formulario y copia del cliente) y panel del estudio con sesión.
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { baseUrl } from './config.js';
+import type { Config } from './config.js';
+import { consentPdf, createConsent, updateAnnex, verifyPdf } from './domain/consents.js';
+import { SERVICES, isServiceKey } from './domain/content.js';
+import { birthdayEmail, sendBirthday } from './domain/email.js';
+import type { Mailer } from './domain/email.js';
+import { qrSvg } from './domain/qr.js';
+import type { Client, Studio } from './domain/types.js';
+import { checkPassword, daysToBirthday, norm, str, todayIso } from './domain/util.js';
+import { HttpError, clientIp, html, json, parseCookies, readForm, redirect, send, sendPdf, serveStatic } from './http/http.js';
+import type { MemorySessions } from './http/sessions.js';
+import type { PdfStorage, Store } from './storage/store.js';
+import * as panel from './views/panel.js';
+import type { ClientsById, Flash, NavKey, PanelView } from './views/panel.js';
+import * as pub from './views/public.js';
+
+export interface AppDeps {
+  config: Config;
+  store: Store;
+  pdfs: PdfStorage;
+  mailer: Mailer;
+  sessions: MemorySessions;
+  log?: (msg: string) => void;
+}
+
+// Mensajes cortos tras una acción (?msg=clave)
+const FLASH: Record<string, Flash> = {
+  anexo: { type: 'ok', text: 'Anexo guardado y PDF regenerado.' },
+  ajustes: { type: 'ok', text: 'Ajustes guardados.' },
+  cumple_cfg: { type: 'ok', text: 'Configuración de cumpleaños guardada.' },
+  cumple_ok: { type: 'ok', text: 'Felicitación enviada. La tienes en «Correos enviados».' },
+};
+
+type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
+
+export function createApp(deps: AppDeps): Handler {
+  const { config, store, sessions } = deps;
+  const log = deps.log ?? ((msg: string) => console.log(msg));
+
+  async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? '/', 'http://local');
+    const p = url.pathname.replace(/\/+$/, '') || '/';
+    const method = req.method ?? 'GET';
+    let r: RegExpExecArray | null;
+
+    if (method === 'GET' && p.startsWith('/static/')) return serveStatic(res, config.publicDir, p.slice(8));
+    if (method === 'GET' && p === '/health') return json(res, { ok: true });
+
+    // --- Público
+    if (method === 'GET' && p === '/') return html(res, pub.landing(await store.listStudios(), baseUrl(config), config.demo));
+
+    if (method === 'GET' && (r = /^\/s\/([\w-]+)$/.exec(p))) {
+      const studio = await store.studioBySlug(r[1] as string);
+      return studio ? html(res, pub.consentForm(studio)) : html(res, pub.notFound('Estudio no encontrado'), 404);
+    }
+
+    if (method === 'POST' && (r = /^\/api\/s\/([\w-]+)\/consents$/.exec(p))) {
+      const studio = await store.studioBySlug(r[1] as string);
+      if (!studio) return json(res, { error: 'Estudio no encontrado' }, 404);
+      let body;
+      try {
+        body = await readForm(req);
+      } catch (err) {
+        const status = err instanceof HttpError ? err.status : 400;
+        return json(res, { error: status === 413 ? 'La firma es demasiado grande' : 'Datos no válidos' }, status);
+      }
+      const result = await createConsent(deps, studio, body, { ip: clientIp(req), userAgent: req.headers['user-agent'] });
+      if ('errors' in result) return json(res, { errors: result.errors }, 422);
+      // Sin datos personales en el registro: solo identificadores.
+      log(`  ✔ Consentimiento firmado: ${result.consent.id} (${studio.slug})`);
+      return json(res, { ok: true, redirect: `/s/${studio.slug}/gracias/${result.consent.id}?t=${result.consent.publicToken}` }, 201);
+    }
+
+    if (method === 'GET' && (r = /^\/s\/([\w-]+)\/gracias\/(\w+)$/.exec(p))) {
+      const studio = await store.studioBySlug(r[1] as string);
+      const consent = await store.consentById(r[2] as string);
+      if (!studio || !consent || consent.studioId !== studio.id || consent.publicToken !== url.searchParams.get('t')) {
+        return html(res, pub.notFound(), 404);
+      }
+      const client = await store.clientById(studio.id, consent.clientId);
+      if (!client) return html(res, pub.notFound(), 404);
+      return html(res, pub.thanks(studio, consent, client));
+    }
+
+    if (method === 'GET' && (r = /^\/c\/(\w+)\/pdf$/.exec(p))) {
+      const consent = await store.consentById(r[1] as string);
+      if (!consent || consent.publicToken !== url.searchParams.get('t')) return html(res, pub.notFound(), 404);
+      return sendPdf(res, await consentPdf(deps, consent), `consentimiento-${consent.id}.pdf`, false);
+    }
+
+    // --- Acceso al panel
+    if (method === 'GET' && p === '/panel/login') {
+      return html(res, pub.login(await store.listStudios(), { slug: url.searchParams.get('estudio'), demo: config.demo }));
+    }
+    if (method === 'POST' && p === '/panel/login') {
+      const body = await readForm(req);
+      const slug = str(body.slug, 80);
+      const studio = await store.studioBySlug(slug);
+      if (!studio || !checkPassword(String(body.password ?? ''), studio.salt, studio.passwordHash)) {
+        return html(res, pub.login(await store.listStudios(), { error: 'Contraseña incorrecta', slug, demo: config.demo }), 401);
+      }
+      return redirect(res, '/panel', { 'Set-Cookie': sessions.start(studio.id) });
+    }
+    if (method === 'POST' && p === '/panel/logout') {
+      return redirect(res, '/panel/login', { 'Set-Cookie': sessions.end(parseCookies(req).sid) });
+    }
+
+    // --- Panel (requiere sesión)
+    if (p === '/panel' || p.startsWith('/panel/')) {
+      const studioId = sessions.studioIdFor(parseCookies(req).sid);
+      const studio = studioId ? await store.studioById(studioId) : null;
+      if (!studio) return redirect(res, '/panel/login');
+      return handlePanel(req, res, url, p, studio);
+    }
+
+    return html(res, pub.notFound(), 404);
+  }
+
+  async function handlePanel(req: IncomingMessage, res: ServerResponse, url: URL, p: string, studio: Studio): Promise<void> {
+    const method = req.method ?? 'GET';
+    const msg = url.searchParams.get('msg');
+    const clients = await store.clientsOf(studio.id);
+    const clientsById: ClientsById = Object.fromEntries(clients.map((c) => [c.id, c]));
+    const render = (active: NavKey, view: PanelView, flash: Flash | null = (msg && FLASH[msg]) || null): void =>
+      html(res, panel.shell(studio, active, view, flash));
+    const notFound = (): void => html(res, pub.notFound(), 404);
+    const ownConsent = async (id: string) => {
+      const consent = await store.consentById(id);
+      return consent && consent.studioId === studio.id ? consent : null;
+    };
+    let r: RegExpExecArray | null;
+
+    // Resumen
+    if (method === 'GET' && p === '/panel') {
+      const all = await store.consentsOf(studio.id);
+      const now = new Date();
+      const today = todayIso(now);
+      const monthKey = today.slice(0, 7);
+      const weekAgo = new Date(now.getTime() - 7 * 86400000).toISOString();
+      const local = (createdAt: string): string => todayIso(new Date(createdAt));
+      const stats = {
+        today: all.filter((c) => local(c.createdAt) === today).length,
+        week: all.filter((c) => c.createdAt >= weekAgo).length,
+        month: all.filter((c) => local(c.createdAt).startsWith(monthKey)).length,
+        total: all.length,
+        clients: clients.length,
+        marketingPct: clients.length ? Math.round((clients.filter((c) => c.marketing).length / clients.length) * 100) : 0,
+        pendingAnnex: all.filter((c) => c.service !== 'piercing' && !(c.annex && c.annex.inks.length)).length,
+      };
+      return render('resumen', panel.dashboard(studio, { stats, recent: all.slice(0, 8), clientsById, upcoming: upcomingBirthdays(clients, 30).slice(0, 6) }));
+    }
+
+    // Consentimientos
+    if (method === 'GET' && p === '/panel/consentimientos') {
+      const q = (url.searchParams.get('q') ?? '').trim();
+      let list = await store.consentsOf(studio.id);
+      if (q) {
+        const nq = norm(q);
+        list = list.filter((c) => {
+          const cl = clientsById[c.clientId];
+          return norm([cl?.firstName, cl?.lastName, cl?.dni, cl?.email, cl?.phone, c.zone, c.artist, SERVICES[c.service]?.label].join(' ')).includes(nq);
+        });
+      }
+      return render('consentimientos', panel.consentsList({ consents: list, clientsById, q }));
+    }
+
+    if (method === 'GET' && (r = /^\/panel\/consentimientos\/(\w+)$/.exec(p))) {
+      const consent = await ownConsent(r[1] as string);
+      const client = consent && clientsById[consent.clientId];
+      if (!consent || !client) return notFound();
+      const verify = url.searchParams.get('verificar') ? { ok: await verifyPdf(deps, consent) } : null;
+      return render('consentimientos', panel.consentDetail({ consent, client, verify }));
+    }
+
+    if (method === 'GET' && (r = /^\/panel\/consentimientos\/(\w+)\/pdf$/.exec(p))) {
+      const consent = await ownConsent(r[1] as string);
+      const cl = consent && clientsById[consent.clientId];
+      if (!consent || !cl) return notFound();
+      const name = `consentimiento-${norm(cl.firstName + '-' + cl.lastName).replace(/\s+/g, '-')}-${todayIso(new Date(consent.createdAt))}.pdf`;
+      return sendPdf(res, await consentPdf(deps, consent), name, url.searchParams.has('download'));
+    }
+
+    if (method === 'POST' && (r = /^\/panel\/consentimientos\/(\w+)\/anexo$/.exec(p))) {
+      const consent = await ownConsent(r[1] as string);
+      if (!consent) return notFound();
+      await updateAnnex(deps, consent, await readForm(req));
+      return redirect(res, `/panel/consentimientos/${consent.id}?msg=anexo`);
+    }
+
+    // Clientes
+    if (method === 'GET' && p === '/panel/clientes') {
+      const q = (url.searchParams.get('q') ?? '').trim();
+      const countByClient: Record<string, number> = {};
+      for (const c of await store.consentsOf(studio.id)) countByClient[c.clientId] = (countByClient[c.clientId] ?? 0) + 1;
+      let list = clients;
+      if (q) list = list.filter((c) => norm([c.firstName, c.lastName, c.dni, c.email, c.phone].join(' ')).includes(norm(q)));
+      const rows = list.map((client) => ({ client, days: daysToBirthday(client.birthDate) }))
+        .sort((a, b) => a.client.lastName.localeCompare(b.client.lastName, 'es'));
+      return render('clientes', panel.clientsList({ clients: rows, q, countByClient }));
+    }
+
+    if (method === 'GET' && (r = /^\/panel\/clientes\/(\w+)$/.exec(p))) {
+      const client = clientsById[r[1] as string];
+      if (!client) return notFound();
+      return render('clientes', await clientDetailView(client));
+    }
+
+    if (method === 'POST' && (r = /^\/panel\/clientes\/(\w+)\/cumpleanos$/.exec(p))) {
+      const client = clientsById[r[1] as string];
+      if (!client) return notFound();
+      const result = await sendBirthday(deps, studio, client, { manual: true });
+      if ('error' in result) {
+        const flash: Flash = { type: 'bad', text: result.error };
+        if (url.searchParams.get('volver') === 'cumpleanos') return render('cumpleanos', await birthdaysView(studio, clients), flash);
+        return render('clientes', await clientDetailView(client), flash);
+      }
+      return redirect(res, `/panel/correos/${result.msg.id}?msg=cumple_ok`);
+    }
+
+    // QR
+    if (method === 'GET' && p === '/panel/qr') {
+      const formUrl = `${baseUrl(config)}/s/${studio.slug}`;
+      const lanNote = config.publicUrl ? '' : 'El móvil tiene que estar conectado a la misma Wi‑Fi que este ordenador. Si Windows pregunta por el firewall al arrancar, permite el acceso en redes privadas.';
+      return render('qr', panel.qrPage(studio, { url: formUrl, svg: qrSvg(formUrl, { size: 260 }), lanNote }));
+    }
+
+    // Cumpleaños
+    if (method === 'GET' && p === '/panel/cumpleanos') return render('cumpleanos', await birthdaysView(studio, clients));
+    if (method === 'POST' && p === '/panel/cumpleanos') {
+      const body = await readForm(req);
+      const clamp = (v: unknown, lo: number, hi: number, d: number): number => {
+        const n = parseInt(String(v), 10);
+        return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
+      };
+      studio.birthday = {
+        enabled: body.enabled === 'on',
+        discount: clamp(body.discount, 1, 100, 10),
+        validDays: clamp(body.validDays, 1, 730, 365),
+        subject: String(body.subject ?? '').slice(0, 150) || studio.birthday.subject,
+        body: String(body.body ?? '').slice(0, 2000) || studio.birthday.body,
+      };
+      await store.saveStudio(studio);
+      return redirect(res, '/panel/cumpleanos?msg=cumple_cfg');
+    }
+    if (method === 'GET' && p === '/panel/cumpleanos/vista-previa') {
+      const sample = clients.find((c) => c.marketing) ?? { firstName: 'Laura' };
+      return html(res, birthdayEmail(studio, sample).html);
+    }
+
+    // Correos
+    if (method === 'GET' && p === '/panel/correos') {
+      return render('correos', panel.outbox({ mails: await store.mailsOf(studio.id), clientsById, live: deps.mailer.live }));
+    }
+    if (method === 'GET' && (r = /^\/panel\/correos\/(\w+)$/.exec(p))) {
+      const mail = await store.mailById(studio.id, r[1] as string);
+      if (!mail) return notFound();
+      return render('correos', panel.mailView({ mail, client: clientsById[mail.clientId] }));
+    }
+
+    // Ajustes
+    if (method === 'GET' && p === '/panel/ajustes') return render('ajustes', panel.settings(studio));
+    if (method === 'POST' && p === '/panel/ajustes') {
+      const b = await readForm(req);
+      studio.name = str(b.name, 80) || studio.name;
+      studio.cif = str(b.cif, 20);
+      studio.phone = str(b.phone, 30);
+      studio.address = str(b.address, 120);
+      studio.city = str(b.city, 60);
+      studio.email = str(b.email, 120);
+      const color = typeof b.color === 'string' ? b.color : '';
+      if (/^#[0-9a-f]{6}$/i.test(color)) studio.color = color;
+      const artists = String(b.artists ?? '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean).slice(0, 30);
+      if (artists.length) studio.artists = artists;
+      const services = (Array.isArray(b.services) ? b.services : []).filter(isServiceKey);
+      if (services.length) studio.services = services;
+      const logo = typeof b.logo === 'string' ? b.logo : '';
+      if (!logo) studio.logo = null;
+      else if (/^data:image\/(png|jpe?g);base64,[A-Za-z0-9+/=]+$/.test(logo) && logo.length < 600000) studio.logo = logo;
+      await store.saveStudio(studio);
+      return redirect(res, '/panel/ajustes?msg=ajustes');
+    }
+
+    return notFound();
+
+    async function clientDetailView(client: Client): Promise<PanelView> {
+      const mails = (await store.mailsOf(studio.id)).filter((x) => x.clientId === client.id);
+      return panel.clientDetail({ client, consents: await store.consentsOfClient(studio.id, client.id), mails, clientsById });
+    }
+  }
+
+  async function birthdaysView(studio: Studio, clients: Client[]): Promise<PanelView> {
+    const year = new Date().getFullYear();
+    const sentThisYear = (await store.mailsOf(studio.id)).filter((x) => x.kind === 'cumpleaños' && x.year === year && !x.manual).length;
+    return panel.birthdays(studio, { upcoming: upcomingBirthdays(clients, 60), sentThisYear });
+  }
+
+  return async (req, res) => {
+    try {
+      await handle(req, res);
+    } catch (err) {
+      // El detalle del error va al registro del servidor; nunca a la respuesta.
+      console.error(err instanceof Error ? err.stack : err);
+      if (!res.headersSent) {
+        const status = err instanceof HttpError ? err.status : 500;
+        send(res, status, pub.notFound(status === 500 ? 'Ha ocurrido un error inesperado' : 'Petición no válida'));
+      } else {
+        res.end();
+      }
+    }
+  };
+}
+
+function upcomingBirthdays(clients: Client[], withinDays: number): Array<{ client: Client; days: number | null }> {
+  return clients.map((client) => ({ client, days: daysToBirthday(client.birthDate) }))
+    .filter((x) => x.days !== null && x.days <= withinDays)
+    .sort((a, b) => (a.days ?? 0) - (b.days ?? 0));
+}
