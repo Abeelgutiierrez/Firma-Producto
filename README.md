@@ -60,5 +60,6 @@ La imagen no lleva secretos, corre con el usuario `node` (no root), guarda los d
 ## Documentación
 
 - [Arquitectura y decisiones](docs/arquitectura.md)
+- [Esquema de la base de datos](docs/esquema.md)
 - Estado de cada requisito: Confluence AF, «Documentación ANAX Firma».
 - Mockup de referencia (no se toca): `consentimientos-digitales`.

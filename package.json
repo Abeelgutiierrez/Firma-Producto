@@ -20,12 +20,15 @@
   },
   "license": "UNLICENSED",
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "pdf-lib": "^1.17.1",
+    "pg": "^8.23.1",
     "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "tsx": "^4.23.16",

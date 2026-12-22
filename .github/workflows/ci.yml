@@ -13,6 +13,17 @@ jobs:
   check:
     name: Tipos, lint, pruebas y construcción
     runs-on: ubuntu-latest
+    # Postgres real para las pruebas (sin él se usa PGlite). Credenciales solo del CI, sin valor fuera.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: firma
+          POSTGRES_PASSWORD: firma-ci
+          POSTGRES_DB: firma_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U firma" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,8 +35,12 @@ jobs:
         run: npm run typecheck
       - name: Lint
         run: npm run lint
-      - name: Pruebas
+      - name: Pruebas (PGlite)
         run: npm test
+      - name: Pruebas (Postgres 16)
+        run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://firma:firma-ci@localhost:5432/firma_test
       - name: Construcción
         run: npm run build
 
