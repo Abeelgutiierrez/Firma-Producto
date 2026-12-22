@@ -11,6 +11,8 @@ export interface OutgoingMail {
   html: string;
   /** A quién se responde (el estudio), si no es el remitente. */
   replyTo?: string;
+  /** Cabeceras extra (List-Unsubscribe en los correos comerciales, AF-14). */
+  headers?: Record<string, string>;
 }
 
 export interface Mailer {
@@ -55,6 +57,7 @@ export class BrevoMailer implements Mailer {
           subject: msg.subject,
           htmlContent: msg.html,
           ...(msg.replyTo ? { replyTo: { email: msg.replyTo } } : {}),
+          ...(msg.headers ? { headers: msg.headers } : {}),
         }),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
@@ -102,7 +105,10 @@ export async function deliver(deps: MailDeps, input: DeliverInput): Promise<Mail
   const now = input.now ?? new Date();
   let result: { status: MailStatus; error?: string };
   try {
-    result = await deps.mailer.send({ to: input.to, subject: input.subject, html: input.html, ...(input.replyTo ? { replyTo: input.replyTo } : {}) });
+    result = await deps.mailer.send({
+      to: input.to, subject: input.subject, html: input.html,
+      ...(input.replyTo ? { replyTo: input.replyTo } : {}), ...(input.headers ? { headers: input.headers } : {}),
+    });
   } catch (err) {
     result = { status: 'error', error: String(err instanceof Error ? err.message : err).slice(0, 300) };
   }

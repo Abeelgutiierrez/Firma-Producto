@@ -19,12 +19,12 @@ let sharedDb: Promise<Db> | null = null;
  * Almacenamiento para las pruebas: una base por fichero de pruebas (cada fichero corre en su proceso),
  * vaciada en cada llamada, con datos de salud y PDFs cifrados con claves de prueba.
  */
-export async function testDeps(): Promise<{ db: Db; store: PgStore; pdfs: PgPdfStorage }> {
+export async function testDeps(): Promise<{ db: Db; store: PgStore; pdfs: PgPdfStorage; keys: KeyRing }> {
   sharedDb ??= openTestDb();
   const db = await sharedDb;
   const store = new PgStore(db, encryptedHealth(TEST_KEYS));
   await store.reset();
-  return { db, store, pdfs: new PgPdfStorage(db, TEST_KEYS) };
+  return { db, store, pdfs: new PgPdfStorage(db, TEST_KEYS), keys: TEST_KEYS };
 }
 
 export function testStudio(overrides: Partial<Studio> = {}): Studio {

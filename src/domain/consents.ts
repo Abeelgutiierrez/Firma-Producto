@@ -144,7 +144,7 @@ export interface SignMeta {
 async function upsertClient(store: Store, studio: Studio, data: ConsentFormData, checks: Checks, now: string): Promise<Client> {
   const existing = await store.clientByDni(studio.id, data.dni);
   const client: Client = existing ?? {
-    id: id('cl_'), studioId: studio.id, createdAt: now, marketing: false, marketingAt: null,
+    id: id('cl_'), studioId: studio.id, createdAt: now, marketing: false, marketingAt: null, marketingSource: null,
     firstName: '', lastName: '', dni: '', birthDate: '', email: '', phone: '', address: '', updatedAt: now,
   };
   Object.assign(client, {
@@ -155,6 +155,7 @@ async function upsertClient(store: Store, studio: Studio, data: ConsentFormData,
   if (checks.marketing !== client.marketing) {
     client.marketing = checks.marketing;
     client.marketingAt = now;
+    client.marketingSource = 'formulario';
   }
   await store.saveClient(client);
   return client;

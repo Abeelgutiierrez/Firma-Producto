@@ -49,6 +49,26 @@ Al firmar, si el cliente dio correo, recibe un **enlace personal** a su copia; e
 
 `PUBLIC_URL` debe ser la dirección pública con HTTPS (AF-29); sin ella, los enlaces usarían la IP local.
 
+## Baja de las promociones (AF-14)
+
+Cada correo comercial (hoy, la felicitación de cumpleaños) lleva en el pie un **enlace de baja** y las cabeceras
+`List-Unsubscribe` y `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058), para que Gmail, Outlook o
+Apple Mail muestren su botón «Cancelar suscripción». Los correos del servicio (copia, recuperación) no las llevan.
+
+- El enlace es `PUBLIC_URL/baja/<clave>.<estudio>.<cliente>.<firma>`: los identificadores internos, que son
+  aleatorios, y una firma HMAC-SHA256 con una clave derivada (HKDF) de la vigente en `DATA_KEYS`. **No lleva
+  nombre, correo ni DNI** y no se guarda nada en la base. Tras rotar las claves, los enlaces viejos siguen valiendo
+  mientras la clave antigua siga en `DATA_KEYS`.
+- **Abrir el enlace no da de baja**: muestra una página con la marca del estudio y el botón «Darme de baja».
+  Así un antivirus de correo que abre los enlaces solo no da de baja a nadie. El botón del programa de correo
+  hace la baja directamente (POST de un clic, sin CSRF: la firma es el permiso).
+- La baja pone `marketing = false` y guarda la fecha y el origen (`enlace`, `cabecera` o `panel`). Queda en el
+  registro de accesos como `baja_comercial`. La ficha del cliente muestra «Se dio de baja» con la fecha y el origen.
+- Desde la ficha, «Dar de baja de las promociones» registra la baja si el cliente la pide respondiendo BAJA o en
+  persona (dueño y empleados).
+- Después no sale ningún correo comercial, ni la revisión automática ni «Simular cumpleaños». El cliente puede
+  volver a aceptar las promociones en un consentimiento nuevo.
+
 ## Cambiar de proveedor
 
 Basta con otra clase que implemente `Mailer` (`send()` devuelve `enviado` o `error`) y cambiar `mailerFor()` y sus

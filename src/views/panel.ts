@@ -1,7 +1,7 @@
 // Vistas del panel del estudio.
 import { HEALTH_QUESTIONS, SERVICES, isServiceKey } from '../domain/content.js';
 import { signatureSvg } from '../domain/signature.js';
-import type { AccessAction, AccessRecord, Client, Consent, Ink, Mail, Studio, StudioUser } from '../domain/types.js';
+import type { AccessAction, AccessRecord, Client, Consent, Ink, Mail, MarketingSource, Studio, StudioUser } from '../domain/types.js';
 import { can, MIN_PASSWORD } from '../domain/users.js';
 import type { Permission } from '../domain/users.js';
 import { ageOn, daysToBirthday, esc, fmtDate, fmtDateTime, fmtLongDate } from '../domain/util.js';
@@ -165,11 +165,12 @@ const ACCESS_LABELS: Record<AccessAction, string> = {
   descarga_cliente: 'Descargó su copia',
   cambiar_contrasena: 'Cambió su contraseña',
   restablecer_contrasena: 'Restableció su contraseña por correo',
+  baja_comercial: 'Baja de las promociones',
 };
 
 /** Historial de accesos (AF-22). Solo lo ve el dueño. */
 function accessHistory(history: AccessRecord[]): string {
-  const who = (e: AccessRecord): string => e.userName ? esc(e.userName) : e.action === 'descarga_cliente' ? 'El cliente (enlace)' : 'Proceso automático';
+  const who = (e: AccessRecord): string => e.userName ? esc(e.userName) : e.action === 'descarga_cliente' || e.action === 'baja_comercial' ? 'El cliente (enlace)' : 'Proceso automático';
   return `<div class="card"><h2>Historial de accesos <span class="muted" style="font-size:.8rem;font-weight:500">No se puede editar ni borrar</span></h2>
     ${history.length ? `<table class="list"><tbody>${history.map((e) => `<tr><td><b>${who(e)}</b><br><small class="muted">${esc(fmtDateTime(e.at))}${e.ip ? ` · ${esc(e.ip)}` : ''}</small></td><td style="text-align:right">${esc(ACCESS_LABELS[e.action])}</td></tr>`).join('')}</tbody></table>`
       : '<div class="empty">Sin accesos registrados.</div>'}
@@ -297,6 +298,27 @@ export function clientsList({ clients, q, countByClient }: { clients: Upcoming[]
   };
 }
 
+const SOURCE_LABELS: Record<MarketingSource, string> = {
+  formulario: 'en el formulario de consentimiento',
+  enlace: 'con el enlace de baja del correo',
+  cabecera: 'con el botón de baja de su programa de correo',
+  panel: 'desde el panel',
+};
+
+/** Retiró el permiso después de darlo: con el enlace, el botón de su programa de correo o desde el panel. */
+function unsubscribedByRequest(client: Client): boolean {
+  return !client.marketing && !!client.marketingAt && !!client.marketingSource && client.marketingSource !== 'formulario';
+}
+
+/** Estado del permiso de promociones con su fecha y origen (AF-14). */
+function marketingStatus(client: Client): string {
+  const when = client.marketingAt ? ` el ${esc(fmtDate(client.marketingAt))}` : '';
+  const how = client.marketingSource ? ` ${SOURCE_LABELS[client.marketingSource]}` : '';
+  if (client.marketing) return `<span class="badge ok">Acepta</span> <small class="muted">desde${when || ' —'}</small>`;
+  if (unsubscribedByRequest(client)) return `<span class="badge bad">Se dio de baja</span> <small class="muted">${when.trim()}${how}</small>`;
+  return `<span class="badge">No acepta</span>${client.marketingAt ? ` <small class="muted">desde${when}</small>` : ''}`;
+}
+
 export function clientDetail({ client, consents, mails, clientsById, canMail }: { client: Client; consents: Consent[]; mails: Mail[]; clientsById: ClientsById; canMail: boolean }): PanelView {
   const days = daysToBirthday(client.birthDate);
   const content = `
@@ -315,11 +337,12 @@ export function clientDetail({ client, consents, mails, clientsById, canMail }: 
           <dt>Teléfono</dt><dd>${esc(client.phone)}</dd>
           <dt>Correo</dt><dd>${esc(client.email || '—')}</dd>
           <dt>Cliente desde</dt><dd>${esc(fmtDate(client.createdAt))}</dd>
-          <dt>Promociones</dt><dd>${client.marketing ? `<span class="badge ok">Acepta</span> <small class="muted">desde ${esc(fmtDate(client.marketingAt))}</small>` : '<span class="badge">No acepta</span>'}</dd>
+          <dt>Promociones</dt><dd>${marketingStatus(client)}</dd>
         </dl>
+        ${client.marketing ? `<form method="post" action="/panel/clientes/${esc(client.id)}/baja-promociones" style="margin-top:12px"><button class="btn ghost small" title="Por ejemplo, si lo pide respondiendo BAJA o en persona">Dar de baja de las promociones</button></form>` : ''}
       </div>
       <div class="card"><h2>Cumpleaños ${birthdayBadge(days)}</h2>
-        <p class="muted" style="font-size:.9rem">${esc(fmtLongDate(client.birthDate).replace(/ de \d{4}$/, ''))}. ${client.marketing ? 'Recibirá automáticamente su regalo ese día.' : 'No recibirá el regalo porque no aceptó las promociones.'}</p>
+        <p class="muted" style="font-size:.9rem">${esc(fmtLongDate(client.birthDate).replace(/ de \d{4}$/, ''))}. ${client.marketing ? 'Recibirá automáticamente su regalo ese día.' : unsubscribedByRequest(client) ? 'No recibirá el regalo porque se dio de baja de las promociones.' : 'No recibirá el regalo porque no aceptó las promociones.'}</p>
         ${canMail ? `<form method="post" action="/panel/clientes/${esc(client.id)}/cumpleanos"><button class="btn block">Simular cumpleaños ahora</button></form>` : ''}
       </div>
     </div>

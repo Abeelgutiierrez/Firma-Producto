@@ -13,7 +13,7 @@ las mismas migraciones. El CI pasa además todas las pruebas contra un Postgres 
 | --- | --- | --- | --- |
 | `studios` | Estudios (clientes de ANAX), marca, ajustes de cumpleaños. | `id` | `slug` único |
 | `studio_users` | Personas que entran al panel, con rol `dueño` o `empleado` (AF-17). | `id` | `studio_id`; correo único en todo el sistema (migración 003) |
-| `clients` | Clientes de cada estudio. El mismo DNI en dos estudios son dos clientes. | `id` | `studio_id`; `(studio_id, dni)` único |
+| `clients` | Clientes de cada estudio. El mismo DNI en dos estudios son dos clientes. `marketing_at` y `marketing_source` guardan la fecha y el origen del último cambio del permiso de promociones (AF-14, migración 009). | `id` | `studio_id`; `(studio_id, dni)` único |
 | `consents` | Consentimientos firmados con sus evidencias y el PDF vigente. | `id` | `(studio_id, created_at)`, `(studio_id, client_id)` |
 | `consent_health` | Cuestionario y notas de salud, aparte para cifrarlos (AF-9). | `consent_id` | `studio_id` |
 | `consent_annexes` | Historial de anexos de tintas y lotes, uno por versión del PDF. | `(consent_id, pdf_version)` | `studio_id` |
@@ -50,7 +50,7 @@ Ningún dato del mockup se pierde.
 | `studios[].birthday` | `studios.birthday` (`jsonb`: `enabled, discount, validDays, subject, body`) |
 | `studios[].createdAt` | `studios.created_at` |
 | `clients[].id, studioId, firstName, lastName, dni, birthDate` | `clients.id, studio_id, first_name, last_name, dni, birth_date` |
-| `clients[].email, phone, address, marketing, marketingAt` | `clients.email, phone, address, marketing, marketing_at` |
+| `clients[].email, phone, address, marketing, marketingAt` | `clients.email, phone, address, marketing, marketing_at` (y `marketing_source` desde AF-14) |
 | `clients[].createdAt, updatedAt` | `clients.created_at, updated_at` |
 | `consents[].id, studioId, clientId, createdAt` | `consents.id, studio_id, client_id, created_at` |
 | `consents[].service, zone, description, artist, ageAtSigning` | `consents.service, zone, description, artist, age_at_signing` |
