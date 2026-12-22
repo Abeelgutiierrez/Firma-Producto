@@ -234,6 +234,11 @@ export function notFound(message = 'Página no encontrada'): string {
   return page({ title: message, body: `<main class="login"><div class="card"><h1>${esc(message)}</h1><p class="muted">Revisa la dirección o vuelve al inicio.</p><a class="btn" href="/">Ir al inicio</a></div></main>` });
 }
 
+/** Página con un aviso (enlace caducado, documento no disponible…). */
+export function notice(title: string, text: string): string {
+  return page({ title, body: `<main class="login"><div class="card"><h1>${esc(title)}</h1><p class="muted">${esc(text)}</p><a class="btn" href="/">Ir al inicio</a></div></main>` });
+}
+
 export function login(studios: Studio[], { error, slug, demo }: { error?: string; slug?: string | null; demo: boolean }): string {
   const body = `
   <main class="login">

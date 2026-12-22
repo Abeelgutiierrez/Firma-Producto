@@ -96,7 +96,7 @@ describe('verificación de integridad del PDF', () => {
     const bytes = await deps.pdfs.get(consent.pdfFile);
     assert.ok(bytes);
     bytes[bytes.length - 10] = (bytes[bytes.length - 10] ?? 0) ^ 1;
-    await deps.pdfs.put(consent.pdfFile, bytes);
+    await deps.pdfs.put(consent.pdfFile, bytes, { studioId: consent.studioId, consentId: consent.id });
     assert.equal(await verifyPdf(deps, consent), false);
   });
 

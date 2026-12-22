@@ -242,10 +242,30 @@ export async function updateAnnex(deps: Deps, consent: Consent, rawBody: unknown
   return updated;
 }
 
-/** Devuelve el PDF guardado; si falta, lo genera de nuevo (como el mockup). */
+/** El PDF guardado no coincide con la huella registrada: no se entrega. */
+export class PdfIntegrityError extends Error {
+  constructor(consentId: string) {
+    super(`El PDF guardado del consentimiento ${consentId} no coincide con su huella`);
+  }
+}
+
+/** Días que vale el enlace del cliente a su copia (decidido: 30). Después, la pide al estudio. */
+export const PUBLIC_LINK_DAYS = 30;
+
+export function publicLinkExpired(consent: Consent, now = new Date()): boolean {
+  return now.getTime() - new Date(consent.evidence.signedAt).getTime() > PUBLIC_LINK_DAYS * 86400000;
+}
+
+/**
+ * Devuelve el PDF guardado tras comprobar que coincide con su huella (pdfHash).
+ * Si falta, lo genera de nuevo (como el mockup); si no coincide, lanza PdfIntegrityError.
+ */
 export async function consentPdf(deps: Deps, consent: Consent): Promise<Buffer> {
   const stored = await deps.pdfs.get(consent.pdfFile);
-  if (stored) return stored;
+  if (stored) {
+    if (sha256(stored) !== consent.pdfHash) throw new PdfIntegrityError(consent.id);
+    return stored;
+  }
   const studio = await deps.store.studioById(consent.studioId);
   const client = await deps.store.clientById(consent.studioId, consent.clientId);
   if (!studio || !client) throw new Error('Consentimiento sin estudio o sin cliente');

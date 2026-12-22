@@ -29,7 +29,7 @@ src/
   pdf/pdf.ts           PDF con pdf-lib
   storage/store.ts     interfaces Store y PdfStorage
   storage/pg-store.ts  implementación sobre Postgres (AF-8)
-  storage/pdf-storage.ts PDFs en disco o en memoria
+  storage/pdf-storage.ts PDFs cifrados en Postgres (AF-10)
   db/db.ts             conexión (Postgres real o PGlite) y migraciones
   db/open.ts           elige la base según DATABASE_URL
   crypto/keys.ts       AES-256-GCM y claves de DATA_KEYS (docs/claves.md)
@@ -45,11 +45,11 @@ test/unit, test/e2e    pruebas con node:test
 ### Almacenamiento detrás de una interfaz
 
 Las rutas y la lógica solo usan `Store` y `PdfStorage` (`src/storage/store.ts`). Hoy la implementación
-es `PgStore` (Postgres, AF-8; esquema en `docs/esquema.md`) y `FilePdfStorage` (PDFs en `DATA_DIR/pdfs`).
+es `PgStore` (Postgres, AF-8; esquema en `docs/esquema.md`) y `PgPdfStorage` (PDFs cifrados con AES-256-GCM en la tabla `consent_pdfs`, AF-10: nada en el disco del contenedor).
 Sin `DATABASE_URL` se usa PGlite, el mismo Postgres compilado a WebAssembly, guardado en `DATA_DIR/pglite`:
 sirve para desarrollar y para la demo sin instalar nada. En producción `DATABASE_URL` es obligatoria.
 
-- AF-10 añade una implementación cifrada de `PdfStorage`.
+
 - Todas las consultas de datos de un estudio llevan su `studioId`, para que el aislamiento entre
   estudios (AF-6) se pueda reforzar en la base de datos.
 - `Store` devuelve copias: un cambio no se guarda hasta llamar a `save*()`, igual que con una base de
@@ -95,5 +95,5 @@ nombres, documentos ni datos de salud. El mockup escribía el nombre del cliente
 ## Pendiente (otras tareas)
 
 Sesiones persistentes y cookie `Secure` (AF-18), límite de intentos y CSRF (AF-20), CSP y HSTS (AF-21),
-PDFs cifrados (AF-10), Postgres en el servidor (AF-7), enlace del cliente con caducidad
+Postgres en el servidor (AF-7), envío de la copia al cliente
 (AF-16), proveedor de correo (AF-12), cumpleaños fiable con varias instancias (AF-15).

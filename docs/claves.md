@@ -1,8 +1,8 @@
 # Claves de cifrado (AF-9, AF-10)
 
-Los datos de salud (cuestionario y notas) se guardan cifrados campo a campo con **AES-256-GCM** (cifrado
-autenticado: si alguien cambia un byte, la lectura falla). Cada dato va ligado a su consentimiento, así que
-copiar el dato cifrado de un consentimiento a otro tampoco funciona. AF-10 usa las mismas claves para los PDFs.
+Los datos de salud (cuestionario y notas) y los PDFs firmados se guardan cifrados campo a campo con **AES-256-GCM** (cifrado
+autenticado: si alguien cambia un byte, la lectura falla). Cada dato va ligado a su consentimiento (y cada PDF a su nombre), así
+que copiar un dato cifrado de un consentimiento a otro tampoco funciona.
 
 ## Dónde viven las claves
 
@@ -37,14 +37,14 @@ Cuando toque (al menos una vez al año, o enseguida si se sospecha que la clave 
 1. `npm run keys:new -- k<fecha>` y añade la clave nueva **delante** en `DATA_KEYS`, sin quitar la anterior.
    Guarda también la nueva en la copia fuera de línea.
 2. Reinicia la app: a partir de aquí lo nuevo se cifra con la clave nueva.
-3. Ejecuta `npm run keys:rotate` en el servidor. Vuelve a cifrar con la clave nueva todo lo antiguo (y cifra
-   lo que hubiera en claro de antes de AF-9). Muestra cuántos registros ha cambiado y se puede repetir sin
+3. Ejecuta `npm run keys:rotate` en el servidor. Vuelve a cifrar con la clave nueva la salud y los PDFs
+   antiguos (y cifra la salud que hubiera en claro de antes de AF-9). Muestra cuántos registros ha cambiado y se puede repetir sin
    peligro.
 4. Comprueba en el panel que un consentimiento antiguo se ve bien y que «Verificar integridad» dice «Íntegro».
 5. Quita la clave antigua de `DATA_KEYS` y reinicia. Destrúyela de la copia fuera de línea **solo cuando** ya no
    haya copias de seguridad que la necesiten (AF-30).
 
-Este procedimiento está probado en `test/db/health-crypto.test.ts`.
+Este procedimiento está probado en `test/db/health-crypto.test.ts` y `test/db/pdf-storage.test.ts`.
 
 ## Qué protege y qué no
 

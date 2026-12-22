@@ -128,9 +128,22 @@ describe('flujo completo', () => {
   it('detecta un PDF manipulado', async () => {
     const consent = await deps.store.consentById(consentId);
     assert.ok(consent);
-    await deps.pdfs.put(consent.pdfFile, Buffer.from('%PDF-1.7 manipulado'));
+    await deps.pdfs.put(consent.pdfFile, Buffer.from('%PDF-1.7 manipulado'), { studioId: consent.studioId, consentId: consent.id });
     const detail = await (await req(`/panel/consentimientos/${consentId}?verificar=1`)).text();
     assert.ok(detail.includes('Atención.'));
+    // Un PDF que no coincide con su huella no se entrega (AF-10)
+    assert.equal((await req(`/panel/consentimientos/${consentId}/pdf?download=1`)).status, 409);
+    assert.equal((await req(`/c/${consentId}/pdf?t=${consent.publicToken}`)).status, 409);
+  });
+
+  it('el enlace del cliente caduca y entonces pide la copia al estudio', async () => {
+    const { createConsent, PUBLIC_LINK_DAYS } = await import('../../src/domain/consents.js');
+    const old = await createConsent(deps, studio, validBody({ dni: '22222222J' }), { now: new Date(Date.now() - (PUBLIC_LINK_DAYS + 1) * 86400000) });
+    assert.ok('consent' in old);
+    const res = await req(`/c/${old.consent.id}/pdf?t=${old.consent.publicToken}`);
+    assert.equal(res.status, 410);
+    assert.match(await res.text(), /caducado/);
+    assert.equal((await req(`/s/${studio.slug}/gracias/${old.consent.id}?t=${old.consent.publicToken}`)).status, 410);
   });
 
   it('registra el consentimiento de un menor de 16 con su representante', async () => {

@@ -17,6 +17,7 @@ las mismas migraciones. El CI pasa además todas las pruebas contra un Postgres 
 | `consents` | Consentimientos firmados con sus evidencias y el PDF vigente. | `id` | `(studio_id, created_at)`, `(studio_id, client_id)` |
 | `consent_health` | Cuestionario y notas de salud, aparte para cifrarlos (AF-9). | `consent_id` | `studio_id` |
 | `consent_annexes` | Historial de anexos de tintas y lotes, uno por versión del PDF. | `(consent_id, pdf_version)` | `studio_id` |
+| `consent_pdfs` | PDFs firmados, cifrados con AES-256-GCM (AF-10, migración 002). | `name` | `studio_id`, `consent_id` |
 | `mails` | Correos enviados o simulados. | `id` | `(studio_id, created_at)`; `(client_id, year)` de cumpleaños automáticos |
 | `sessions` | Sesiones del panel (AF-18). Solo el SHA-256 del identificador. | `id_hash` | `studio_id`, `expires_at` |
 | `access_log` | Registro de accesos a datos personales (AF-22). Solo se añaden filas. | `id` | `(studio_id, at)` |
