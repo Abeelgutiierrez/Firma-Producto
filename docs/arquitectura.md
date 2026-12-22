@@ -91,6 +91,25 @@ caracteres). El error de acceso es siempre el mismo y tarda lo mismo exista o no
 Los permisos se comprueban en el servidor por ruta (`permissionFor` en `app.ts`) y el menú solo muestra lo
 permitido. Dar de baja a un empleado le cierra el acceso al momento, aunque tenga una sesión abierta.
 
+### Registro de accesos (AF-22)
+
+Cada acceso a datos personales deja una fila en `access_log`: estudio, persona (o nadie, si es el cliente con su
+enlace o un proceso automático), acción, id afectado, IP y fecha. Nunca datos de salud ni contenido.
+
+| Acción | Cuándo |
+| --- | --- |
+| `ver_consentimiento`, `verificar_integridad` | Abrir el detalle, con o sin verificación |
+| `ver_pdf`, `descargar_pdf` | Ver o descargar el PDF desde el panel |
+| `editar_anexo` | Guardar el anexo de tintas |
+| `ver_cliente` | Abrir la ficha de un cliente |
+| `enviar_correo`, `ver_correo` | Enviar una felicitación (también la automática) y abrir un correo enviado |
+| `descarga_cliente` | El cliente descarga su copia con el enlace |
+
+Solo se añaden filas: un disparador (migración 005) rechaza cualquier `UPDATE` o `DELETE`. La única excepción es la
+purga por plazo de conservación (AF-25), que debe activar `firma.purga_registro` dentro de su transacción. Por eso
+borrar un estudio con `DELETE` también exige esa marca. El dueño ve el historial de cada consentimiento en su detalle;
+el empleado no.
+
 ### Límite de intentos y CSRF (AF-20)
 
 Límites (tabla `rate_limits`, ventana fija; valen con varias instancias):

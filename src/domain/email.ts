@@ -93,7 +93,7 @@ export interface MailDeps {
 }
 
 /** Crea y entrega la felicitación. Devuelve { error } si no se puede enviar. */
-export async function sendBirthday(deps: MailDeps, studio: Studio, client: Client, { manual = false, now = new Date() } = {}): Promise<{ error: string } | { msg: Mail }> {
+export async function sendBirthday(deps: MailDeps, studio: Studio, client: Client, { manual = false, now = new Date(), userId = null as string | null, ip = null as string | null } = {}): Promise<{ error: string } | { msg: Mail }> {
   if (!client.marketing) return { error: `${client.firstName} no ha aceptado recibir comunicaciones comerciales, así que no se le puede enviar (RGPD).` };
   if (!client.email) return { error: `${client.firstName} no tiene correo electrónico.` };
   const mail = birthdayEmail(studio, client, now);
@@ -105,6 +105,7 @@ export async function sendBirthday(deps: MailDeps, studio: Studio, client: Clien
     ...(result.error ? { error: result.error } : {}),
   };
   await deps.store.saveMail(msg);
+  await deps.store.logAccess({ studioId: studio.id, userId, action: 'enviar_correo', target: client.id, ip });
   return { msg };
 }
 

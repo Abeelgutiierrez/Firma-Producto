@@ -3,7 +3,7 @@
 // y las listas van de más reciente a más antiguo.
 import { KeyRing } from '../crypto/keys.js';
 import type { Db, Queryable } from '../db/db.js';
-import type { Annex, BirthdayConfig, Checks, Client, Consent, HealthAnswers, Ink, Mail, MinorData, Role, ServiceKey, Signature, Studio, StudioUser } from '../domain/types.js';
+import type { AccessEntry, AccessRecord, Annex, BirthdayConfig, Checks, Client, Consent, HealthAnswers, Ink, Mail, MinorData, Role, ServiceKey, Signature, Studio, StudioUser } from '../domain/types.js';
 import type { Store } from './store.js';
 
 /** Cómo se guardan los datos de salud. consentId liga el dato a su consentimiento. */
@@ -140,6 +140,21 @@ export class PgStore implements Store {
       [st.id, st.slug, st.name, st.color, st.services, st.artists, st.city, st.address, st.cif, st.phone, st.email,
         st.logo, json(st.birthday), st.createdAt],
     );
+  }
+
+  // ── Registro de accesos ───────────────────────────────────────────────────
+  async logAccess(e: AccessEntry): Promise<void> {
+    await this.db.query('INSERT INTO access_log (studio_id, user_id, action, target, ip, at) VALUES ($1,$2,$3,$4,$5,$6)',
+      [e.studioId, e.userId, e.action, e.target, e.ip, new Date().toISOString()]);
+  }
+  async accessLogFor(studioId: string, target: string, limit = 100): Promise<AccessRecord[]> {
+    const rows = await this.db.query<Row>(
+      `SELECT l.*, u.name AS user_name FROM access_log l LEFT JOIN studio_users u ON u.id = l.user_id
+       WHERE l.studio_id = $1 AND l.target = $2 ORDER BY l.at DESC, l.id DESC LIMIT $3`, [studioId, target, limit]);
+    return rows.map((r) => ({
+      studioId: s(r.studio_id), userId: (r.user_id as string | null) ?? null, action: r.action as AccessRecord['action'],
+      target: s(r.target), ip: (r.ip as string | null) ?? null, at: iso(r.at), userName: (r.user_name as string | null) ?? null,
+    }));
   }
 
   // ── Usuarios del estudio ──────────────────────────────────────────────────

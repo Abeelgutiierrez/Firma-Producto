@@ -20,7 +20,7 @@ las mismas migraciones. El CI pasa además todas las pruebas contra un Postgres 
 | `consent_pdfs` | PDFs firmados, cifrados con AES-256-GCM (AF-10, migración 002). | `name` | `studio_id`, `consent_id` |
 | `mails` | Correos enviados o simulados. | `id` | `(studio_id, created_at)`; `(client_id, year)` de cumpleaños automáticos |
 | `sessions` | Sesiones del panel (AF-18). Solo el SHA-256 del identificador. | `id_hash` | `studio_id`, `expires_at` |
-| `access_log` | Registro de accesos a datos personales (AF-22). Solo se añaden filas. | `id` | `(studio_id, at)` |
+| `access_log` | Registro de accesos a datos personales (AF-22). Solo se añaden filas: un disparador rechaza `UPDATE` y `DELETE` (migración 005). | `id` | `(studio_id, at)`, `(studio_id, target, at)` |
 
 Todas las claves ajenas usan `ON DELETE CASCADE`: borrar un estudio borra todos sus datos (lo usará AF-25).
 

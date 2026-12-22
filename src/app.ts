@@ -7,7 +7,7 @@ import { SERVICES, isServiceKey } from './domain/content.js';
 import { birthdayEmail, sendBirthday } from './domain/email.js';
 import type { Mailer } from './domain/email.js';
 import { qrSvg } from './domain/qr.js';
-import type { Client, Studio, StudioUser } from './domain/types.js';
+import type { AccessAction, Client, Studio, StudioUser } from './domain/types.js';
 import { authenticate, can, createEmployee, LOGIN_ERROR } from './domain/users.js';
 import type { Permission } from './domain/users.js';
 import { daysToBirthday, norm, str, todayIso } from './domain/util.js';
@@ -133,6 +133,7 @@ export function createApp(deps: AppDeps): Handler {
       const consent = await store.consentById(r[1] as string);
       if (!consent || consent.publicToken !== url.searchParams.get('t')) return html(res, pub.notFound(), 404);
       if (publicLinkExpired(consent)) return html(res, linkExpired(), 410);
+      await store.logAccess({ studioId: consent.studioId, userId: null, action: 'descarga_cliente', target: consent.id, ip: ipOf(req) });
       return sendPdf(res, await consentPdf(deps, consent), `consentimiento-${consent.id}.pdf`, false);
     }
 
@@ -191,6 +192,8 @@ export function createApp(deps: AppDeps): Handler {
     const render = (active: NavKey, view: PanelView, flash: Flash | null = (msg && FLASH[msg]) || null): void =>
       html(res, withCsrf(panel.shell(studio, user, active, view, flash), csrf));
     const notFound = (): void => html(res, pub.notFound(), 404);
+    const audit = (action: AccessAction, target: string): Promise<void> =>
+      store.logAccess({ studioId: studio.id, userId: user.id, action, target, ip: ipOf(req) });
     const ownConsent = async (id: string) => {
       const consent = await store.consentById(id);
       return consent && consent.studioId === studio.id ? consent : null;
@@ -235,22 +238,28 @@ export function createApp(deps: AppDeps): Handler {
       const consent = await ownConsent(r[1] as string);
       const client = consent && clientsById[consent.clientId];
       if (!consent || !client) return notFound();
-      const verify = url.searchParams.get('verificar') ? { ok: await verifyPdf(deps, consent) } : null;
-      return render('consentimientos', panel.consentDetail({ consent, client, verify }));
+      const verifying = Boolean(url.searchParams.get('verificar'));
+      await audit(verifying ? 'verificar_integridad' : 'ver_consentimiento', consent.id);
+      const verify = verifying ? { ok: await verifyPdf(deps, consent) } : null;
+      const history = can(user, 'usuarios') ? await store.accessLogFor(studio.id, consent.id, 50) : null;
+      return render('consentimientos', panel.consentDetail({ consent, client, verify, history }));
     }
 
     if (method === 'GET' && (r = /^\/panel\/consentimientos\/(\w+)\/pdf$/.exec(p))) {
       const consent = await ownConsent(r[1] as string);
       const cl = consent && clientsById[consent.clientId];
       if (!consent || !cl) return notFound();
+      const download = url.searchParams.has('download');
+      await audit(download ? 'descargar_pdf' : 'ver_pdf', consent.id);
       const name = `consentimiento-${norm(cl.firstName + '-' + cl.lastName).replace(/\s+/g, '-')}-${todayIso(new Date(consent.createdAt))}.pdf`;
-      return sendPdf(res, await consentPdf(deps, consent), name, url.searchParams.has('download'));
+      return sendPdf(res, await consentPdf(deps, consent), name, download);
     }
 
     if (method === 'POST' && (r = /^\/panel\/consentimientos\/(\w+)\/anexo$/.exec(p))) {
       const consent = await ownConsent(r[1] as string);
       if (!consent) return notFound();
       await updateAnnex(deps, consent, form);
+      await audit('editar_anexo', consent.id);
       return redirect(res, `/panel/consentimientos/${consent.id}?msg=anexo`);
     }
 
@@ -269,13 +278,14 @@ export function createApp(deps: AppDeps): Handler {
     if (method === 'GET' && (r = /^\/panel\/clientes\/(\w+)$/.exec(p))) {
       const client = clientsById[r[1] as string];
       if (!client) return notFound();
+      await audit('ver_cliente', client.id);
       return render('clientes', await clientDetailView(client));
     }
 
     if (method === 'POST' && (r = /^\/panel\/clientes\/(\w+)\/cumpleanos$/.exec(p))) {
       const client = clientsById[r[1] as string];
       if (!client) return notFound();
-      const result = await sendBirthday(deps, studio, client, { manual: true });
+      const result = await sendBirthday(deps, studio, client, { manual: true, userId: user.id, ip: ipOf(req) });
       if ('error' in result) {
         const flash: Flash = { type: 'bad', text: result.error };
         if (url.searchParams.get('volver') === 'cumpleanos') return render('cumpleanos', await birthdaysView(studio, clients), flash);
@@ -321,6 +331,7 @@ export function createApp(deps: AppDeps): Handler {
     if (method === 'GET' && (r = /^\/panel\/correos\/(\w+)$/.exec(p))) {
       const mail = await store.mailById(studio.id, r[1] as string);
       if (!mail) return notFound();
+      await audit('ver_correo', mail.id);
       return render('correos', panel.mailView({ mail, client: clientsById[mail.clientId] }));
     }
 
