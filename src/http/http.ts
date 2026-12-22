@@ -1,0 +1,123 @@
+// Utilidades HTTP sin dependencias: respuestas, ficheros estáticos, cookies y lectura del cuerpo.
+import fs from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import path from 'node:path';
+
+export const SECURITY_HEADERS: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+  'X-Frame-Options': 'SAMEORIGIN',
+};
+
+export function send(res: ServerResponse, status: number, body: string | Buffer, type = 'text/html; charset=utf-8', extra: Record<string, string> = {}): void {
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...SECURITY_HEADERS, ...extra });
+  res.end(body);
+}
+
+export const html = (res: ServerResponse, body: string, status = 200): void => send(res, status, body);
+export const json = (res: ServerResponse, obj: unknown, status = 200): void => send(res, status, JSON.stringify(obj), 'application/json; charset=utf-8');
+export function redirect(res: ServerResponse, to: string, extra: Record<string, string> = {}): void {
+  res.writeHead(303, { Location: to, ...SECURITY_HEADERS, ...extra });
+  res.end();
+}
+
+const MIME: Record<string, string> = {
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+};
+
+export function serveStatic(res: ServerResponse, publicDir: string, rel: string): void {
+  const root = path.resolve(publicDir);
+  const file = path.normalize(path.join(root, rel));
+  const type = MIME[path.extname(file)];
+  if (!file.startsWith(root + path.sep) || !type || !fs.existsSync(file)) {
+    send(res, 404, 'No encontrado', 'text/plain; charset=utf-8');
+    return;
+  }
+  res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache', ...SECURITY_HEADERS });
+  fs.createReadStream(file).pipe(res);
+}
+
+export function sendPdf(res: ServerResponse, bytes: Buffer, filename: string, download: boolean): void {
+  send(res, 200, bytes, 'application/pdf', {
+    'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename="${filename.replace(/[^\w.-]/g, '_')}"`,
+  });
+}
+
+export function parseCookies(req: IncomingMessage): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const i = part.indexOf('=');
+    if (i === -1) continue;
+    try {
+      out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    } catch (_err) {
+      // Cookie mal codificada: se ignora.
+    }
+  }
+  return out;
+}
+
+export class HttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+export function readBody(req: IncomingMessage, limit = 4 * 1024 * 1024): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => {
+      size += c.length;
+      if (size > limit) {
+        reject(new HttpError(413, 'Cuerpo demasiado grande'));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+export type FormBody = Record<string, unknown>;
+
+/** Lee JSON o un formulario urlencoded. Los campos `nombre[]` se juntan en una lista. */
+export async function readForm(req: IncomingMessage): Promise<FormBody> {
+  const raw = await readBody(req);
+  const type = req.headers['content-type'] ?? '';
+  if (type.includes('application/json')) {
+    if (!raw) return {};
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as FormBody) : {};
+    } catch (_err) {
+      throw new HttpError(400, 'JSON no válido');
+    }
+  }
+  const out: Record<string, string | string[]> = {};
+  for (const [k, v] of new URLSearchParams(raw)) {
+    if (k.endsWith('[]')) {
+      const key = k.slice(0, -2);
+      const list = Array.isArray(out[key]) ? (out[key] as string[]) : [];
+      list.push(v);
+      out[key] = list;
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+export function clientIp(req: IncomingMessage): string {
+  const fwd = req.headers['x-forwarded-for'];
+  const first = Array.isArray(fwd) ? fwd[0] : fwd?.split(',')[0];
+  let ip = (first ?? req.socket.remoteAddress ?? '').trim();
+  if (ip.startsWith('::ffff:')) ip = ip.slice(7);
+  return ip;
+}

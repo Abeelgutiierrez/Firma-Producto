@@ -1,5 +1,64 @@
 # ANAX Firma
 
-Consentimientos digitales para estudios de tatuaje, piercing y micropigmentación.
+Consentimientos informados digitales para estudios de tatuaje, piercing y micropigmentación
+(Catalunya, Decret 90/2008). El cliente escanea un QR, rellena el formulario en su móvil, firma con
+el dedo y el estudio recibe el PDF firmado con sus evidencias.
 
-El código llega con la tarea AF-33.
+> **Estado:** base del producto (AF-33), portada desde el mockup a TypeScript.
+> Los datos se guardan todavía en un fichero JSON **sin cifrar**: no usar con datos reales
+> hasta cerrar las fases 1 y 2 y el bloque legal (ver Confluence, «Documentación ANAX Firma»).
+
+## Requisitos
+
+- Node.js 22 o superior (el CI y la imagen Docker usan Node 24 LTS).
+
+## Arrancar en local
+
+```sh
+npm install
+cp .env.example .env      # deja DEMO_DATA=true para tener datos ficticios
+npm run dev               # http://localhost:3000 · panel en /panel (demo: contraseña demo1234)
+```
+
+Para volver a cargar los datos de demostración (borra los actuales): `npm run seed`.
+
+## Comandos
+
+| Comando | Qué hace |
+| --- | --- |
+| `npm run dev` | Servidor de desarrollo, se recarga al guardar. |
+| `npm run build` / `npm start` | Compila a `dist/` y arranca la versión compilada. |
+| `npm run typecheck` | Comprobación de tipos (TypeScript estricto). |
+| `npm run lint` | ESLint. |
+| `npm test` | Pruebas unitarias y de extremo a extremo (`node:test`). |
+| `npm run check` | Todo lo anterior, igual que el CI. |
+| `npm run seed` | Borra los datos y carga la demo ficticia. |
+
+## Variables de entorno
+
+Todas están en [`.env.example`](.env.example), sin valores reales. Los secretos solo viven en
+`.env` (ignorado por Git) o en los secretos de Easypanel.
+
+| Variable | Para qué |
+| --- | --- |
+| `PORT` | Puerto HTTP (3000). |
+| `PUBLIC_URL` | Dirección pública que lleva el QR. Vacía: IP de la red local. |
+| `DATA_DIR` | Carpeta de datos (JSON y PDFs). En Docker, `/app/data`. |
+| `DEMO_DATA` | `true` solo en local o en la demo: carga los datos ficticios y muestra las pistas. |
+| `RESEND_API_KEY`, `RESEND_FROM` | Envío real de correos. Vacías: correos simulados. |
+
+## Docker
+
+```sh
+docker build -t anax-firma .
+docker run --rm -p 3000:3000 -v firma-data:/app/data anax-firma
+```
+
+La imagen no lleva secretos, corre con el usuario `node` (no root), guarda los datos en el volumen
+`/app/data` y tiene comprobación de salud en `/health`. El despliegue en Easypanel es AF-28.
+
+## Documentación
+
+- [Arquitectura y decisiones](docs/arquitectura.md)
+- Estado de cada requisito: Confluence AF, «Documentación ANAX Firma».
+- Mockup de referencia (no se toca): `consentimientos-digitales`.

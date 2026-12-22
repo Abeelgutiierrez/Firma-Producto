@@ -1,0 +1,137 @@
+// Tipos del dominio. Son los mismos datos que guardaba el mockup en data/db.json.
+
+export type ServiceKey = 'tatuaje' | 'micropigmentacion' | 'piercing';
+
+export interface Signature {
+  w: number;
+  h: number;
+  strokes: Array<Array<[number, number]>>;
+}
+
+export interface BirthdayConfig {
+  enabled: boolean;
+  discount: number;
+  validDays: number;
+  subject: string;
+  body: string;
+}
+
+export interface Studio {
+  id: string;
+  slug: string;
+  name: string;
+  color: string;
+  services: ServiceKey[];
+  artists: string[];
+  city: string;
+  address: string;
+  cif: string;
+  phone: string;
+  email: string;
+  logo: string | null;
+  salt: string;
+  passwordHash: string;
+  birthday: BirthdayConfig;
+  createdAt: string;
+}
+
+export interface Client {
+  id: string;
+  studioId: string;
+  firstName: string;
+  lastName: string;
+  dni: string;
+  birthDate: string;
+  email: string;
+  phone: string;
+  address: string;
+  marketing: boolean;
+  marketingAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type HealthAnswers = Record<string, boolean>;
+
+export interface Checks {
+  read: boolean;
+  privacy: boolean;
+  marketing: boolean;
+  images: boolean;
+}
+
+export interface MinorData {
+  tutorName: string;
+  tutorDni: string;
+  relation: string;
+  maturityCert: boolean;
+}
+
+export interface Ink {
+  brand: string;
+  color: string;
+  lot: string;
+  expiry: string;
+  aemps: string;
+}
+
+export interface Annex {
+  inks: Ink[];
+  needles: string;
+  notes: string;
+  applicator: string;
+  updatedAt: string;
+}
+
+export interface Evidence {
+  signedAt: string;
+  ip: string;
+  userAgent: string;
+  consentVersion: string;
+  /** SHA-256 del JSON canónico de todo lo firmado. Nunca se recalcula. */
+  signHash: string;
+}
+
+export interface Consent {
+  id: string;
+  studioId: string;
+  clientId: string;
+  createdAt: string;
+  service: ServiceKey;
+  zone: string;
+  description: string;
+  artist: string;
+  ageAtSigning: number;
+  health: HealthAnswers;
+  healthNotes: string;
+  checks: Checks;
+  minor: MinorData | null;
+  signature: Signature;
+  tutorSignature: Signature | null;
+  annex: Annex | null;
+  /** Token para que la persona descargue su copia sin entrar al panel. */
+  publicToken: string;
+  evidence: Evidence;
+  pdfVersion: number;
+  pdfFile: string;
+  pdfHash: string;
+}
+
+export type MailStatus = 'simulado' | 'enviado' | 'error';
+
+export interface Mail {
+  id: string;
+  studioId: string;
+  clientId: string;
+  kind: 'cumpleaños';
+  manual: boolean;
+  to: string;
+  subject: string;
+  html: string;
+  code: string;
+  validUntil: string;
+  createdAt: string;
+  year: number;
+  status: MailStatus;
+  error?: string;
+}

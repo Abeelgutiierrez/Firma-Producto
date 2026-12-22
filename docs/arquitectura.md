@@ -1,0 +1,93 @@
+# Arquitectura de ANAX Firma
+
+Este documento explica cómo está organizado el código y por qué. El estado de cada requisito vive en
+Confluence (espacio AF); aquí está el cómo.
+
+## Origen
+
+El código sale del mockup `consentimientos-digitales` (demo fase 1, Node sin dependencias). En AF-33 se
+ha portado a TypeScript estricto manteniendo el mismo comportamiento: formulario de 5 pasos, menores
+y certificado de madurez, firma con el dedo, PDF con evidencias y huella SHA-256, anexo de tintas,
+panel del estudio, verificación de integridad, QR, cumpleaños y ajustes de marca.
+
+## Mapa del código
+
+```
+src/
+  server.ts            arranque: configuración, almacenamiento, servidor HTTP y tarea de cumpleaños
+  app.ts               rutas HTTP (público, API del formulario, panel con sesión)
+  config.ts            variables de entorno (.env) y dirección pública del QR
+  http/http.ts         respuestas, ficheros estáticos, cookies y lectura de formularios
+  http/sessions.ts     sesiones del panel en memoria (AF-18 las hará persistentes)
+  domain/types.ts      tipos: Studio, Client, Consent, Mail…
+  domain/content.ts    textos legales, cuestionario de salud y servicios (CONSENT_VERSION)
+  domain/consents.ts   validación, registro del consentimiento, huella y anexo
+  domain/signature.ts  firma vectorial: validación, normalización, SVG y trazado para el PDF
+  domain/email.ts      felicitación de cumpleaños e interfaz Mailer (simulado / Resend)
+  domain/qr.ts         QR en SVG
+  domain/util.ts       escape HTML, ids, SHA-256, JSON canónico, contraseñas, fechas
+  pdf/pdf.ts           PDF con pdf-lib
+  storage/store.ts     interfaces Store y PdfStorage
+  storage/json-store.ts implementación provisional (JSON en disco o en memoria)
+  views/*.ts           HTML renderizado en el servidor
+public/                CSS y JavaScript del navegador (formulario y firma), sin compilar
+scripts/seed.ts        ÚNICO sitio con datos fijos de demo (todos ficticios)
+test/unit, test/e2e    pruebas con node:test
+```
+
+## Decisiones
+
+### Almacenamiento detrás de una interfaz
+
+Las rutas y la lógica solo usan `Store` y `PdfStorage` (`src/storage/store.ts`). Hoy la implementación
+es `JsonStore` (un JSON en `DATA_DIR`, como el mockup) y `FilePdfStorage` (PDFs en `DATA_DIR/pdfs`).
+
+- AF-8 añade una implementación Postgres de `Store` sin tocar rutas ni lógica.
+- AF-10 añade una implementación cifrada de `PdfStorage`.
+- Todas las consultas de datos de un estudio llevan su `studioId`, para que el aislamiento entre
+  estudios (AF-6) se pueda reforzar en la base de datos.
+- `Store` devuelve copias: un cambio no se guarda hasta llamar a `save*()`, igual que con una base de
+  datos real. Así los errores de "olvidé guardar" salen en las pruebas.
+
+### La huella de lo firmado no se recalcula nunca
+
+`evidence.signHash` es el SHA-256 del JSON canónico (claves ordenadas) de todo lo que la persona ha
+visto y firmado: datos, salud, autorizaciones, menor, documento informativo, declaraciones, firmas,
+fecha y versión del texto (`signedPayload` en `domain/consents.ts`). Los cambios posteriores van al
+**anexo** (`annex`), que regenera el PDF con un `pdfVersion` y un `pdfHash` nuevos, pero no toca la
+huella. Si cambia un texto que se firma, hay que subir `CONSENT_VERSION`.
+
+### PDF reproducible
+
+El PDF fija sus fechas internas a las del consentimiento, así que el mismo consentimiento genera
+siempre los mismos bytes. La verificación de integridad compara el SHA-256 del PDF guardado con
+`pdfHash`.
+
+### Datos de demo solo en el script
+
+La app no contiene datos fijos. Si `DEMO_DATA=true` y no hay datos, al arrancar se ejecuta
+`scripts/seed.ts`. En producción `DEMO_DATA` es `false` y la página de inicio no lista los estudios.
+
+### Datos personales fuera de los registros
+
+El registro del servidor solo escribe identificadores (por ejemplo, el id del consentimiento), nunca
+nombres, documentos ni datos de salud. El mockup escribía el nombre del cliente; se ha quitado.
+
+## Diferencias con el mockup
+
+| Cambio | Motivo |
+| --- | --- |
+| TypeScript estricto y módulos ES | Decisión de stack (22-12-2026). |
+| `pdf-lib` y `qrcode-generator` desde npm en vez de copiados en `lib/vendor` | El mockup no tenía acceso a npm; son las mismas librerías. |
+| Almacenamiento detrás de `Store` / `PdfStorage` | Criterio de AF-33, prepara AF-8 y AF-10. |
+| Datos de demo solo con `DEMO_DATA=true` | Criterio de AF-33. |
+| Registro sin nombres de clientes | Regla del proyecto: datos personales fuera de los logs. |
+| Identificador de sesión más largo (48 caracteres hex) | Más difícil de adivinar. |
+| PDF con fechas internas fijas | Verificación reproducible. |
+| Errores 500 sin detalles al navegador | El detalle solo va al registro. |
+
+## Pendiente (otras tareas)
+
+Sesiones persistentes y cookie `Secure` (AF-18), límite de intentos y CSRF (AF-20), CSP y HSTS (AF-21),
+cifrado de salud (AF-9), PDFs cifrados (AF-10), Postgres (AF-7, AF-8), enlace del cliente con caducidad
+(AF-16), proveedor de correo (AF-12), cumpleaños fiable con varias instancias (AF-15).
