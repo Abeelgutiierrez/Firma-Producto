@@ -1,6 +1,7 @@
 // Correos automáticos (felicitación de cumpleaños con descuento).
 // El envío pasa siempre por deliver() (mailer.ts): Brevo en producción, bandeja simulada en desarrollo.
 import crypto from 'node:crypto';
+import { brandColor, brandedEmail } from './email-layout.js';
 import { deliver } from './mailer.js';
 import type { MailDeps } from './mailer.js';
 import type { Client, Mail, Studio } from './types.js';
@@ -29,16 +30,8 @@ export function birthdayEmail(studio: Studio, client: Pick<Client, 'firstName'>,
   };
   const subject = fill(cfg.subject, vars);
   const paragraphs = fill(cfg.body, vars).split(/\n\s*\n/).map((p) => `<p style="margin:0 0 14px;line-height:1.6">${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
-  const color = /^#[0-9a-f]{6}$/i.test(studio.color) ? studio.color : '#111111';
-  const logo = studio.logo
-    ? `<img src="${esc(studio.logo)}" alt="${esc(studio.name)}" style="max-height:56px;max-width:180px;margin-bottom:8px">`
-    : `<div style="font-size:20px;font-weight:700;color:#fff">${esc(studio.name)}</div>`;
-  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(subject)}</title></head>
-<body style="margin:0;background:#f3f2ef;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1d1d24">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f2ef;padding:28px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:14px;overflow:hidden">
-<tr><td style="background:${color};padding:26px 28px;text-align:center">${logo}</td></tr>
-<tr><td style="padding:30px 28px 10px;font-size:15px">
+  const color = brandColor(studio);
+  const html = brandedEmail(studio, subject, `<tr><td style="padding:30px 28px 10px;font-size:15px">
 <div style="font-size:24px;font-weight:700;margin-bottom:14px">¡Feliz cumpleaños, ${esc(client.firstName)}!</div>
 ${paragraphs}
 </td></tr>
@@ -51,7 +44,7 @@ ${paragraphs}
 </div></td></tr>
 <tr><td style="padding:0 28px 28px;font-size:12px;color:#8a8a94;line-height:1.5">
 Recibes este correo porque aceptaste recibir comunicaciones de ${esc(studio.name)}. Si no quieres recibir más, responde a este correo con la palabra BAJA.
-</td></tr></table></td></tr></table></body></html>`;
+</td></tr>`);
   return { subject, html, code, validUntil: todayIso(until) };
 }
 

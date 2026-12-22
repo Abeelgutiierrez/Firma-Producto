@@ -231,6 +231,42 @@ export function thanks(studio: Studio, consent: Consent, client: Client): string
   return page({ title: `Consentimiento firmado · ${studio.name}`, body, accent: studio.color });
 }
 
+/** Página del enlace de copia (AF-16): sin datos personales, solo el estudio, la fecha y la descarga. */
+export function copyPage(studio: Studio, consent: Consent, pdfHref: string, expiresAt: string): string {
+  const body = `
+  <div class="public">
+    ${pubHead(studio)}
+    <div class="pub-wrap">
+      <div class="pub-card done">
+        <div class="tick">${icons.check}</div>
+        <h2>Tu copia del consentimiento</h2>
+        <p class="muted">Firmado en ${esc(studio.name)} el ${esc(fmtDateTime(consent.createdAt))}.</p>
+        <p><span class="badge">Ref. ${esc(consent.id.toUpperCase())}</span></p>
+        <a class="btn block lg" href="${esc(pdfHref)}">Descargar mi copia (PDF)</a>
+        <p style="margin-top:16px" class="muted">Este enlace es personal y vale hasta el ${esc(fmtDateTime(expiresAt))}. Guarda el PDF en tu dispositivo.</p>
+      </div>
+    </div>
+  </div>`;
+  return page({ title: `Tu copia · ${studio.name}`, body, accent: studio.color });
+}
+
+/** Enlace de copia caducado: cómo pedirla al estudio. */
+export function copyExpired(studio: Studio, days: number): string {
+  const contact = [studio.phone, studio.email].filter(Boolean);
+  const body = `
+  <div class="public">
+    ${pubHead(studio)}
+    <div class="pub-wrap">
+      <div class="pub-card">
+        <h2>Este enlace ha caducado</h2>
+        <p class="muted">Por seguridad, el enlace a tu copia vale ${esc(days)} días o hasta que el estudio te envíe uno nuevo.</p>
+        <p>Pide una copia a ${esc(studio.name)}${contact.length ? `: <b>${contact.map((c) => esc(c)).join(' · ')}</b>` : ' en tu próxima visita'}. Te la reenviarán con un enlace nuevo.</p>
+      </div>
+    </div>
+  </div>`;
+  return page({ title: `Enlace caducado · ${studio.name}`, body, accent: studio.color });
+}
+
 export function notFound(message = 'Página no encontrada'): string {
   return page({ title: message, body: `<main class="login"><div class="card"><h1>${esc(message)}</h1><p class="muted">Revisa la dirección o vuelve al inicio.</p><a class="btn" href="/">Ir al inicio</a></div></main>` });
 }

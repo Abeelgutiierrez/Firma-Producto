@@ -31,6 +31,24 @@ datos de salud. Para enlaces de un solo uso (recuperación, invitación) se guar
 Un fallo del proveedor nunca lanza un error: `deliver()` devuelve el correo con estado `error` y quien lo llama
 (por ejemplo, la firma de un consentimiento en AF-16) sigue adelante.
 
+## Copia del consentimiento al cliente (AF-16)
+
+Al firmar, si el cliente dio correo, recibe un **enlace personal** a su copia; el PDF nunca va adjunto.
+
+- El enlace es `PUBLIC_URL/copia/<token>`: 32 bytes aleatorios en base64url. La URL no lleva el id del
+  consentimiento ni datos personales. En la base (`copy_links`) solo se guarda el SHA-256 del token.
+- **Caduca a los 30 días** (`COPY_LINK_DAYS`). Un enlace caducado muestra cómo pedir la copia al estudio
+  (su teléfono y correo). Un token inventado da 404.
+- El envío **no hace esperar** al cliente: va en segundo plano tras guardar la firma. Si falla, la firma ya
+  está guardada y el error queda en «Copia al cliente» del detalle del consentimiento.
+- **Reenviar** desde el detalle (dueño y empleados): crea un enlace nuevo y hace caducar los anteriores
+  (por si el primer correo se envió a una dirección equivocada).
+- El correo lleva la marca del estudio y ningún dato de salud. En la bandeja se guarda **sin el enlace**.
+- La descarga queda en el registro de accesos como `descarga_cliente`.
+- La página de gracias del mostrador sigue igual: su propio enlace, también de 30 días.
+
+`PUBLIC_URL` debe ser la dirección pública con HTTPS (AF-29); sin ella, los enlaces usarían la IP local.
+
 ## Cambiar de proveedor
 
 Basta con otra clase que implemente `Mailer` (`send()` devuelve `enviado` o `error`) y cambiar `mailerFor()` y sus
