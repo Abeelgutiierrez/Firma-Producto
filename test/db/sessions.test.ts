@@ -7,8 +7,9 @@ import { after, before, describe, it } from 'node:test';
 import { createApp } from '../../src/app.js';
 import { readConfig } from '../../src/config.js';
 import { SimulatedMailer } from '../../src/domain/email.js';
+import { RateLimiter } from '../../src/http/rate-limit.js';
 import { DbSessions } from '../../src/http/sessions.js';
-import { TEST_PASSWORD, testDeps, testStudio, testUser } from '../helpers.js';
+import { csrfBody, TEST_PASSWORD, testDeps, testStudio, testUser } from '../helpers.js';
 
 const deps = await testDeps();
 const studio = testStudio();
@@ -18,7 +19,7 @@ const servers: http.Server[] = [];
 /** Arranca una instancia nueva de la app sobre la misma base (como un reinicio o un despliegue). */
 async function startApp(): Promise<string> {
   const config = { ...readConfig({}), publicDir: path.resolve('public') };
-  const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new DbSessions(deps.db, { secure: false }), log: () => {} });
+  const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new DbSessions(deps.db, { secure: false }), limiter: new RateLimiter(deps.db), log: () => {} });
   const server = http.createServer((rq, rs) => { void handler(rq, rs); });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   servers.push(server);
@@ -57,7 +58,7 @@ describe('sesiones en la base de datos (AF-18)', () => {
     const cookie = `sid=${sidOf(login.headers.get('set-cookie') ?? '')}`;
     const second = await startApp();
     assert.equal((await fetch(`${second}/panel`, { headers: { Cookie: cookie }, redirect: 'manual' })).status, 200);
-    const out = await fetch(`${second}/panel/logout`, { method: 'POST', headers: { Cookie: cookie }, redirect: 'manual' });
+    const out = await fetch(`${second}/panel/logout`, { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' }, body: csrfBody(cookie), redirect: 'manual' });
     assert.match(out.headers.get('set-cookie') ?? '', /Max-Age=0/);
     assert.equal((await fetch(`${first}/panel`, { headers: { Cookie: cookie }, redirect: 'manual' })).status, 303);
   });

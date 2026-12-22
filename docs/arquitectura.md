@@ -19,6 +19,8 @@ src/
   config.ts            variables de entorno (.env) y dirección pública del QR
   http/http.ts         respuestas, ficheros estáticos, cookies y lectura de formularios
   http/sessions.ts     sesiones del panel en Postgres (AF-18)
+  http/rate-limit.ts   límite de intentos en Postgres (AF-20)
+  http/csrf.ts         token CSRF y comprobación de origen (AF-20)
   domain/types.ts      tipos: Studio, Client, Consent, Mail…
   domain/content.ts    textos legales, cuestionario de salud y servicios (CONSENT_VERSION)
   domain/consents.ts   validación, registro del consentimiento, huella y anexo
@@ -89,6 +91,24 @@ caracteres). El error de acceso es siempre el mismo y tarda lo mismo exista o no
 Los permisos se comprueban en el servidor por ruta (`permissionFor` en `app.ts`) y el menú solo muestra lo
 permitido. Dar de baja a un empleado le cierra el acceso al momento, aunque tenga una sesión abierta.
 
+### Límite de intentos y CSRF (AF-20)
+
+Límites (tabla `rate_limits`, ventana fija; valen con varias instancias):
+
+| Qué | Límite | Al pasarlo |
+| --- | --- | --- |
+| Accesos desde una IP | 20 cada 15 min | 429 con `Retry-After` |
+| Fallos de contraseña de un correo | 5 cada 15 min | la cuenta queda bloqueada hasta que pase la ventana, aunque se acierte; un acceso correcto pone el contador a cero |
+| Consentimientos enviados desde una IP | 60 por hora | 429 (la tablet del estudio comparte IP: margen amplio) |
+
+Las claves de correo se guardan con hash. Detrás del proxy de Easypanel (`TRUST_PROXY`, activo por defecto en
+producción) la IP es la última entrada de `X-Forwarded-For`, la que pone el proxy; las anteriores las podría
+inventar el cliente.
+
+CSRF: todos los POST del panel (también cerrar sesión) llevan un campo `_csrf` derivado de la sesión, que se añade
+solo a cada formulario de la página. Además, cualquier POST cuyo `Origin` no sea esta web, o con
+`Sec-Fetch-Site: cross-site`, se rechaza con 403 (también el acceso y el formulario público).
+
 ### Sesiones (AF-18)
 
 Las sesiones viven en la tabla `sessions`, así que sobreviven a reinicios y despliegues y funcionan con varias
@@ -116,6 +136,6 @@ nombres, documentos ni datos de salud. El mockup escribía el nombre del cliente
 
 ## Pendiente (otras tareas)
 
-Límite de intentos y CSRF (AF-20), CSP y HSTS (AF-21),
+CSP y HSTS (AF-21),
 Postgres en el servidor (AF-7), envío de la copia al cliente
 (AF-16), proveedor de correo (AF-12), cumpleaños fiable con varias instancias (AF-15).

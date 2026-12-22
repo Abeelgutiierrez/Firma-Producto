@@ -12,6 +12,10 @@ import { authenticate, can, createEmployee, LOGIN_ERROR } from './domain/users.j
 import type { Permission } from './domain/users.js';
 import { daysToBirthday, norm, str, todayIso } from './domain/util.js';
 import { HttpError, clientIp, html, json, parseCookies, readForm, redirect, send, sendPdf, serveStatic } from './http/http.js';
+import type { FormBody } from './http/http.js';
+import { csrfToken, CSRF_FIELD, sameOrigin, validCsrf, withCsrf } from './http/csrf.js';
+import { limitKey, RULES } from './http/rate-limit.js';
+import type { RateLimiter, Verdict } from './http/rate-limit.js';
 import type { DbSessions } from './http/sessions.js';
 import type { PdfStorage, Store } from './storage/store.js';
 import * as panel from './views/panel.js';
@@ -24,9 +28,16 @@ export interface AppDeps {
   pdfs: PdfStorage;
   mailer: Mailer;
   sessions: DbSessions;
+  limiter: RateLimiter;
   log?: (msg: string) => void;
   /** Correos de las cuentas de la demo, para la pista de la pantalla de acceso (solo con DEMO_DATA). */
   demoEmails?: string[];
+}
+
+const TOO_MANY = 'Demasiados intentos. Espera unos minutos y vuelve a probar.';
+
+function csrfFailed(res: ServerResponse): void {
+  html(res, pub.notice('Formulario caducado', 'La sesión ha cambiado o el formulario no es válido. Vuelve atrás, recarga la página y repítelo.'), 403);
 }
 
 // Mensajes cortos tras una acción (?msg=clave)
@@ -59,7 +70,12 @@ export function permissionFor(path: string): Permission | null {
 type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 
 export function createApp(deps: AppDeps): Handler {
-  const { config, store, sessions } = deps;
+  const { config, store, sessions, limiter } = deps;
+  const ipOf = (req: IncomingMessage): string => clientIp(req, config.trustProxy);
+  const tooMany = (res: ServerResponse, v: Verdict, page: string, asJson = false): void => {
+    res.setHeader('Retry-After', String(v.retryAfter));
+    return asJson ? json(res, { error: TOO_MANY }, 429) : html(res, page, 429);
+  };
   const log = deps.log ?? ((msg: string) => console.log(msg));
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -70,6 +86,9 @@ export function createApp(deps: AppDeps): Handler {
 
     if (method === 'GET' && p.startsWith('/static/')) return serveStatic(res, config.publicDir, p.slice(8));
     if (method === 'GET' && p === '/health') return json(res, { ok: true });
+
+    // Ningún POST desde otra web (CSRF): ni el formulario público ni el panel.
+    if (method === 'POST' && !sameOrigin(req)) return html(res, pub.notice('Petición rechazada', 'Este formulario solo se puede enviar desde la propia web.'), 403);
 
     // --- Público
     if (method === 'GET' && p === '/') return html(res, pub.landing(await store.listStudios(), baseUrl(config), config.demo));
@@ -82,6 +101,8 @@ export function createApp(deps: AppDeps): Handler {
     if (method === 'POST' && (r = /^\/api\/s\/([\w-]+)\/consents$/.exec(p))) {
       const studio = await store.studioBySlug(r[1] as string);
       if (!studio) return json(res, { error: 'Estudio no encontrado' }, 404);
+      const v = await limiter.hit(`consent-ip:${ipOf(req)}`, RULES.consentIp);
+      if (!v.allowed) return tooMany(res, v, '', true);
       let body;
       try {
         body = await readForm(req);
@@ -89,7 +110,7 @@ export function createApp(deps: AppDeps): Handler {
         const status = err instanceof HttpError ? err.status : 400;
         return json(res, { error: status === 413 ? 'La firma es demasiado grande' : 'Datos no válidos' }, status);
       }
-      const result = await createConsent(deps, studio, body, { ip: clientIp(req), userAgent: req.headers['user-agent'] });
+      const result = await createConsent(deps, studio, body, { ip: ipOf(req), userAgent: req.headers['user-agent'] });
       if ('errors' in result) return json(res, { errors: result.errors }, 422);
       // Sin datos personales en el registro: solo identificadores.
       log(`  ✔ Consentimiento firmado: ${result.consent.id} (${studio.slug})`);
@@ -121,35 +142,54 @@ export function createApp(deps: AppDeps): Handler {
     if (method === 'POST' && p === '/panel/login') {
       const body = await readForm(req);
       const email = str(body.email, 160);
+      const blocked = (v: Verdict): void => tooMany(res, v, pub.login({ error: TOO_MANY, email, demoEmails }));
+      const byIp = await limiter.hit(`login-ip:${ipOf(req)}`, RULES.loginIp);
+      if (!byIp.allowed) return blocked(byIp);
+      const emailKey = limitKey('login-email', email);
+      const byEmail = await limiter.check(emailKey, RULES.loginEmail);
+      if (!byEmail.allowed) return blocked(byEmail);
       const user = await authenticate(store, email, typeof body.password === 'string' ? body.password : '');
-      if (!user) return html(res, pub.login({ error: LOGIN_ERROR, email, demoEmails }), 401);
+      if (!user) {
+        await limiter.hit(emailKey, RULES.loginEmail);
+        return html(res, pub.login({ error: LOGIN_ERROR, email, demoEmails }), 401);
+      }
+      await limiter.reset(emailKey);
       return redirect(res, '/panel', { 'Set-Cookie': await sessions.start({ studioId: user.studioId, userId: user.id }) });
     }
     if (method === 'POST' && p === '/panel/logout') {
-      return redirect(res, '/panel/login', { 'Set-Cookie': await sessions.end(parseCookies(req).sid) });
+      const sid = parseCookies(req).sid;
+      if (!validCsrf(sid, (await readForm(req))[CSRF_FIELD])) return csrfFailed(res);
+      return redirect(res, '/panel/login', { 'Set-Cookie': await sessions.end(sid) });
     }
 
     // --- Panel (requiere sesión)
     if (p === '/panel' || p.startsWith('/panel/')) {
-      const who = await sessions.userFor(parseCookies(req).sid);
+      const sid = parseCookies(req).sid;
+      const who = await sessions.userFor(sid);
       const user = who ? await store.userById(who.studioId, who.userId) : null;
       const studio = user?.active ? await store.studioById(user.studioId) : null;
       if (!user || !studio) return redirect(res, '/panel/login');
       const needed = permissionFor(p);
       if (needed && !can(user, needed)) return html(res, pub.notice('Sin permiso', 'Tu cuenta no tiene acceso a esta sección. Pídeselo al dueño del estudio.'), 403);
-      return handlePanel(req, res, url, p, studio, user);
+      // Todos los POST del panel llevan el token CSRF de la sesión.
+      let form: FormBody = {};
+      if (method === 'POST') {
+        form = await readForm(req);
+        if (!validCsrf(sid, form[CSRF_FIELD])) return csrfFailed(res);
+      }
+      return handlePanel(req, res, url, p, studio, user, csrfToken(sid as string), form);
     }
 
     return html(res, pub.notFound(), 404);
   }
 
-  async function handlePanel(req: IncomingMessage, res: ServerResponse, url: URL, p: string, studio: Studio, user: StudioUser): Promise<void> {
+  async function handlePanel(req: IncomingMessage, res: ServerResponse, url: URL, p: string, studio: Studio, user: StudioUser, csrf: string, form: FormBody): Promise<void> {
     const method = req.method ?? 'GET';
     const msg = url.searchParams.get('msg');
     const clients = await store.clientsOf(studio.id);
     const clientsById: ClientsById = Object.fromEntries(clients.map((c) => [c.id, c]));
     const render = (active: NavKey, view: PanelView, flash: Flash | null = (msg && FLASH[msg]) || null): void =>
-      html(res, panel.shell(studio, user, active, view, flash));
+      html(res, withCsrf(panel.shell(studio, user, active, view, flash), csrf));
     const notFound = (): void => html(res, pub.notFound(), 404);
     const ownConsent = async (id: string) => {
       const consent = await store.consentById(id);
@@ -210,7 +250,7 @@ export function createApp(deps: AppDeps): Handler {
     if (method === 'POST' && (r = /^\/panel\/consentimientos\/(\w+)\/anexo$/.exec(p))) {
       const consent = await ownConsent(r[1] as string);
       if (!consent) return notFound();
-      await updateAnnex(deps, consent, await readForm(req));
+      await updateAnnex(deps, consent, form);
       return redirect(res, `/panel/consentimientos/${consent.id}?msg=anexo`);
     }
 
@@ -254,7 +294,7 @@ export function createApp(deps: AppDeps): Handler {
     // Cumpleaños
     if (method === 'GET' && p === '/panel/cumpleanos') return render('cumpleanos', await birthdaysView(studio, clients));
     if (method === 'POST' && p === '/panel/cumpleanos') {
-      const body = await readForm(req);
+      const body = form;
       const clamp = (v: unknown, lo: number, hi: number, d: number): number => {
         const n = parseInt(String(v), 10);
         return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
@@ -287,7 +327,7 @@ export function createApp(deps: AppDeps): Handler {
     // Ajustes
     if (method === 'GET' && p === '/panel/ajustes') return render('ajustes', panel.settings(studio));
     if (method === 'POST' && p === '/panel/ajustes') {
-      const b = await readForm(req);
+      const b = form;
       studio.name = str(b.name, 80) || studio.name;
       studio.cif = str(b.cif, 20);
       studio.phone = str(b.phone, 30);
@@ -310,7 +350,7 @@ export function createApp(deps: AppDeps): Handler {
     // Usuarios (solo el dueño)
     if (method === 'GET' && p === '/panel/usuarios') return render('usuarios', panel.users({ users: await store.usersOf(studio.id), me: user }));
     if (method === 'POST' && p === '/panel/usuarios') {
-      const body = await readForm(req);
+      const body = form;
       const result = await createEmployee(store, studio.id, body);
       if ('errors' in result) {
         const values = { name: str(body.name, 80), email: str(body.email, 160) };
