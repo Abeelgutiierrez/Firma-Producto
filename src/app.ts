@@ -2,7 +2,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { baseUrl } from './config.js';
 import type { Config } from './config.js';
-import { consentPdf, createConsent, updateAnnex, verifyPdf } from './domain/consents.js';
+import { consentPdf, createConsent, PdfIntegrityError, PUBLIC_LINK_DAYS, publicLinkExpired, updateAnnex, verifyPdf } from './domain/consents.js';
 import { SERVICES, isServiceKey } from './domain/content.js';
 import { birthdayEmail, sendBirthday } from './domain/email.js';
 import type { Mailer } from './domain/email.js';
@@ -79,6 +79,7 @@ export function createApp(deps: AppDeps): Handler {
       if (!studio || !consent || consent.studioId !== studio.id || consent.publicToken !== url.searchParams.get('t')) {
         return html(res, pub.notFound(), 404);
       }
+      if (publicLinkExpired(consent)) return html(res, linkExpired(), 410);
       const client = await store.clientById(studio.id, consent.clientId);
       if (!client) return html(res, pub.notFound(), 404);
       return html(res, pub.thanks(studio, consent, client));
@@ -87,6 +88,7 @@ export function createApp(deps: AppDeps): Handler {
     if (method === 'GET' && (r = /^\/c\/(\w+)\/pdf$/.exec(p))) {
       const consent = await store.consentById(r[1] as string);
       if (!consent || consent.publicToken !== url.searchParams.get('t')) return html(res, pub.notFound(), 404);
+      if (publicLinkExpired(consent)) return html(res, linkExpired(), 410);
       return sendPdf(res, await consentPdf(deps, consent), `consentimiento-${consent.id}.pdf`, false);
     }
 
@@ -302,7 +304,9 @@ export function createApp(deps: AppDeps): Handler {
     } catch (err) {
       // El detalle del error va al registro del servidor; nunca a la respuesta.
       console.error(err instanceof Error ? err.stack : err);
-      if (!res.headersSent) {
+      if (!res.headersSent && err instanceof PdfIntegrityError) {
+        send(res, 409, pub.notice('El PDF no coincide con su huella', 'No se entrega un documento que puede haber sido modificado. Usa «Verificar integridad» en el panel y avisa al responsable técnico.'));
+      } else if (!res.headersSent) {
         const status = err instanceof HttpError ? err.status : 500;
         send(res, status, pub.notFound(status === 500 ? 'Ha ocurrido un error inesperado' : 'Petición no válida'));
       } else {
@@ -310,6 +314,10 @@ export function createApp(deps: AppDeps): Handler {
       }
     }
   };
+}
+
+function linkExpired(): string {
+  return pub.notice('Este enlace ha caducado', `Por seguridad, el enlace a tu copia del consentimiento vale ${PUBLIC_LINK_DAYS} días. Pide una copia al estudio.`);
 }
 
 function upcomingBirthdays(clients: Client[], withinDays: number): Array<{ client: Client; days: number | null }> {

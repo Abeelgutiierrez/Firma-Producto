@@ -5,6 +5,7 @@ import path from 'node:path';
 import { loadEnvFile, readConfig } from '../src/config.js';
 import { KeyRing } from '../src/crypto/keys.js';
 import { openStore } from '../src/storage/open-store.js';
+import { reencryptPdfs } from '../src/storage/pdf-storage.js';
 import { reencryptHealth } from '../src/storage/pg-store.js';
 
 async function main(): Promise<void> {
@@ -17,8 +18,9 @@ async function main(): Promise<void> {
   if (cmd === 'rotate') {
     loadEnvFile(path.resolve(process.cwd(), '.env'));
     const { db, keys } = await openStore(readConfig());
-    const n = await reencryptHealth(db, keys);
-    console.log(`  Clave vigente: ${keys.current.id}. Registros de salud vueltos a cifrar: ${n}.`);
+    const health = await reencryptHealth(db, keys);
+    const pdfs = await reencryptPdfs(db, keys);
+    console.log(`  Clave vigente: ${keys.current.id}. Vueltos a cifrar: ${health} registros de salud y ${pdfs} PDFs.`);
     await db.close();
     return;
   }

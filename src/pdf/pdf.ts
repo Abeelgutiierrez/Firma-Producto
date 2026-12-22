@@ -356,6 +356,6 @@ export async function renderAndStore(consent: Consent, studio: Studio, client: C
   consent.pdfVersion = (consent.pdfVersion || 0) + 1;
   consent.pdfFile = `${consent.id}-v${consent.pdfVersion}.pdf`;
   consent.pdfHash = sha256(bytes);
-  await pdfs.put(consent.pdfFile, bytes);
+  await pdfs.put(consent.pdfFile, bytes, { studioId: consent.studioId, consentId: consent.id });
   return bytes;
 }

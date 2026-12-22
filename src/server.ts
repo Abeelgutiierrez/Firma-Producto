@@ -10,7 +10,6 @@ import type { Config } from './config.js';
 import { ResendMailer, SimulatedMailer, runBirthdayJob } from './domain/email.js';
 import type { Mailer } from './domain/email.js';
 import { MemorySessions } from './http/sessions.js';
-import { FilePdfStorage } from './storage/pdf-storage.js';
 import { openStore } from './storage/open-store.js';
 
 export function mailerFor(config: Config): Mailer {
@@ -20,8 +19,7 @@ export function mailerFor(config: Config): Mailer {
 async function main(): Promise<void> {
   loadEnvFile(path.resolve(process.cwd(), '.env'));
   const config = readConfig();
-  const { db, store } = await openStore(config);
-  const pdfs = new FilePdfStorage(path.join(config.dataDir, 'pdfs'));
+  const { db, store, pdfs } = await openStore(config);
   const mailer = mailerFor(config);
 
   const { seed, studiosWithDemoPassword } = await import('../scripts/seed.js');

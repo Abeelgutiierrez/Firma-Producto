@@ -5,7 +5,7 @@ Consentimientos informados digitales para estudios de tatuaje, piercing y microp
 el dedo y el estudio recibe el PDF firmado con sus evidencias.
 
 > **Estado:** base del producto (AF-33), portada desde el mockup a TypeScript.
-> Los datos se guardan en Postgres y la salud va cifrada, pero los PDFs todavía **sin cifrar**: no usar con datos reales
+> Los datos se guardan en Postgres, con la salud y los PDFs cifrados. Aun así, no usar con datos reales
 > hasta cerrar las fases 1 y 2 y el bloque legal (ver Confluence, «Documentación ANAX Firma»).
 
 ## Requisitos
@@ -58,7 +58,7 @@ Todas están en [`.env.example`](.env.example), sin valores reales. Los secretos
 | `PUBLIC_URL` | Dirección pública que lleva el QR. Vacía: IP de la red local. |
 | `DATABASE_URL` | Postgres. Vacía: Postgres embebido (PGlite) en `DATA_DIR/pglite`, solo para desarrollo y demo. Obligatoria en producción. |
 | `DATA_KEYS` | Claves de cifrado de la salud y los PDFs ([docs/claves.md](docs/claves.md)). Obligatoria en producción. |
-| `DATA_DIR` | Carpeta de datos (PDFs y, sin `DATABASE_URL`, la base embebida). En Docker, `/app/data`. |
+| `DATA_DIR` | Solo desarrollo y demo: base embebida (sin `DATABASE_URL`) y clave local. En Docker, `/app/data`. |
 | `DEMO_DATA` | `true` solo en local o en la demo: carga los datos ficticios y muestra las pistas. |
 | `RESEND_API_KEY`, `RESEND_FROM` | Envío real de correos. Vacías: correos simulados. |
 

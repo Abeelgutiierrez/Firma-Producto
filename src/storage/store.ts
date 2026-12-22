@@ -34,9 +34,15 @@ export interface Store {
   reset(): Promise<void>;
 }
 
-/** Almacenamiento de los PDF firmados (AF-10 lo cambiará por uno cifrado). */
+/** Estudio y consentimiento a los que pertenece un PDF. */
+export interface PdfOwner {
+  studioId: string;
+  consentId: string;
+}
+
+/** Almacenamiento de los PDF firmados (cifrados, AF-10). */
 export interface PdfStorage {
-  put(name: string, bytes: Uint8Array): Promise<void>;
+  put(name: string, bytes: Uint8Array, owner: PdfOwner): Promise<void>;
   get(name: string): Promise<Buffer | null>;
   clear(): Promise<void>;
 }
