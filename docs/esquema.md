@@ -23,6 +23,7 @@ las mismas migraciones. El CI pasa además todas las pruebas contra un Postgres 
 | `copy_links` | Enlaces de copia del cliente (AF-16). Solo el SHA-256 del token y su caducidad. | `token_hash` | `(studio_id, consent_id)` |
 | `birthday_sends` | Reserva de la felicitación automática por cliente y año (AF-15, migración 010). La clave primaria `(client_id, year)` impide enviarla dos veces aunque haya varias instancias. Guarda intentos, último error y cuándo reintentar. | `(client_id, year)` | `(studio_id, year)` |
 | `job_runs` | Estado de cada ejecución de las tareas programadas: inicio, fin, enviados, errores (AF-15). No es de ningún estudio. Se guardan 90 días. | `id` | `(job, started_at)` |
+| `purge_log` | Constancia de los borrados por plazo de conservación (AF-25, migración 012): fecha, estudio (`studio_ref`, sin clave ajena para sobrevivir al borrado del estudio), tipo, cuántos y plazos aplicados. Sin datos personales. Se guarda sin plazo. | `id` | `at` |
 | `sessions` | Sesiones del panel (AF-18). Solo el SHA-256 del identificador. | `id_hash` | `studio_id`, `expires_at` |
 | `access_log` | Registro de accesos a datos personales (AF-22). Solo se añaden filas: un disparador rechaza `UPDATE` y `DELETE` (migración 005). | `id` | `(studio_id, at)`, `(studio_id, target, at)` |
 

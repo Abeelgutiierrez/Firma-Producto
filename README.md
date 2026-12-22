@@ -48,6 +48,7 @@ extremo (`test/e2e/seed.test.ts`) usan estos mismos datos.
 | `npm run check` | Todo lo anterior, igual que el CI. |
 | `npm run keys:new -- <id>` / `npm run keys:rotate` | Crear una clave de cifrado / volver a cifrar con la vigente. |
 | `npm run estudio -- <orden>` | Alta, activación, baja, exportación y borrado de estudios reales (ver `docs/estudios.md`). |
+| `npm run conservacion -- simular` | Qué borraría hoy la política de conservación, sin borrar nada (ver `docs/conservacion.md`). |
 | `npm run alerta -- prueba` | Manda un aviso de prueba a `ALERT_EMAIL` / `ALERT_WEBHOOK_URL` (ver `docs/operacion.md`). |
 | `npm run seed` | Borra los datos y carga la demo ficticia (solo con `DEMO_DATA=true`). |
 
@@ -65,6 +66,7 @@ Todas están en [`.env.example`](.env.example), sin valores reales. Los secretos
 | `DATA_DIR` | Solo desarrollo y demo: base embebida (sin `DATABASE_URL`) y clave local. En Docker, `/app/data`. |
 | `DEMO_DATA` | `true` solo en local o en la demo: carga los datos ficticios y muestra las pistas. |
 | `BREVO_API_KEY`, `MAIL_FROM`, `MAIL_FROM_NAME` | Envío real de correos con Brevo (ver `docs/correos.md`). Vacías: correos simulados. |
+| `RETENTION` | Plazos de conservación en meses, p. ej. `consentimientos=60,correos=24` ([docs/conservacion.md](docs/conservacion.md)). Vacía: no se borra nada por plazo. |
 | `ALERT_EMAIL`, `ALERT_WEBHOOK_URL`, `APP_ENV` | Avisos al equipo si hay errores o fallan los correos ([docs/operacion.md](docs/operacion.md)). |
 
 ## Docker
@@ -84,5 +86,6 @@ La imagen no lleva secretos, corre con el usuario `node` (no root), guarda los d
 - [Claves de cifrado y rotación](docs/claves.md)
 - [Correos con Brevo](docs/correos.md)
 - [Vigilancia, registro y avisos](docs/operacion.md)
+- [Conservación y borrado de datos](docs/conservacion.md)
 - Estado de cada requisito: Confluence AF, «Documentación ANAX Firma».
 - Mockup de referencia (no se toca): `consentimientos-digitales`.

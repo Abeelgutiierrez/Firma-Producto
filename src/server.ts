@@ -13,6 +13,7 @@ import { errorInfo, jsonLogger } from './ops/log.js';
 import { RateLimiter } from './http/rate-limit.js';
 import { DbSessions } from './http/sessions.js';
 import { openStore } from './storage/open-store.js';
+import { hasRetention, runRetentionJob } from './storage/retention.js';
 
 async function main(): Promise<void> {
   loadEnvFile(path.resolve(process.cwd(), '.env'));
@@ -91,6 +92,21 @@ async function main(): Promise<void> {
       });
   }
   setInterval(birthdays, 15 * 60000).unref();
+
+  // Borrado por plazo de conservación (AF-25): al arrancar y cada 6 horas. Sin RETENTION, solo lo técnico caducado.
+  if (config.production && !config.demo && !hasRetention(config.retention)) {
+    console.warn('  ⚠ Sin RETENTION: no se borra nada por plazo de conservación (ver docs/conservacion.md, AF-25).');
+  }
+  function retention(): void {
+    runRetentionJob(db, config.retention, new Date())
+      .then((deleted) => { if (deleted) log({ level: 'info', event: 'conservacion', deleted }); })
+      .catch((err: unknown) => {
+        log({ level: 'error', event: 'conservacion_fallida', ...errorInfo(err) });
+        void alerts.alert('conservación:fallida', 'Ha fallado el borrado por plazo de conservación', `${errorInfo(err).error}: ${errorInfo(err).message}\nSe reintenta solo cada 6 horas. Estado en job_runs y purge_log.`);
+      });
+  }
+  retention();
+  setInterval(retention, 6 * 3600000).unref();
 
   const stop = (): void => { server.close(() => { void db.close().finally(() => process.exit(0)); }); };
   process.on('SIGTERM', stop);
