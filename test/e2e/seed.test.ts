@@ -1,75 +1,79 @@
-// AF-11 · Datos de demo: se cargan, se pueden usar de principio a fin y nunca pisan una base real.
+// AF-11 · Datos de demostración: se cargan, se pueden usar de principio a fin y nunca pisan una base real.
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
-import path from 'node:path';
+import fs from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { assertSeedAllowed, demoEmails, seed } from '../../scripts/seed.js';
 import { demoStudiosPresent } from '../../src/domain/demo.js';
-import { createApp } from '../../src/app.js';
-import { readConfig } from '../../src/config.js';
-import { SimulatedMailer } from '../../src/domain/email.js';
-import { RateLimiter } from '../../src/http/rate-limit.js';
-import { DbSessions } from '../../src/http/sessions.js';
-import { testDeps, testStudio } from '../helpers.js';
+import type { Studio } from '../../src/domain/types.js';
+import { verifyConsent } from '../../src/domain/verify.js';
+import { testStudio } from '../helpers.js';
+import { cookieOf, startApp } from '../server.js';
+import type { TestApp } from '../server.js';
 
-const deps = await testDeps();
+let app: TestApp;
+let studio: Studio;
 const DEMO_PASSWORD = 'contraseña-de-demo-de-prueba';
-let server: http.Server;
-let base = '';
 
 before(async () => {
-  await seed(deps.store, deps.pdfs, DEMO_PASSWORD);
-  const config = { ...readConfig({}), demo: true, publicDir: path.resolve('public') };
-  const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new DbSessions(deps.db, { secure: false }), limiter: new RateLimiter(deps.db), log: () => {} });
-  server = http.createServer((rq, rs) => { void handler(rq, rs); });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  app = await startApp({ config: { demo: true }, demoEmails: ['dueno@agujafina.example', 'equipo@agujafina.example'] });
+  await seed(app.deps, DEMO_PASSWORD);
+  studio = (await app.deps.store.studioBySlug('aguja-fina')) as Studio;
 });
+after(() => app.close());
 
-after(() => new Promise<void>((resolve) => server.close(() => resolve())));
-
-describe('datos de demo (AF-11)', () => {
-  it('carga dos estudios con clientes y consentimientos firmados', async () => {
-    const studios = await deps.store.listStudios();
-    assert.deepEqual(studios.map((s) => s.slug).sort(), ['aguja-fina', 'lumiere-estetica']);
-    for (const s of studios) assert.ok((await deps.store.consentsOf(s.id)).length > 0);
+describe('datos de demostración (AF-11)', () => {
+  it('sale un estudio con gente en todos los estados, según los servicios del perfil', async () => {
+    assert.deepEqual((await app.deps.store.listStudios()).map((s) => s.slug), ['aguja-fina']);
+    const consents = await app.deps.store.consentsOf(studio.id);
+    assert.deepEqual([...new Set(consents.map((c) => c.status))].sort(), ['en_curso', 'listo', 'pendiente', 'revocado', 'terminado']);
+    assert.deepEqual([...new Set(consents.map((c) => c.service))].sort(), ['laser', 'piercing', 'tatuaje']);
+    assert.ok(consents.some((c) => c.represented === 'menor') && consents.some((c) => c.lang === 'ca'));
+    assert.equal((await app.deps.store.eventsOfKind(studio.id, 'reaccion')).length, 1);
   });
 
-  it('se puede entrar al panel de la demo y verificar un consentimiento sembrado', async () => {
-    const login = await fetch(`${base}/panel/login`, {
-      method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ email: 'dueno@agujafina.example', password: DEMO_PASSWORD }).toString(),
-    });
-    assert.equal(login.status, 303);
-    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
-    const studio = await deps.store.studioBySlug('aguja-fina');
-    assert.ok(studio);
-    const [consent] = await deps.store.consentsOf(studio.id);
-    assert.ok(consent);
-    const page = await (await fetch(`${base}/panel/consentimientos/${consent.id}?verificar=1`, { headers: { Cookie: cookie } })).text();
-    assert.match(page, /Íntegro/);
+  it('todo lo sembrado pasa la verificación, porque se ha hecho por los mismos pasos que en el estudio', async () => {
+    for (const c of await app.deps.store.consentsOf(studio.id)) {
+      const report = await verifyConsent(app.deps, c);
+      assert.ok(report.ok, `${c.signerName}: ${JSON.stringify(report.checks.filter((x) => x.result === 'mal'))}`);
+    }
+  });
+
+  it('se puede entrar al panel de la demo y ver a su gente', async () => {
+    assert.ok((await app.text('/panel/login')).includes('dueno@agujafina.example'));
+    const res = await app.form('/panel/login', { email: 'dueno@agujafina.example', password: DEMO_PASSWORD });
+    assert.equal(res.status, 303);
+    app.as(cookieOf(res));
+    const page = await app.text('/panel');
+    assert.ok(page.includes('Pau Grau Soler') && page.includes('Laura Puig Serra'));
+    for (const p of ['/panel/consentimientos', '/panel/registro', '/panel/cumpleanos', '/panel/correos']) await app.text(p);
+    const [consent] = await app.deps.store.consentsOf(studio.id);
+    assert.ok((await app.text(`/panel/consentimientos/${consent?.id}?verificar=1`)).includes('No se ha cambiado nada'));
+    app.as('');
+  });
+
+  it('la portada de la demo enlaza sus estudios', async () => {
+    assert.ok((await app.text('/')).includes('href="/s/aguja-fina"'));
   });
 
   it('se niega a ejecutarse fuera del modo demo', async () => {
-    await assert.rejects(assertSeedAllowed({ demo: false }, deps.store), /DEMO_DATA=true/);
-    await assertSeedAllowed({ demo: true }, deps.store);
+    await assert.rejects(assertSeedAllowed({ demo: false }, app.deps.store), /DEMO_DATA=true/);
+    await assertSeedAllowed({ demo: true }, app.deps.store);
   });
 
   it('se niega si la base tiene algún estudio que no es de la demo', async () => {
-    await deps.store.saveStudio(testStudio({ id: 'st_real', slug: 'estudio-real' }));
-    await assert.rejects(assertSeedAllowed({ demo: true }, deps.store), /no son de la demo/);
+    await app.deps.store.saveStudio(testStudio({ id: 'st_real', slug: 'estudio-real' }));
+    await assert.rejects(assertSeedAllowed({ demo: true }, app.deps.store), /no son de la demo/);
   });
 
   it('detecta los estudios de la demo para que no lleguen a producción', async () => {
-    assert.deepEqual((await demoStudiosPresent(deps.store)).sort(), ['aguja-fina', 'lumiere-estetica']);
-    assert.equal((await demoEmails(deps.store)).length, 3);
+    assert.deepEqual(await demoStudiosPresent(app.deps.store), ['aguja-fina']);
+    assert.deepEqual((await demoEmails(app.deps.store)).sort(), ['dueno@agujafina.example', 'equipo@agujafina.example']);
   });
 
-  it('no hay ninguna contraseña fija de demo en el código', async () => {
-    const fs = await import('node:fs');
-    const files = ['src', 'scripts'].flatMap((d) => fs.readdirSync(d, { recursive: true, withFileTypes: true })
+  it('no hay ninguna contraseña fija de demo en el código', () => {
+    const files = ['src', 'scripts', 'negocio'].flatMap((d) => fs.readdirSync(d, { recursive: true, withFileTypes: true })
       .filter((f) => f.isFile() && f.name.endsWith('.ts')).map((f) => `${f.parentPath}/${f.name}`));
+    assert.ok(files.length > 50);
     for (const f of files) assert.ok(!fs.readFileSync(f, 'utf8').includes('demo' + '1234'), f);
   });
 });

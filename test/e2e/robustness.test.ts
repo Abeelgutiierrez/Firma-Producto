@@ -4,15 +4,10 @@ import net from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import { startApp } from '../server.js';
 import type { TestApp } from '../server.js';
-import { testStudio } from '../helpers.js';
 
 let app: TestApp;
-const studio = testStudio();
 
-before(async () => {
-  app = await startApp();
-  await app.deps.store.saveStudio(studio);
-});
+before(async () => { app = await startApp(); });
 after(() => app.close());
 
 /** Petición escrita a mano: fetch normaliza las rutas y no deja probar las mal formadas. */
@@ -43,7 +38,8 @@ describe('peticiones mal formadas (AF-42)', () => {
 
 describe('HEAD (AF-42)', () => {
   it('responde como GET y sin cuerpo en las páginas públicas', async () => {
-    for (const p of ['/health', '/', `/s/${studio.slug}`, '/static/styles.css']) {
+    const s = `/s/${app.studio.slug}`;
+    for (const p of ['/health', '/', s, `${s}/privacidad`, '/tema.css', '/static/styles.css']) {
       const res = await app.req(p, { method: 'HEAD' });
       assert.equal(res.status, 200, p);
       assert.equal(await res.text(), '', p);
@@ -70,6 +66,8 @@ describe('contenido fijo (AF-42)', () => {
   it('no sale de la carpeta pública ni sirve carpetas', async () => {
     assert.match(await raw('GET /static/../package.json HTTP/1.1'), /^HTTP\/1\.1 404/);
     assert.match(await raw('GET /static/..%2fpackage.json HTTP/1.1'), /^HTTP\/1\.1 404/);
+    assert.match(await raw('GET /marca/../perfil.ts HTTP/1.1'), /^HTTP\/1\.1 404/);
+    assert.match(await raw('GET /marca/..%5cperfil.ts HTTP/1.1'), /^HTTP\/1\.1 404/);
     assert.equal((await app.req('/static/')).status, 404);
   });
 });
