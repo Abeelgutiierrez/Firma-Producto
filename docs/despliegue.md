@@ -83,13 +83,15 @@ Basta **una** instancia. Si en un despliegue coinciden dos, no se pisan: una mig
 
 ### De una versión anterior a la 1.0
 
-La 1.0 añade la migración `013`, que reorganiza lo guardado y no se puede deshacer.
+La 1.0 añade dos migraciones. La `013` reorganiza lo guardado y no se puede deshacer; la `014` solo añade qué servicios hace cada profesional.
+
+Si Easypanel despliega `main` solo, desactívalo antes de fusionar: estos pasos van primero.
 
 1. En la consola de la **base**, saca una copia aparte: `pg_dump -U postgres -Fc <base> > /var/lib/postgresql/data/antes-de-la-1.dump`. Es la única forma de volver a la versión anterior.
 2. Pon `BACKUP_KEYS` y el volumen **antes** de desplegar: sin la clave no hay copia previa.
 3. Despliega. En los registros tienen que salir «Copia de seguridad antes de actualizar la base» y «Migraciones aplicadas».
 4. Entra, abre un consentimiento antiguo y pulsa «Comprobar que no se ha cambiado». En lo firmado antes de la 1.0, la copia exacta «no consta»: entonces no se guardaba.
-5. En «Ajustes», revisa titular, NIF, autorización sanitaria y servicios activos: son campos nuevos.
+5. En «Ajustes», revisa titular, NIF, autorización sanitaria, servicios activos y qué hace cada profesional: son datos nuevos. Hasta que lo marques, todos salen en todos los servicios.
 
 ## Volver atrás
 
