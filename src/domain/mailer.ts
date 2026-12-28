@@ -2,6 +2,7 @@
 // recuperación de contraseña e invitaciones. Cambiar de proveedor solo exige otra clase Mailer y sus variables.
 import type { Config } from '../config.js';
 import type { Alerter } from '../ops/alerts.js';
+import type { BusinessProfile } from '../profile/types.js';
 import { scrub } from '../ops/log.js';
 import type { Store } from '../storage/store.js';
 import type { Mail, MailKind, MailStatus } from './types.js';
@@ -97,6 +98,9 @@ export interface DeliverInput extends OutgoingMail {
 export interface MailDeps {
   store: Store;
   mailer: Mailer;
+  profile: BusinessProfile;
+  /** Dirección pública de la app, para los enlaces y el logo. */
+  baseUrl: string;
   /** Avisos al equipo si falla un envío (AF-31). */
   alerts?: Alerter;
 }

@@ -1,21 +1,31 @@
-// Datos de demostración. TODO es ficticio: nombres, documentos, correos (dominio example) y firmas.
+// Datos de demostración. TODO es ficticio: nombres, documentos, correos (dominio example), marcas de tinta y firmas.
 //   npm run seed      → borra los datos actuales y vuelve a cargar la demo
 // Solo funciona con DEMO_DATA=true y en una base que solo tenga estudios de la demo (AF-11).
-// Las fechas se calculan respecto a hoy para que siempre haya cumpleaños próximos.
+// Pasa por los mismos pasos que en el estudio (firmar, comprobar, registrar sesiones, enviar la copia), así que también
+// sirve para probar un perfil de negocio entero. Las fechas se calculan respecto a hoy.
 // Es el ÚNICO sitio con datos fijos de demo: la app no tiene ninguno.
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadEnvFile, readConfig } from '../src/config.js';
+import { baseUrl, loadEnvFile, readConfig } from '../src/config.js';
 import type { Config } from '../src/config.js';
-import { createConsent, updateAnnex } from '../src/domain/consents.js';
-import { DEMO_SLUGS } from '../src/domain/demo.js';
+import { applyChange } from '../src/domain/changes.js';
+import { createConsent } from '../src/domain/consents.js';
+import type { Deps } from '../src/domain/consents.js';
+import { sendDocuments } from '../src/domain/copy.js';
+import { DEMO_ID, isDemoStudio } from '../src/domain/demo.js';
+import { SimulatedMailer } from '../src/domain/mailer.js';
+import { completeReview, postpone, reviewPlan } from '../src/domain/review.js';
 import { DEFAULT_BIRTHDAY } from '../src/domain/studios.js';
-import type { HealthAnswers, MinorData, ServiceKey, Signature, Studio } from '../src/domain/types.js';
+import type { Actor, Consent, ConsentStatus, Signature, Studio } from '../src/domain/types.js';
 import { newUser } from '../src/domain/users.js';
-import { id, madridDate } from '../src/domain/util.js';
+import { id, madridDate, todayIso } from '../src/domain/util.js';
+import { draftFor, recordSession } from '../src/domain/work.js';
+import { activeProfile } from '../src/profile/active.js';
+import { PRODUCT_COLUMNS } from '../src/profile/types.js';
+import type { BusinessProfile, Field, Lang, ServiceDefinition } from '../src/profile/types.js';
 import { openStore } from '../src/storage/open-store.js';
-import type { PdfStorage, Store } from '../src/storage/store.js';
+import type { Store } from '../src/storage/store.js';
 
 /**
  * Contraseña de las cuentas de la demo: la de DEMO_PASSWORD o, si no hay, una aleatoria que se muestra
@@ -31,22 +41,22 @@ export function demoPassword(env: NodeJS.ProcessEnv = process.env): string {
  */
 export async function assertSeedAllowed(config: Pick<Config, 'demo'>, store: Store): Promise<void> {
   if (!config.demo) throw new Error('npm run seed borra todos los datos: solo se ejecuta con DEMO_DATA=true (entorno de demo).');
-  const real = (await store.listStudios()).filter((s) => !DEMO_SLUGS.includes(s.slug));
+  const real = (await store.listStudios()).filter((s) => !isDemoStudio(s));
   if (real.length) throw new Error(`La base tiene ${real.length} estudio(s) que no son de la demo: no se borra nada.`);
 }
 
 /** Correos de las cuentas de la demo (para la pista de la pantalla de acceso). */
 export async function demoEmails(store: Store): Promise<string[]> {
   const out: string[] = [];
-  for (const s of await store.listStudios()) if (DEMO_SLUGS.includes(s.slug)) out.push(...(await store.usersOf(s.id)).map((u) => u.email));
+  for (const s of await store.listStudios()) if (isDemoStudio(s)) out.push(...(await store.usersOf(s.id)).map((u) => u.email));
   return out;
 }
 
-type StudioInput = Pick<Studio, 'slug' | 'name' | 'color' | 'services' | 'artists' | 'city' | 'address' | 'cif' | 'phone' | 'email'>;
+type StudioInput = Pick<Studio, 'slug' | 'name' | 'legalName' | 'authorization' | 'color' | 'services' | 'artists' | 'city' | 'address' | 'cif' | 'phone' | 'email'>;
 
 export function demoStudio(input: StudioInput): Studio {
   return {
-    id: id('st_'), ...input, logo: null,
+    id: id(DEMO_ID), ...input, logo: null,
     birthday: { ...DEFAULT_BIRTHDAY }, createdAt: new Date().toISOString(),
     status: 'activo', dpa: null, closedAt: null,
   };
@@ -87,7 +97,13 @@ export function fakeSignature(seed: number): Signature {
   return { w: 500, h: 210, strokes };
 }
 
-export const NO_HEALTH: HealthAnswers = { alergias: false, piel: false, diabetes: false, coagulacion: false, cardiaco: false, epilepsia: false, inmunidad: false, embarazo: false, medicacion: false, sustancias: false, desmayos: false };
+/** Cuestionario con todo «No», salvo lo que se diga. */
+export const healthAnswers = (service: Pick<ServiceDefinition, 'health'>, yes: string[] = []): Record<string, boolean> =>
+  Object.fromEntries(service.health.map((h) => [h.key, yes.includes(h.key)]));
+
+/** Una respuesta válida para cada campo obligatorio, sea cual sea el perfil. */
+export const fieldAnswers = (fields: Field[], known: Record<string, string> = {}): Record<string, string> =>
+  Object.fromEntries(fields.map((f) => [f.key, known[f.key] ?? (f.required ? (f.options?.[0]?.value ?? 'Dato de prueba') : '')]));
 
 const UA = [
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
@@ -105,106 +121,185 @@ export function birthIn(inDays: number, age: number): string {
   return `${d.getFullYear() - age}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-function daysAgo(n: number, hour: number): Date {
+/** Hace `days` días a esa hora, sin pasar nunca de ahora mismo. */
+function moment(days: number, hour: number, minutesLater = 0): Date {
   const d = new Date();
-  d.setDate(d.getDate() - n);
-  d.setHours(hour, Math.floor((n * 37) % 60), 0, 0);
-  return d;
+  d.setDate(d.getDate() - days);
+  d.setHours(hour, ((days * 37) % 45) + minutesLater, 0, 0);
+  return new Date(Math.min(d.getTime(), Date.now() - 60000));
 }
 
-type Person = [
-  firstName: string, lastName: string, bdayIn: number, age: number, email: string, marketing: boolean,
-  service: ServiceKey, zone: string, description: string, artist: string, ago: number, hour: number,
-  health?: Partial<HealthAnswers> | null, notes?: string | null, minor?: MinorData,
+interface Person {
+  name: string;
+  surname: string;
+  /** Días que faltan para su cumpleaños. */
+  birthday: number;
+  age: number;
+  email?: string;
+  /** Acepta promociones. */
+  promos?: boolean;
+  lang?: Lang;
+  service: string;
+  zone: string;
+  what: string;
+  /** Hace cuántos días firmó y a qué hora. */
+  ago: number;
+  hour: number;
+  kiosk?: boolean;
+  /** Preguntas de salud contestadas «Sí», con su explicación. */
+  yes?: Record<string, string>;
+  /** Lo que escribe el equipo sobre esas respuestas o al aplazar. */
+  note?: string;
+  guardian?: { name: string; relation: string };
+  /** En qué ha quedado. */
+  ends: ConsentStatus;
+  /** Días de cada sesión, contados desde la firma. */
+  sessions?: number[];
+  reaction?: { after: number; symptoms: string };
+}
+
+const PEOPLE: Person[] = [
+  { name: 'Laura', surname: 'Puig Serra', birthday: 0, age: 29, email: 'laura.puig@example.com', promos: true, service: 'tatuaje', zone: 'Antebrazo izquierdo', what: 'Ramo de lavanda de línea fina, 12 cm', ago: 2, hour: 11, ends: 'terminado', sessions: [0] },
+  { name: 'Jordi', surname: 'Vidal Roca', birthday: 2, age: 34, email: 'jordi.vidal@example.com', promos: true, lang: 'ca', service: 'tatuaje', zone: 'Bessó dret', what: 'Brúixola realista en negre i grisos', ago: 5, hour: 17, ends: 'terminado', sessions: [0] },
+  { name: 'Marta', surname: 'Casals Riera', birthday: 9, age: 26, email: 'marta.casals@example.com', promos: true, service: 'piercing', zone: 'Hélix de la oreja izquierda', what: 'Aro de titanio de 8 mm', ago: 1, hour: 12, kiosk: true, ends: 'listo' },
+  { name: 'Sergi', surname: 'Font Bosch', birthday: 15, age: 41, service: 'tatuaje', zone: 'Espalda (omóplato)', what: 'Pieza japonesa en varias sesiones', ago: 26, hour: 10, kiosk: true, yes: { medicacion: 'Ibuprofeno algún día suelto por dolor lumbar. Hoy no he tomado.' }, note: 'Puntual y hoy no ha tomado: se puede hacer.', ends: 'en_curso', sessions: [0, 21] },
+  { name: 'Núria', surname: 'Pons Martí', birthday: 22, age: 31, email: 'nuria.pons@example.com', service: 'tatuaje', zone: 'Clavícula', what: 'La palabra «respira»', ago: 18, hour: 16, ends: 'terminado', sessions: [0], reaction: { after: 6, symptoms: 'Picor e hinchazón leve en la parte roja del dibujo.' } },
+  { name: 'Pau', surname: 'Grau Soler', birthday: 37, age: 23, email: 'pau.grau@example.com', promos: true, service: 'tatuaje', zone: 'Muñeca derecha', what: 'Línea de montañas', ago: 0, hour: 10, ends: 'pendiente' },
+  { name: 'Aina', surname: 'Coll Vila', birthday: 48, age: 17, email: 'aina.coll@example.com', lang: 'ca', service: 'piercing', zone: 'Lòbul dret (segon forat)', what: 'Arracada de titani', ago: 0, hour: 9, kiosk: true, guardian: { name: 'Montse Vila Prat', relation: 'Mare' }, ends: 'pendiente' },
+  { name: 'David', surname: 'Ribas Costa', birthday: 64, age: 38, email: 'david.ribas@example.com', promos: true, service: 'tatuaje', zone: 'Brazo derecho', what: 'Manga geométrica en negro', ago: 25, hour: 12, yes: { alergias: 'Al látex, me salen ronchas.' }, note: 'Material sin látex y guantes de nitrilo.', ends: 'en_curso', sessions: [0] },
+  { name: 'Clara', surname: 'Mas Ferrer', birthday: 90, age: 27, email: 'clara.mas@example.com', promos: true, service: 'tatuaje', zone: 'Costillas', what: 'Golondrina a color', ago: 33, hour: 15, ends: 'revocado' },
+  { name: 'Oriol', surname: 'Sala Prat', birthday: 130, age: 45, email: 'oriol.sala@example.com', service: 'laser', zone: 'Tobillo izquierdo', what: 'Quitar un tatuaje negro de hace diez años', ago: 58, hour: 11, ends: 'en_curso', sessions: [1, 50] },
+  { name: 'Júlia', surname: 'Torres Camps', birthday: 180, age: 21, email: 'julia.torres@example.com', promos: true, service: 'piercing', zone: 'Aleta de la nariz', what: 'Bola de titanio de 2 mm', ago: 3, hour: 19, ends: 'terminado', sessions: [0] },
+  { name: 'Rosa', surname: 'Batlle Pujol', birthday: 4, age: 47, email: 'rosa.batlle@example.com', promos: true, lang: 'ca', service: 'micropigmentacion', zone: 'Celles', what: 'Pèl a pèl, to castany', ago: 6, hour: 10, ends: 'en_curso', sessions: [0] },
+  { name: 'Anna', surname: 'Ventura Soler', birthday: 0, age: 39, email: 'anna.ventura@example.com', promos: true, service: 'micropigmentacion', zone: 'Labios', what: 'Labio completo, tono nude', ago: 0, hour: 9, yes: { herpes: 'Calenturas alguna vez en invierno.' }, ends: 'pendiente' },
+  { name: 'Carme', surname: 'Valls Roig', birthday: 28, age: 55, service: 'micropigmentacion', zone: 'Párpado superior', what: 'Delineado fino en negro', ago: 4, hour: 17, kiosk: true, yes: { coagulacion: 'Tomo una pastilla para la circulación.' }, note: 'Traerá el informe de su médico antes de empezar.', ends: 'aplazado' },
 ];
 
-const PEOPLE_A: Person[] = [
-  ['Laura', 'Puig Serra', 0, 29, 'laura.puig@example.com', true, 'tatuaje', 'Antebrazo izquierdo', 'Ramo de lavanda fine line, 12 cm', 'Marc Soler', 2, 11],
-  ['Jordi', 'Vidal Roca', 2, 34, 'jordi.vidal@example.com', true, 'tatuaje', 'Gemelo derecho', 'Brújula realista en negro y grises', 'Laia Ferrer', 5, 17],
-  ['Marta', 'Casals Riera', 9, 26, 'marta.casals@example.com', true, 'piercing', 'Hélix oreja izquierda', 'Aro de titanio 8 mm', 'Àlex Mora', 1, 12],
-  ['Sergi', 'Font Bosch', 15, 41, '', false, 'tatuaje', 'Espalda (omóplato)', 'Continuación de pieza japonesa, 2.ª sesión', 'Marc Soler', 12, 10, { medicacion: true }, 'Tomo ibuprofeno puntualmente por dolor lumbar. No lo he tomado hoy.'],
-  ['Núria', 'Pons Martí', 22, 31, 'nuria.pons@example.com', false, 'tatuaje', 'Clavícula', 'Frase "respira" en lettering', 'Laia Ferrer', 18, 16],
-  ['Pau', 'Grau Soler', 37, 23, 'pau.grau@example.com', true, 'tatuaje', 'Muñeca derecha', 'Línea de montañas minimalista', 'Laia Ferrer', 0, 10],
-  ['Aina', 'Coll Vila', 48, 17, 'aina.coll@example.com', true, 'piercing', 'Lóbulo derecho (2.º agujero)', 'Pendiente de titanio', 'Àlex Mora', 7, 18, null, null, { tutorName: 'Montse Vila Prat', tutorDni: fakeDni(38291045), relation: 'Madre', maturityCert: false }],
-  ['David', 'Ribas Costa', 64, 38, 'david.ribas@example.com', true, 'tatuaje', 'Brazo derecho (manga)', 'Manga blackwork, 3.ª sesión', 'Marc Soler', 25, 12, { alergias: true }, 'Alergia leve al látex. El artista usa guantes de nitrilo.'],
-  ['Clara', 'Mas Ferrer', 90, 27, 'clara.mas@example.com', true, 'tatuaje', 'Costillas', 'Golondrina neotradicional a color', 'Laia Ferrer', 33, 15],
-  ['Oriol', 'Sala Prat', 130, 45, 'oriol.sala@example.com', false, 'tatuaje', 'Tobillo izquierdo', 'Retoque de tatuaje antiguo', 'Marc Soler', 40, 11],
-  ['Júlia', 'Torres Camps', 180, 21, 'julia.torres@example.com', true, 'piercing', 'Nostril', 'Stud de titanio 2 mm', 'Àlex Mora', 3, 19],
-];
+/** Productos ficticios por servicio: [marca, nombre, registro]. */
+const PRODUCTS: Record<string, Array<[string, string, string]>> = {
+  tatuaje: [['Tintas Ejemplo', 'Negro línea', '901-PE'], ['Tintas Ejemplo', 'Gris medio', '902-PE'], ['Color Prueba', 'Rojo cereza', '903-PE']],
+  micropigmentacion: [['Pigmentos Prueba', 'Castaño medio', '904-PE'], ['Pigmentos Prueba', 'Nude rosado', '905-PE']],
+  piercing: [['Joyas Ejemplo', 'Titanio ASTM F136, 1,2 × 8 mm', '']],
+};
+const WORK: Record<string, string> = {
+  agujas: '3RL y 9M, lote C5520', aparato: 'Láser de Prueba QS-1, n.º 00001', longitud_onda: '1064', fluencia: '3,2', punto: '4', pulsos: '2 Hz, 180 pulsos',
+  reaccion: 'Blanqueamiento inmediato, sin sangrado',
+};
 
-const PEOPLE_B: Person[] = [
-  ['Rosa', 'Batlle Pujol', 4, 47, 'rosa.batlle@example.com', true, 'micropigmentacion', 'Cejas', 'Microblading pelo a pelo, tono castaño', 'Elena Rius', 6, 10],
-  ['Anna', 'Ventura Soler', 0, 39, 'anna.ventura@example.com', true, 'micropigmentacion', 'Labios', 'Labios acuarela, tono nude', 'Elena Rius', 10, 12],
-  ['Carme', 'Valls Roig', 28, 55, '', false, 'micropigmentacion', 'Eyeliner superior', 'Delineado fino', 'Elena Rius', 21, 17, { coagulacion: true, medicacion: true }, 'Tomo Adiro 100 mg. Consultado con mi médico, autoriza el tratamiento.'],
-];
+const must = <T extends object>(result: T | { errors: Record<string, string> }, what: string): T => {
+  if ('errors' in result) throw new Error(`Demo: ${what}: ${JSON.stringify(result.errors)}`);
+  return result;
+};
 
-const INK_BRANDS: Array<[string, string]> = [['World Famous', 'Negro Lining'], ['Eternal Ink', 'Triple Black'], ['Dynamic', 'Gris medio'], ['Intenze', 'Rojo cereza']];
-const PMU_INK: Array<[string, string]> = [['Perma Blend', 'Chocolate'], ['Li Pigments', 'Nude']];
+/** Cuerpo del formulario del panel que registra una sesión con productos ficticios. */
+function sessionBody(service: ServiceDefinition, applicator: string, date: string, n: number, more: boolean): Record<string, unknown> {
+  const { products, fields } = service.work;
+  const pick = (PRODUCTS[service.key] ?? [['Marca de prueba', 'Producto de prueba', '906-PE']]).slice(0, 1 + (n % 3));
+  const cells = (i: number): Record<string, string> => ({
+    brand: pick[i]?.[0] ?? '', name: pick[i]?.[1] ?? '', lot: `L${24 + i}${1000 + n * 37}`, expiry: `${madridDate().year + 2}-0${1 + (n % 8)}-15`, registration: pick[i]?.[2] ?? '',
+  });
+  return {
+    date, applicator, more: more ? 'si' : 'no', healthOk: 'on', notes: '',
+    ...(products ? Object.fromEntries(PRODUCT_COLUMNS.filter((c) => products.columns[c]).map((c) => [c, pick.map((_, i) => cells(i)[c])])) : {}),
+    ...Object.fromEntries(Object.entries(fieldAnswers(fields, WORK)).map(([k, v]) => [`f_${k}`, v])),
+  };
+}
 
-async function addPeople(deps: { store: Store; pdfs: PdfStorage }, st: Studio, people: Person[], inks: Array<[string, string]>): Promise<void> {
-  let n = 0;
-  for (const [firstName, lastName, bdayIn, age, emailAddr, marketing, service, zone, description, artist, ago, hour, health, notes, minor] of people) {
-    n++;
-    const body: Record<string, unknown> = {
-      firstName, lastName, dni: fakeDni(45000000 + n * 7919 + firstName.length * 131), birthDate: birthIn(bdayIn, age),
-      email: emailAddr, phone: `6${String(10000000 + n * 1234567).slice(0, 8)}`, address: '',
-      service, zone, description, artist,
-      health: { ...NO_HEALTH, ...(health ?? {}) }, healthNotes: notes ?? '',
-      checks: { read: true, privacy: true, marketing, images: n % 3 === 0 },
-      signature: fakeSignature(n * 97 + firstName.length),
-    };
-    if (minor) {
-      body.minor = minor;
-      body.tutorSignature = fakeSignature(n * 13 + 5);
-    }
-    // IPs de un rango reservado para documentación (RFC 5737): no son de nadie.
-    const r = await createConsent(deps, st, body, { ip: `192.0.2.${30 + n}`, userAgent: UA[n % UA.length], now: daysAgo(ago, hour) });
-    if ('errors' in r) throw new Error(`Seed inválido para ${firstName}: ${JSON.stringify(r.errors)}`);
-    // La mayoría de trabajos antiguos ya tienen las tintas anotadas.
-    if (service !== 'piercing' && ago >= 3) {
-      const pick = inks.slice(0, 1 + (n % inks.length));
-      await updateAnnex(deps, r.consent, {
-        brand: pick.map((x) => x[0]), color: pick.map((x) => x[1]),
-        lot: pick.map((_, i) => `L${24 + i}${String(1000 + n * 37).slice(0, 4)}`),
-        expiry: pick.map(() => `${new Date().getFullYear() + 1}-0${1 + (n % 8)}-15`),
-        aemps: pick.map((_, i) => `${7810 + n + i}-TAT`),
-        needles: service === 'micropigmentacion' ? 'Nanoagujas 0.18 mm, lote N2291' : 'Cartuchos 3RL y 9M1, lote C5520',
-        notes: '', applicator: artist,
-      });
-    }
+export interface SeedDeps extends Deps {
+  /** Dirección de la web, para los enlaces de los correos simulados. */
+  baseUrl: string;
+}
+
+async function addPerson(deps: SeedDeps, studio: Studio, service: ServiceDefinition, p: Person, n: number): Promise<void> {
+  const { profile, store } = deps;
+  const artist = studio.artists[n % studio.artists.length] ?? studio.name;
+  const lang = p.lang && profile.languages.includes(p.lang) ? p.lang : 'es';
+  const yes = Object.fromEntries(Object.entries(p.yes ?? {}).filter(([k]) => service.health.some((h) => h.key === k)));
+  const document = (k: number): string => fakeDni(45000000 + k * 7919);
+  const body = {
+    lang, kiosk: p.kiosk === true, firstName: p.name, lastName: p.surname, documentType: 'dni', document: document(n),
+    birthDate: birthIn(p.birthday, p.age), phone: `6${String(10000000 + n * 1234567).slice(0, 8)}`, email: p.email ?? '', address: '', supported: false,
+    ...(p.guardian ? { guardian: { ...p.guardian, documentType: 'dni', document: document(n + 500), maturityCert: p.age < 16 }, guardianSignature: fakeSignature(n * 13 + 5) } : {}),
+    service: service.key, zone: p.zone, description: p.what, artist,
+    fields: fieldAnswers(service.fields, { reaccion_sol: 'III', consulta_medica: 'si' }), health: healthAnswers(service, Object.keys(yes)), details: yes,
+    checks: { read: true, privacy: true, marketing: p.promos === true, images: n % 3 === 0 }, signature: fakeSignature(n * 97 + p.name.length),
+  };
+  // IP de un rango reservado para documentación (RFC 5737): no es de nadie.
+  const { consent, record } = must(await createConsent(deps, studio, body, { ip: `192.0.2.${30 + n}`, userAgent: UA[n % UA.length], now: moment(p.ago, p.hour) }), `firma de ${p.name}`);
+  if (p.ends === 'pendiente') return;
+
+  const actor: Actor = { userId: null, name: artist, ip: null };
+  const after = moment(p.ago, p.hour, 12);
+  const fresh = async (): Promise<Consent> => (await store.consentById(consent.id)) ?? consent;
+  if (p.ends === 'aplazado') {
+    must(await postpone(deps, consent, { motivo: p.note ?? 'Prefiere pensarlo mejor.' }, actor, after), `aplazar a ${p.name}`);
+    return;
+  }
+  const before = await store.clientById(studio.id, consent.clientId);
+  if (!before) throw new Error('Demo: falta la ficha');
+  const checks = Object.fromEntries(reviewPlan(profile, record, before).items.map((i) => [i.key, 'on']));
+  const { client } = must(await completeReview(deps, consent, { ...checks, valoracion: p.note ?? '' }, actor, after), `comprobar a ${p.name}`);
+  const mail = { store, mailer: new SimulatedMailer(), profile, baseUrl: deps.baseUrl };
+  if (client.email) await sendDocuments(mail, { studio, consent, record, client, actor, now: after });
+  if (p.ends === 'revocado') must(await applyChange(deps, await fresh(), 'revocar', { motivo: 'Ha cambiado de idea sobre el diseño.' }, actor, moment(p.ago - 1, p.hour)), `revocación de ${p.name}`);
+
+  for (const [i, day] of (p.sessions ?? []).entries()) {
+    const at = moment(p.ago - day, p.hour, 90);
+    const more = p.ends === 'en_curso' || i < (p.sessions?.length ?? 0) - 1;
+    const form = sessionBody(service, artist, todayIso(at), n + i, more);
+    const { session } = must(await recordSession(deps, studio, await fresh(), record, draftFor(await store.sessionsOf(consent.id), null) ?? { session: 1, version: 1, previous: null }, form, actor, at), `sesión de ${p.name}`);
+    if (client.email) await sendDocuments(mail, { studio, consent, record, client, session, actor, now: at });
+  }
+  if (p.reaction) {
+    const day = moment(p.ago - p.reaction.after, 12);
+    must(await applyChange(deps, await fresh(), 'reaccion', { aparicion: todayIso(day), sintomas: p.reaction.symptoms, producto: 'Color Prueba, Rojo cereza', atencion: 'no', comunicada: '' }, actor, day), `reacción de ${p.name}`);
   }
 }
 
-/** Borra todo y carga los dos estudios de demostración. Devuelve la contraseña de sus cuentas. */
-export async function seed(store: Store, pdfs: PdfStorage, password = demoPassword()): Promise<string> {
+/** Estudios de la demo: con el perfil de un solo negocio, el suyo; si no, dos con servicios distintos. */
+function demoStudios(profile: BusinessProfile): Studio[] {
+  const has = (...keys: string[]): string[] => keys.filter((k) => profile.services.some((s) => s.key === k));
+  const common = { color: profile.brand.theme.colors.accent, city: '08700 Igualada', authorization: 'PROVA-0001/2026' };
+  if (profile.singleStudio) {
+    return [demoStudio({
+      ...common, slug: profile.singleStudio, name: profile.brand.name, legalName: 'Titular Ficticio, S.L.', services: profile.services.map((s) => s.key),
+      artists: ['Marc Soler', 'Laia Ferrer', 'Elena Rius'], address: 'Carrer de l’Exemple, 12', cif: 'B00000000', phone: '938 00 00 00', email: 'hola@demo.example',
+    })];
+  }
+  const main = has('tatuaje', 'piercing', 'laser');
+  const beauty = has('micropigmentacion');
+  return [
+    demoStudio({
+      ...common, slug: 'aguja-fina', name: 'Aguja Fina Tattoo', legalName: 'Agulla Fina Exemple, S.L.', services: main.length ? main : profile.services.map((s) => s.key),
+      artists: ['Marc Soler', 'Laia Ferrer', 'Àlex Mora'], address: 'Carrer de l’Exemple, 12', cif: 'B00000000', phone: '938 00 00 00', email: 'hola@agujafina.example',
+    }),
+    ...(beauty.length ? [demoStudio({
+      ...common, slug: 'lumiere-estetica', name: 'Lumière Estètica', legalName: 'Elena Rius', color: '#8c5a4a', services: beauty, authorization: 'PROVA-0002/2026',
+      artists: ['Elena Rius'], address: 'Passeig de Prova, 5', cif: '00000000T', phone: '938 11 11 11', email: 'info@lumiere.example',
+    })] : []),
+  ];
+}
+
+/** Borra todo y carga la demo. Devuelve la contraseña de sus cuentas. */
+export async function seed(deps: SeedDeps, password = demoPassword()): Promise<string> {
+  const { store, profile } = deps;
   await store.reset();
-  await pdfs.clear();
-  const a = demoStudio({
-    slug: 'aguja-fina', name: 'Aguja Fina Tattoo', color: '#111111', services: ['tatuaje', 'piercing'],
-    artists: ['Marc Soler', 'Laia Ferrer', 'Àlex Mora'], city: '08700 Igualada', address: 'Carrer de l’Exemple, 12',
-    cif: 'B00000000', phone: '938 00 00 00', email: 'hola@agujafina.example',
-  });
-  const b = demoStudio({
-    slug: 'lumiere-estetica', name: 'Lumière Estètica', color: '#8c5a4a', services: ['micropigmentacion'],
-    artists: ['Elena Rius'], city: '08700 Igualada', address: 'Passeig de Prova, 5',
-    cif: 'B11111111', phone: '938 11 11 11', email: 'info@lumiere.example',
-  });
-  await store.saveStudio(a);
-  await store.saveStudio(b);
-  // Cuentas ficticias: un dueño y una empleada en el primero, una dueña en el segundo.
-  await store.saveUser(newUser({ studioId: a.id, email: 'dueno@agujafina.example', name: 'Marc Soler', role: 'dueño', password }));
-  await store.saveUser(newUser({ studioId: a.id, email: 'equipo@agujafina.example', name: 'Laia Ferrer', role: 'empleado', password }));
-  await store.saveUser(newUser({ studioId: b.id, email: 'duena@lumiere.example', name: 'Elena Rius', role: 'dueño', password }));
-  await addPeople({ store, pdfs }, a, PEOPLE_A, INK_BRANDS);
-  await addPeople({ store, pdfs }, b, PEOPLE_B, PMU_INK);
-  const studios = await store.listStudios();
-  let clients = 0;
-  let consents = 0;
-  for (const s of studios) {
-    clients += (await store.clientsOf(s.id)).length;
-    consents += (await store.consentsOf(s.id)).length;
+  let n = 0;
+  const totals = { clients: 0, consents: 0 };
+  const studios = demoStudios(profile);
+  for (const [i, studio] of studios.entries()) {
+    await store.saveStudio(studio);
+    const domain = i === 0 ? (profile.singleStudio ? 'demo.example' : 'agujafina.example') : 'lumiere.example';
+    await store.saveUser(newUser({ studioId: studio.id, email: `${i === 0 ? 'dueno' : 'duena'}@${domain}`, name: studio.artists[0] ?? 'Dueño', role: 'dueño', password }));
+    if (i === 0) await store.saveUser(newUser({ studioId: studio.id, email: `equipo@${domain}`, name: studio.artists[1] ?? 'Equipo', role: 'empleado', password }));
+    for (const p of PEOPLE) {
+      const service = studio.services.includes(p.service) ? profile.services.find((s) => s.key === p.service) : undefined;
+      if (service) await addPerson(deps, studio, service, p, ++n);
+    }
+    totals.clients += (await store.clientsOf(studio.id)).length;
+    totals.consents += (await store.consentsOf(studio.id)).length;
   }
-  console.log(`  Demo cargada: ${studios.length} estudios, ${clients} clientes, ${consents} consentimientos.`);
+  console.log(`  Demo cargada: ${studios.length} estudio(s), ${totals.clients} clientes, ${totals.consents} consentimientos.`);
   console.log(`  Cuentas de la demo: ${(await demoEmails(store)).join(', ')} · contraseña: ${password}`);
   return password;
 }
@@ -215,7 +310,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   (async () => {
     const { db, store, pdfs } = await openStore(config);
     await assertSeedAllowed(config, store);
-    await seed(store, pdfs);
+    await seed({ store, pdfs, profile: activeProfile(config.brandDir), brandDir: config.brandDir, baseUrl: baseUrl(config) });
     await db.close();
   })().catch((err: unknown) => { console.error(err); process.exit(1); });
 }

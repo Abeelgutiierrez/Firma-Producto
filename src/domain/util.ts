@@ -149,7 +149,8 @@ export function norm(s: unknown): string {
   return String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
-/** Recorta y limpia un valor de formulario. */
+/** Recorta y limpia un valor de formulario: sin caracteres de control (salvo saltos de línea) ni letras a medias. */
 export function str(v: unknown, max = 200): string {
-  return String(v ?? '').trim().slice(0, max);
+  if (typeof v !== 'string' && typeof v !== 'number') return '';
+  return String(v).toWellFormed().normalize('NFC').replace(/\r\n?/g, '\n').replace(/[^\P{Cc}\n]/gu, ' ').trim().slice(0, max).toWellFormed();
 }

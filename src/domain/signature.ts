@@ -2,21 +2,26 @@
 // Así se dibujan nítidas tanto en pantalla (SVG) como en el PDF.
 import type { Signature } from './types.js';
 
-/** Devuelve un mensaje de error para la persona, o null si la firma es válida. */
-export function validateSignature(sig: unknown): string | null {
-  if (!sig || typeof sig !== 'object') return 'Falta la firma';
+/** Qué le pasa a una firma: clave del mensaje en i18n (`errors`), o null si es válida. */
+export type SignatureProblem = 'signature' | 'signatureShort' | 'signatureBad';
+
+/**
+ * Solo se guardan las posiciones del trazo, nunca la presión ni la velocidad: serían datos biométricos
+ * (RGPD, art. 9; Dictamen 1/2022 del CTPD de Andalucía) y no hacen falta.
+ */
+export function signatureProblem(sig: unknown): SignatureProblem | null {
+  if (!sig || typeof sig !== 'object') return 'signature';
   const s = sig as { w?: unknown; h?: unknown; strokes?: unknown };
   const w = Number(s.w);
   const h = Number(s.h);
-  if (!(w > 0 && h > 0) || !Array.isArray(s.strokes)) return 'Firma no válida';
-  if (s.strokes.length > 200) return 'Firma demasiado compleja';
+  if (!(w > 0 && h > 0 && w < 10000 && h < 10000) || !Array.isArray(s.strokes) || s.strokes.length > 200) return 'signatureBad';
   let points = 0;
   let length = 0;
   for (const stroke of s.strokes as unknown[]) {
-    if (!Array.isArray(stroke)) return 'Firma no válida';
+    if (!Array.isArray(stroke)) return 'signatureBad';
     for (let i = 0; i < stroke.length; i++) {
       const p: unknown = stroke[i];
-      if (!Array.isArray(p) || p.length !== 2 || !p.every((n) => typeof n === 'number' && Number.isFinite(n))) return 'Firma no válida';
+      if (!Array.isArray(p) || p.length !== 2 || !p.every((n) => typeof n === 'number' && Math.abs(n) < 20000)) return 'signatureBad';
       if (i > 0) {
         const prev = stroke[i - 1] as [number, number];
         length += Math.hypot(p[0] - prev[0], p[1] - prev[1]);
@@ -24,10 +29,10 @@ export function validateSignature(sig: unknown): string | null {
     }
     points += stroke.length;
   }
-  if (points > 20000) return 'Firma demasiado compleja';
-  // Exigimos un mínimo de trazo para evitar "firmas" de un solo toque.
-  if (length < Math.min(w, h) * 0.6) return 'La firma es demasiado corta. Firma de nuevo, por favor.';
-  return null;
+  if (points > 20000) return 'signatureBad';
+  if (!points) return 'signature';
+  // Un mínimo de trazo para que no valga un toque suelto.
+  return length < Math.min(w, h) * 0.6 ? 'signatureShort' : null;
 }
 
 /** Redondea a un decimal y quita trazos vacíos. Solo para firmas ya validadas. */
@@ -65,7 +70,7 @@ export function signaturePath(sig: Signature, scale = 1, offsetX = 0, offsetY = 
   return d;
 }
 
-export function signatureSvg(sig: Signature | null, { color = '#1b1f3b', width = 2.4 } = {}): string {
+export function signatureSvg(sig: Signature | null | undefined, { color = 'currentColor', width = 2.4 } = {}): string {
   if (!sig) return '';
   // El área visible incluye el lienzo y cualquier trazo que se haya salido de él.
   const pts = sig.strokes.flat();

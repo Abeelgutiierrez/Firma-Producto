@@ -1,6 +1,8 @@
-// Tipos del dominio. Son los mismos datos que guardaba el mockup en data/db.json.
+// Tipos del dominio.
+import type { Lang, ProductColumn } from '../profile/types.js';
 
-export type ServiceKey = 'tatuaje' | 'micropigmentacion' | 'piercing';
+/** Clave de un servicio del perfil del negocio («tatuaje», «laser»…). */
+export type ServiceKey = string;
 
 export interface Signature {
   w: number;
@@ -14,19 +16,27 @@ export interface BirthdayConfig {
   validDays: number;
   subject: string;
   body: string;
+  /** El mismo texto en otros idiomas del formulario. Sin traducción, el correo va entero en castellano. */
+  translations?: Partial<Record<Lang, { subject: string; body: string }>>;
 }
 
 export interface Studio {
   id: string;
   slug: string;
+  /** Nombre comercial. */
   name: string;
+  /** Titular: nombre o razón social del responsable. Vacío: el nombre comercial. */
+  legalName: string;
+  cif: string;
+  /** Número de la autorización municipal o sanitaria. Sale en el justificante (Decret 90/2008, art. 5.3). */
+  authorization: string;
   color: string;
   services: ServiceKey[];
   artists: string[];
   city: string;
   address: string;
-  cif: string;
   phone: string;
+  /** Correo de contacto, también para ejercer los derechos de protección de datos. */
   email: string;
   logo: string | null;
   birthday: BirthdayConfig;
@@ -62,9 +72,21 @@ export interface StudioUser {
   createdAt: string;
 }
 
-/** Acciones que quedan en el registro de accesos (AF-22). */
-export type AccessAction = 'ver_consentimiento' | 'ver_pdf' | 'descargar_pdf' | 'editar_anexo' | 'verificar_integridad'
-  | 'ver_cliente' | 'enviar_correo' | 'ver_correo' | 'descarga_cliente' | 'cambiar_contrasena' | 'restablecer_contrasena' | 'baja_comercial';
+/** Quién hace algo. userId null: el propio cliente o un proceso automático. */
+export interface Actor {
+  userId: string | null;
+  name: string;
+  ip: string | null;
+}
+
+/** Acciones que quedan en el registro de accesos (AF-22). Lo que cambia un consentimiento va además en sus hechos. */
+export const ACCESS_ACTIONS = [
+  'ver_consentimiento', 'ver_pdf', 'descargar_pdf', 'editar_anexo', 'verificar_integridad',
+  'ver_cliente', 'enviar_correo', 'ver_correo', 'descarga_cliente', 'cambiar_contrasena', 'restablecer_contrasena', 'baja_comercial',
+  'comprobar', 'registrar_sesion', 'cambiar_estado', 'descargar_expediente', 'ver_registro', 'descargar_registro',
+  'corregir_cliente', 'exportar_cliente', 'bloquear_cliente', 'suprimir_cliente',
+] as const;
+export type AccessAction = (typeof ACCESS_ACTIONS)[number];
 
 /** Entrada del registro. Sin datos de salud ni contenido: solo quién, qué, sobre qué id y cuándo. */
 export interface AccessEntry {
@@ -89,99 +111,139 @@ export interface AccessRecord extends AccessEntry {
  */
 export type MarketingSource = 'formulario' | 'enlace' | 'cabecera' | 'panel';
 
+export type DocumentType = 'dni' | 'nie' | 'otro';
+
 export interface Client {
   id: string;
   studioId: string;
   firstName: string;
   lastName: string;
+  /** Documento de identidad: DNI, NIE, pasaporte u otro. */
   dni: string;
   birthDate: string;
   email: string;
   phone: string;
   address: string;
+  /** Idioma en el que firmó por última vez: el de sus correos. */
+  lang: Lang;
   marketing: boolean;
   marketingAt: string | null;
   /** De dónde salió el último cambio del permiso de promociones (AF-14). */
   marketingSource: MarketingSource | null;
+  /** Cuándo comprobó el equipo su documento (AF-40). null: los datos son los que escribió, sin comprobar. */
+  verifiedAt: string | null;
+  /** Pidió que se borraran sus datos y hay consentimientos que la ley obliga a conservar (LOPDGDD, art. 32). */
+  blockedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-export type HealthAnswers = Record<string, boolean>;
+// ── Consentimientos ─────────────────────────────────────────────────────────
 
-export interface Checks {
-  read: boolean;
-  privacy: boolean;
-  marketing: boolean;
-  images: boolean;
-}
+/**
+ * Estado de un consentimiento:
+ * pendiente (firmado, sin comprobar) → listo (comprobado: se puede empezar) → en_curso (faltan sesiones) → terminado.
+ * aplazado: el equipo decidió no empezar. revocado: la persona se echó atrás. anulado: se firmó por error.
+ */
+export const CONSENT_STATUSES = ['pendiente', 'aplazado', 'listo', 'en_curso', 'terminado', 'revocado', 'anulado'] as const;
+export type ConsentStatus = (typeof CONSENT_STATUSES)[number];
 
-export interface MinorData {
-  tutorName: string;
-  tutorDni: string;
-  relation: string;
-  maturityCert: boolean;
-}
-
-export interface Ink {
-  brand: string;
-  color: string;
-  lot: string;
-  expiry: string;
-  aemps: string;
-}
-
-export interface Annex {
-  inks: Ink[];
-  needles: string;
-  notes: string;
-  applicator: string;
-  updatedAt: string;
-}
-
-export interface Evidence {
-  signedAt: string;
-  ip: string;
-  userAgent: string;
-  consentVersion: string;
-  /** SHA-256 del JSON canónico de todo lo firmado. Nunca se recalcula. */
-  signHash: string;
-}
-
+/** Datos de un consentimiento para listados y rutas. Lo firmado, completo, está en su copia cifrada (SignedRecord). */
 export interface Consent {
   id: string;
   studioId: string;
   clientId: string;
-  createdAt: string;
+  /** Momento de la firma. */
+  signedAt: string;
+  /** 1: firmado antes de la versión 1.0 (su huella no se puede recalcular). 2: copia íntegra guardada. */
+  schema: 1 | 2;
+  status: ConsentStatus;
   service: ServiceKey;
   zone: string;
-  description: string;
   artist: string;
+  lang: Lang;
+  /** Nombre y documento tal como se firmaron. */
+  signerName: string;
+  signerDocument: string;
   ageAtSigning: number;
-  health: HealthAnswers;
-  healthNotes: string;
-  checks: Checks;
-  minor: MinorData | null;
-  signature: Signature;
-  tutorSignature: Signature | null;
-  annex: Annex | null;
-  /** Token para que la persona descargue su copia sin entrar al panel. */
-  publicToken: string;
-  evidence: Evidence;
-  pdfVersion: number;
-  pdfFile: string;
-  pdfHash: string;
+  /** Firma con representante: menor de edad o persona con apoyos. */
+  represented: 'menor' | 'apoyo' | null;
+  permissions: { marketing: boolean; images: boolean };
+  textsVersion: string;
+  /** SHA-256 de la copia firmada. Nunca se recalcula. */
+  signHash: string;
+}
+
+/** Hechos de un consentimiento después de la firma (AF-35): solo se añaden y van encadenados. */
+export const EVENT_KINDS = [
+  'firmado', 'comprobado', 'aplazado', 'sesion', 'sellado', 'copia_enviada', 'copia_descargada',
+  'revocado', 'anulado', 'imagenes_retiradas', 'reaccion', 'nota',
+] as const;
+export type EventKind = (typeof EVENT_KINDS)[number];
+
+export interface ConsentEvent {
+  seq: number;
+  kind: EventKind;
+  at: string;
+  userId: string | null;
+  userName: string;
+  /** Detalle, con claves en castellano: también sale en el expediente. */
+  data: Record<string, unknown>;
+}
+
+export type DocumentKind = 'firmado' | 'sellado' | 'justificante';
+
+/** PDF guardado. Una vez guardado no cambia. */
+export interface DocumentInfo {
+  name: string;
+  consentId: string;
+  kind: DocumentKind;
+  /** Justificantes: sesión y versión (una corrección crea otra versión). */
+  session: number | null;
+  version: number | null;
+  /** null en los PDF antiguos cuya huella no se guardó. */
+  sha256: string | null;
+  createdAt: string;
+}
+
+/** Producto utilizado: tinta, joya… Las columnas las decide el perfil. */
+export type Product = Record<ProductColumn, string>;
+
+/** Sesión realizada (AF-41). Corregirla crea otra versión: las anteriores se conservan. */
+export interface WorkSession {
+  consentId: string;
+  session: number;
+  version: number;
+  date: string;
+  applicator: string;
+  products: Product[];
+  fields: Array<{ clave: string; pregunta: string; respuesta: string }>;
+  notes: string;
+  /** Justificante entregado. null en las sesiones de la versión anterior. */
+  document: string | null;
+  createdAt: string;
+  createdBy: string;
+}
+
+/** Sello de tiempo de un consentimiento (AF-36). */
+export interface StampState {
+  consentId: string;
+  status: 'pendiente' | 'sellado' | 'error';
+  attempts: number;
+  stampedAt: string | null;
+  authority: string | null;
+  lastError: string | null;
 }
 
 export type MailStatus = 'simulado' | 'enviado' | 'error';
-export type MailKind = 'cumpleaños' | 'copia' | 'recuperacion' | 'invitacion';
+export type MailKind = 'cumpleaños' | 'copia' | 'justificante' | 'recuperacion' | 'invitacion';
 
 export interface Mail {
   id: string;
   studioId: string;
   /** null en correos que no van a un cliente (recuperación, invitación). */
   clientId: string | null;
-  /** Consentimiento al que va ligado (copia al cliente). */
+  /** Consentimiento al que va ligado (copia y justificante). */
   consentId?: string | null;
   kind: MailKind;
   manual: boolean;
@@ -196,7 +258,7 @@ export interface Mail {
   error?: string;
 }
 
-/** Enlace de un solo consentimiento para que el cliente descargue su copia (AF-16). */
+/** Enlace de un solo consentimiento para que el cliente vea sus documentos (AF-16). */
 export interface CopyLink {
   tokenHash: string;
   studioId: string;

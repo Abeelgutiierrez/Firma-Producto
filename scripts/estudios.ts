@@ -1,8 +1,8 @@
 // Alta y baja de estudios por ANAX (AF-32). Guía completa: docs/estudios.md.
 //   npm run estudio -- lista
 //   npm run estudio -- alta --nombre "…" --slug … --responsable "…" --correo-responsable … [--color #…] [--logo fichero.png]
-//                          [--servicios tatuaje,piercing] [--artistas "A,B"] [--ciudad …] [--direccion …] [--cif …]
-//                          [--telefono …] [--correo-estudio …]
+//                          [--servicios tatuaje,piercing] [--artistas "A,B"] [--titular "…"] [--cif …] [--autorizacion …]
+//                          [--ciudad …] [--direccion …] [--telefono …] [--correo-estudio …]
 //   npm run estudio -- invitar --slug …                       (reenvía la invitación del dueño)
 //   npm run estudio -- activar --slug … --contrato-version … --aceptado-por "…" [--fecha AAAA-MM-DD]
 //   npm run estudio -- qr --slug … --salida qr.svg            (QR imprimible del formulario)
@@ -18,11 +18,13 @@ import { mailerFor } from '../src/domain/mailer.js';
 import { qrSvg } from '../src/domain/qr.js';
 import { activateStudio, closeStudio, createStudio, deleteStudio, exportStudio, INVITE_DAYS, sendInvite } from '../src/domain/studios.js';
 import { DbSessions } from '../src/http/sessions.js';
+import { activeProfile } from '../src/profile/active.js';
 import { openStore } from '../src/storage/open-store.js';
 
 const OPTIONS = {
   nombre: { type: 'string' }, slug: { type: 'string' }, responsable: { type: 'string' }, 'correo-responsable': { type: 'string' },
   color: { type: 'string' }, logo: { type: 'string' }, servicios: { type: 'string' }, artistas: { type: 'string' },
+  titular: { type: 'string' }, autorizacion: { type: 'string' },
   ciudad: { type: 'string' }, direccion: { type: 'string' }, cif: { type: 'string' }, telefono: { type: 'string' },
   'correo-estudio': { type: 'string' }, 'contrato-version': { type: 'string' }, 'aceptado-por': { type: 'string' },
   fecha: { type: 'string' }, salida: { type: 'string' }, carpeta: { type: 'string' }, confirmar: { type: 'string' },
@@ -42,7 +44,8 @@ async function main(): Promise<void> {
   if (config.demo) fail('Con DEMO_DATA=true esto sería la demo: el alta de estudios reales se hace en el entorno de producción.');
   const { db, store, pdfs } = await openStore(config);
   const mailer = mailerFor(config);
-  const deps = { store, mailer, baseUrl: baseUrl(config) };
+  const profile = activeProfile(config.brandDir);
+  const deps = { store, mailer, profile, baseUrl: baseUrl(config) };
   const studioOf = async () => (await store.studioBySlug(v.slug ?? '')) ?? fail(`No hay ningún estudio con la dirección «${v.slug ?? ''}».`);
   try {
     if (cmd === 'lista') {
@@ -54,6 +57,7 @@ async function main(): Promise<void> {
         name: v.nombre ?? '', slug: v.slug ?? '', ownerName: v.responsable ?? '', ownerEmail: v['correo-responsable'] ?? '',
         ...(v.color ? { color: v.color } : {}), ...(v.logo ? { logoFile: v.logo } : {}),
         ...(v.servicios ? { services: list(v.servicios) ?? [] } : {}), ...(v.artistas ? { artists: list(v.artistas) ?? [] } : {}),
+        legalName: v.titular ?? '', authorization: v.autorizacion ?? '',
         city: v.ciudad ?? '', address: v.direccion ?? '', cif: v.cif ?? '', phone: v.telefono ?? '', email: v['correo-estudio'] ?? '',
       });
       if ('errors' in r) fail(Object.values(r.errors).join('\n  '));
@@ -87,8 +91,8 @@ async function main(): Promise<void> {
     } else if (cmd === 'exportar') {
       const studio = await studioOf();
       if (!v.carpeta) fail('Indica la carpeta de destino con --carpeta.');
-      const r = await exportStudio(store, pdfs, studio, v.carpeta);
-      console.log(`✔ Exportados ${r.clients} clientes, ${r.consents} consentimientos y ${r.pdfs} PDFs en ${v.carpeta}.`);
+      const r = await exportStudio({ store, pdfs }, studio, v.carpeta);
+      console.log(`✔ Exportados ${r.clients} clientes y ${r.consents} consentimientos (${r.files} ficheros) en ${v.carpeta}.`);
       console.log('  Contiene datos de salud: entrégalo por un canal seguro y borra la carpeta después.');
     } else if (cmd === 'borrar') {
       const studio = await studioOf();

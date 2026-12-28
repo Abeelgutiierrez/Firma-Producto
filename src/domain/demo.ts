@@ -1,10 +1,16 @@
-// Reconocer los estudios de la demo. Los datos ficticios están en scripts/seed.ts; aquí solo sus direcciones,
+// Reconocer los estudios de la demo. Los datos ficticios están en scripts/seed.ts; aquí solo cómo distinguirlos,
 // para que producción pueda negarse a arrancar con ellos sin cargar la demo.
 import type { Store } from '../storage/store.js';
+import type { Studio } from './types.js';
 
-export const DEMO_SLUGS = ['aguja-fina', 'lumiere-estetica'];
+/** Los estudios de la demo llevan esta marca en su id: su dirección puede ser la misma que la del negocio real. */
+export const DEMO_ID = 'st_demo';
+/** Direcciones de los que se cargaron antes de la versión 1.0, sin la marca. */
+const OLD_SLUGS = ['aguja-fina', 'lumiere-estetica'];
+
+export const isDemoStudio = (s: Pick<Studio, 'id' | 'slug'>): boolean => s.id.startsWith(DEMO_ID) || OLD_SLUGS.includes(s.slug);
 
 /** Estudios de la demo presentes. Fuera del modo demo, la app no arranca si hay alguno. */
 export async function demoStudiosPresent(store: Store): Promise<string[]> {
-  return (await store.listStudios()).filter((s) => DEMO_SLUGS.includes(s.slug)).map((s) => s.slug);
+  return (await store.listStudios()).filter(isDemoStudio).map((s) => s.slug);
 }

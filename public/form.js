@@ -1,245 +1,363 @@
-/* Formulario de consentimiento por pasos (móvil primero). */
-(function () {
+/* Formulario de consentimiento: cinco pasos en la misma página. Aquí solo se avisa pronto de lo que falta:
+   el servidor vuelve a comprobarlo todo. Nada sale del dispositivo hasta que la persona firma. */
+(() => {
   'use strict';
-  var CFG = JSON.parse(document.getElementById('consent-config').textContent);
-  var form = document.getElementById('consent-form');
-  var steps = Array.prototype.slice.call(form.querySelectorAll('.step'));
-  var bars = form.querySelectorAll('.progress i');
-  var btnNext = document.getElementById('next');
-  var btnPrev = document.getElementById('prev');
-  var current = 0;
-  var pads = {};
+  const CFG = JSON.parse(document.getElementById('config').textContent);
+  const E = CFG.errors;
+  const form = document.getElementById('consent');
+  const steps = [...form.querySelectorAll('.step')];
+  const last = steps.length - 1;
+  const next = document.getElementById('next');
+  const back = document.getElementById('back');
+  const failed = document.getElementById('failed');
+  const progress = document.getElementById('progress');
+  const DRAFT = 'firma-borrador';
+  const start = `/s/${CFG.slug}${CFG.kiosk ? '?modo=mostrador' : ''}`;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let pads = null;
+  let current = 0;
+  let ordered = null;
 
-  var STEP_OF = function (field) {
-    if (/^(firstName|lastName|dni|birthDate|phone|email|address|minor\.)/.test(field)) return 0;
-    if (/^(service|artist|zone|description)$/.test(field)) return 1;
-    if (/^(health\.|healthNotes)/.test(field)) return 2;
-    if (/^checks\./.test(field)) return 3;
-    return 4;
-  };
+  // ── Leer el formulario ──────────────────────────────────────────────────
+  const service = () => form.querySelector('input[name="service"]:checked')?.value ?? '';
+  const block = () => form.querySelector(`.service-fields[data-service="${service()}"]`);
+  const find = (name) => block()?.querySelector(`[name="${name}"]`) ?? form.querySelector(`[name="${name}"]`);
+  const val = (name) => (find(name)?.value ?? '').trim();
+  const on = (name) => find(name)?.checked === true;
+  const answer = (key) => form.querySelector(`input[name="health.${key}"]:checked`)?.value ?? null;
+  const questions = () => CFG.services[service()]?.health ?? [];
 
-  function $(name) { return form.elements[name]; }
-  function val(name) { var el = $(name); return el ? String(el.value || '').trim() : ''; }
-
+  function birthDate() {
+    const [d, m, y] = ['birthDay', 'birthMonth', 'birthYear'].map((n) => Number(val(n)));
+    const date = new Date(y, m - 1, d);
+    if (!(y > 1900) || date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) return '';
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
   function age() {
-    var v = val('birthDate');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
-    var b = new Date(v + 'T00:00:00');
-    var t = new Date();
-    var a = t.getFullYear() - b.getFullYear();
-    var m = t.getMonth() - b.getMonth();
-    if (m < 0 || (m === 0 && t.getDate() < b.getDate())) a--;
-    return a;
+    const [y, m, d] = birthDate().split('-').map(Number);
+    if (!y) return null;
+    const t = new Date();
+    const before = t.getMonth() + 1 < m || (t.getMonth() + 1 === m && t.getDate() < d);
+    return t.getFullYear() - y - (before ? 1 : 0);
   }
-  function isMinor() { var a = age(); return a !== null && a >= 0 && a < 18; }
+  /** Por qué firma otra persona con ella: es menor de edad, necesita apoyos o nada. */
+  function reason() {
+    const a = age();
+    return a !== null && a >= 0 && a < 18 ? 'menor' : on('supported') ? 'apoyo' : null;
+  }
+  const fullName = () => `${val('firstName')} ${val('lastName')}`.trim();
 
-  function setError(field, msg) {
-    var box = form.querySelector('[data-field="' + field + '"]');
-    if (!box) return;
-    box.classList.toggle('has-error', !!msg);
-    var e = box.querySelector('.err');
-    if (e) e.textContent = msg || '';
-  }
-  function clearErrors(stepIdx) {
-    var scope = stepIdx === undefined ? form : steps[stepIdx];
-    Array.prototype.forEach.call(scope.querySelectorAll('.has-error'), function (el) { el.classList.remove('has-error'); });
-  }
-
-  function radio(name) {
-    var el = form.querySelector('input[name="' + name + '"]:checked');
-    return el ? el.value : null;
+  // ── Comprobar ───────────────────────────────────────────────────────────
+  const clean = (v) => v.toUpperCase().replace(/[\s.\-_/]/g, '');
+  function documentError(type, value) {
+    const doc = clean(value);
+    if (type === 'otro') return /^[A-Z0-9]{5,20}$/.test(doc) ? null : E.documentOther;
+    const m = /^([XYZ]?)(\d{7,8})([A-Z])$/.exec(doc);
+    const ok = m && m[2].length === (m[1] ? 7 : 8) && 'TRWAGMYFPDXBNJZSQVHLCKE'[Number((m[1] ? 'XYZ'.indexOf(m[1]) : '') + m[2]) % 23] === m[3];
+    return ok ? null : E.documentDni;
   }
 
-  function anyYes() {
-    return CFG.questions.some(function (k) { return radio('h_' + k) === 'si'; });
-  }
-
-  // ---------- Validación por paso ----------
-  function validateStep(i) {
-    clearErrors(i);
-    var errs = {};
-    if (i === 0) {
-      if (!val('firstName')) errs.firstName = 'Indica tu nombre';
-      if (!val('lastName')) errs.lastName = 'Indica tus apellidos';
-      if (val('dni').replace(/[\s-]/g, '').length < 6) errs.dni = 'Documento no válido';
-      var a = age();
-      if (a === null || a < 0 || a > 110) errs.birthDate = 'Fecha de nacimiento no válida';
-      if (val('phone').replace(/\D/g, '').length < 9) errs.phone = 'Teléfono no válido';
-      if (val('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val('email'))) errs.email = 'Correo no válido';
-      if (isMinor()) {
-        if (!val('tutorName')) errs['minor.tutorName'] = 'Indica el nombre del representante legal';
-        if (val('tutorDni').replace(/[\s-]/g, '').length < 6) errs['minor.tutorDni'] = 'Documento no válido';
-        if (!val('relation')) errs['minor.relation'] = 'Indica la relación';
-        if (a < 16 && !$('maturityCert').checked) errs['minor.maturityCert'] = 'Los menores de 16 años deben aportar el certificado de madurez';
+  const CHECKS = [
+    (err) => {
+      if (!val('firstName')) err.firstName = E.firstName;
+      if (!val('lastName')) err.lastName = E.lastName;
+      err.document = documentError(val('documentType'), val('document'));
+      const a = age();
+      if (a === null || a < 0 || a > 115) err.birthDate = E.birthDate;
+      if (val('phone').replace(/\D/g, '').length < 9) err.phone = E.phone;
+      if (val('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val('email'))) err.email = E.email;
+      const why = reason();
+      if (!why) return;
+      if (val('g_name').split(/\s+/).length < 2) err['guardian.name'] = E.guardianName;
+      if (!val('g_relation')) err['guardian.relation'] = E.relation;
+      err['guardian.document'] = documentError(val('g_documentType'), val('g_document'))
+        ?? (clean(val('g_document')) === clean(val('document')) ? E.guardianSame : null);
+      if (why === 'menor' && a < 16 && !on('g_maturityCert')) err['guardian.maturityCert'] = E.maturityCert;
+    },
+    (err) => {
+      const s = CFG.services[service()];
+      if (!s) err.service = E.service;
+      else if (age() !== null && age() < s.minAge) err.service = s.tooYoung;
+      if (CFG.artist === null && !val('artist')) err.artist = E.artist;
+      if (!s) return;
+      if (!val('zone')) err.zone = E.zone;
+      if (s.description && !val('description')) err.description = E.description;
+      for (const f of s.fields) if (!val(`fields.${f}`)) err[`fields.${f}`] = E.field;
+    },
+    (err) => {
+      for (const q of questions()) {
+        if (!answer(q)) err[`health.${q}`] = E.health;
+        else if (answer(q) === 'si' && !val(`details.${q}`)) err[`details.${q}`] = E.healthDetail;
       }
+    },
+    () => {},
+    (err) => {
+      if (!on('c_read')) err['checks.read'] = E.read;
+      if (!on('c_privacy')) err['checks.privacy'] = E.privacy;
+      if (on('c_marketing') && !val('email')) err['checks.marketing'] = E.emailForMarketing;
+      if (pads.signature.isEmpty()) err.signature = E.signature;
+      if (reason() && pads.guardianSignature.isEmpty()) err.guardianSignature = E.guardianSignature;
+    },
+  ];
+  function errorsIn(step) {
+    const err = {};
+    CHECKS[step](err);
+    return Object.fromEntries(Object.entries(err).filter(([, message]) => message));
+  }
+
+  const own = (box, selector) => [...box.querySelectorAll(selector)].filter((x) => x.closest('[data-field]') === box);
+  function setError(box, message) {
+    const p = own(box, '.error')[0];
+    if (!p) return;
+    p.textContent = message ?? '';
+    p.hidden = !message;
+    box.classList.toggle('bad', Boolean(message));
+    for (const c of own(box, 'input,select,textarea')) {
+      if (message) c.setAttribute('aria-invalid', 'true');
+      else c.removeAttribute('aria-invalid');
     }
-    if (i === 1) {
-      if (!radio('service')) errs.service = 'Elige un servicio';
-      if (!val('artist')) errs.artist = 'Elige el aplicador';
-      if (!val('zone')) errs.zone = 'Indica la zona del cuerpo';
+  }
+  function showErrors(step, errors) {
+    for (const box of steps[step].querySelectorAll('[data-field]')) setError(box, box.closest('[hidden]') ? null : errors[box.dataset.field]);
+    const first = [...steps[step].querySelectorAll('.bad')].find((b) => !b.closest('[hidden]'));
+    if (!first) return;
+    first.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+    own(first, 'input:not([disabled]),select,textarea')[0]?.focus({ preventScroll: true });
+  }
+
+  // ── Enseñar solo lo que toca ────────────────────────────────────────────
+  function sync() {
+    const key = service();
+    const why = reason();
+    const a = age();
+    for (const x of form.querySelectorAll('[data-service]')) x.hidden = x.dataset.service !== key;
+    for (const x of form.querySelectorAll('[data-minors]')) x.hidden = why !== 'menor';
+
+    for (const radio of form.querySelectorAll('input[name="service"]')) {
+      const young = a !== null && a < CFG.services[radio.value].minAge;
+      radio.disabled = young;
+      if (young && radio.checked) radio.checked = false;
+      const note = radio.closest('label').querySelector('.too-young');
+      if (note) note.hidden = !young;
     }
-    if (i === 2) {
-      CFG.questions.forEach(function (k) { if (!radio('h_' + k)) errs['health.' + k] = 'Responde a esta pregunta'; });
-      if (anyYes() && !val('healthNotes')) errs.healthNotes = 'Explica brevemente los detalles';
+
+    // Las preguntas de salud, en el orden de este servicio. Solo se mueven al cambiar de servicio: hacerlo mientras
+    // se contestan quitaría el foco y movería la página.
+    const body = steps[2].querySelector('.step-body');
+    const wanted = questions();
+    if (key !== ordered) {
+      for (const q of body.querySelectorAll('.question')) q.hidden = !wanted.includes(q.dataset.question);
+      for (const k of wanted) body.append(body.querySelector(`[data-question="${k}"]`));
+      ordered = key;
     }
-    if (i === 3) {
-      if (!$('c_read').checked) errs['checks.read'] = 'Debes confirmar que has leído la información';
-      if (!$('c_privacy').checked) errs['checks.privacy'] = 'Necesitamos tu aceptación para continuar';
-      if ($('c_marketing').checked && !val('email')) {
-        errs['checks.marketing'] = 'Para enviarte el regalo necesitamos tu correo: vuelve al paso 1 para añadirlo o desmarca esta casilla.';
+    for (const k of wanted) body.querySelector(`[data-question="${k}"] .detail`).hidden = answer(k) !== 'si';
+
+    const supported = form.querySelector('[data-field="supported"]');
+    if (supported) supported.hidden = why === 'menor';
+    document.getElementById('guardian').hidden = !why;
+    if (why) {
+      const g = CFG.guardian[why];
+      document.getElementById('guardian-title').textContent = g.title;
+      document.getElementById('guardian-lead').textContent = g.lead;
+      const relation = find('g_relation');
+      if (relation.dataset.reason !== why) {
+        while (relation.options.length > 1) relation.remove(1);
+        for (const r of g.relations) relation.add(new Option(r, r));
+        relation.dataset.reason = why;
       }
+      form.querySelector('[data-field="guardian.maturityCert"]').hidden = !(why === 'menor' && a < 16);
     }
-    if (i === 4) {
-      if (pads.main.isEmpty()) errs.signature = 'Falta tu firma';
-      if (isMinor() && pads.tutor.isEmpty()) errs.tutorSignature = 'Falta la firma del representante legal';
+    document.getElementById('guardian-signature').hidden = !why;
+    document.getElementById('guardianSignature-label').textContent = CFG.text.theirs.replace('{name}', val('g_name')).trim();
+
+    const person = (name, doc) => [name, clean(doc)].filter(Boolean).join(', ');
+    const sum = { you: person(fullName(), val('document')), guardian: why ? person(val('g_name'), val('g_document')) : '', service: CFG.services[key]?.label ?? '', zone: val('zone'), artist: CFG.artist ?? val('artist') };
+    for (const [k, v] of Object.entries(sum)) form.querySelector(`[data-sum="${k}"]`).textContent = v;
+    form.querySelector('[data-sum="guardian"]').parentElement.hidden = !why;
+  }
+
+  function show(step, focus = true) {
+    // Si vuelve atrás después de firmar, puede cambiar lo que firmó: la firma se borra.
+    if (current === last && step !== last && pads) for (const p of Object.values(pads)) p.clear();
+    current = step;
+    sync();
+    steps.forEach((s, i) => { s.hidden = i !== step; });
+    progress.textContent = CFG.steps[step];
+    document.querySelector('.progress .stroke').style.setProperty('--done', `${((step + 1) / steps.length) * 100}%`);
+    // El nombre del documento se lee al empezar; en los demás pasos basta con que lo diga el lector de pantalla.
+    document.querySelector('.form-title').classList.toggle('sr', step > 0);
+    back.hidden = step === 0;
+    next.textContent = step === last ? CFG.text.submit : CFG.text.next;
+    failed.hidden = true;
+    if (step === last) {
+      pads ??= Object.fromEntries(['signature', 'guardianSignature'].map((k) => [k, new window.SignaturePad(
+        document.getElementById(`${k}-pad`), () => setError(form.querySelector(`[data-field="${k}"]`), null))]));
+      for (const p of Object.values(pads)) p.resize();
     }
-    Object.keys(errs).forEach(function (k) { if (k[0] !== '_') setError(k, errs[k]); });
-    var first = steps[i].querySelector('.has-error');
-    if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    return Object.keys(errs).length === 0;
+    if (!focus) return;
+    window.scrollTo(0, 0);
+    document.getElementById(`step-${step}`).focus({ preventScroll: true });
   }
 
-  // ---------- Contenido dinámico ----------
-  function renderInfo() {
-    var svc = radio('service') || Object.keys(CFG.info)[0];
-    var doc = document.getElementById('info-doc');
-    doc.innerHTML = '';
-    CFG.info[svc].forEach(function (s) {
-      var h = document.createElement('h3'); h.textContent = s.title;
-      var p = document.createElement('p'); p.textContent = s.text;
-      doc.appendChild(h); doc.appendChild(p);
-    });
-    var decl = document.getElementById('decl-text');
-    decl.innerHTML = '';
-    CFG.decl[svc].forEach(function (d, i) {
-      var div = document.createElement('div');
-      div.textContent = d;
-      if (i) div.style.marginTop = '6px';
-      decl.appendChild(div);
-    });
+  /** Cada paso es una entrada del historial: el botón «atrás» del móvil vuelve al paso anterior, no sale del formulario. */
+  function go(step) {
+    history.pushState({ step }, '');
+    show(step);
   }
 
-  function syncMinor() {
-    var minor = isMinor();
-    var a = age();
-    document.getElementById('minor-box').classList.toggle('hidden', !minor);
-    document.getElementById('maturity-box').classList.toggle('hidden', !(minor && a < 16));
-    document.getElementById('tutor-sig').classList.toggle('hidden', !minor);
-    var name = (val('firstName') + ' ' + val('lastName')).trim();
-    document.getElementById('sig-label').textContent = name ? 'Firma de ' + name : 'Tu firma';
-    document.getElementById('sign-lead').textContent = minor
-      ? 'Firma con el dedo y pide a tu padre, madre o tutor que firme debajo.'
-      : 'Firma con el dedo dentro del recuadro.';
-  }
-
-  function show(i) {
-    steps[current].classList.add('hidden');
-    current = i;
-    steps[i].classList.remove('hidden');
-    Array.prototype.forEach.call(bars, function (b, j) { b.classList.toggle('on', j <= i); });
-    btnPrev.classList.toggle('hidden', i === 0);
-    btnNext.textContent = i === steps.length - 1 ? 'Firmar y enviar' : 'Continuar';
-    if (i === 3) renderInfo();
-    if (i === 4) {
-      syncMinor();
-      document.getElementById('sig-date').textContent = new Date().toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' });
-      if (!pads.main) {
-        pads.main = new window.SignaturePad(document.getElementById('pad-main'), function () { setError('signature', ''); });
-        pads.tutor = new window.SignaturePad(document.getElementById('pad-tutor'), function () { setError('tutorSignature', ''); });
-      }
-      pads.main.resize();
-      pads.tutor.resize();
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  // ---------- Envío ----------
+  // ── Enviar ──────────────────────────────────────────────────────────────
   function payload() {
-    var health = {};
-    CFG.questions.forEach(function (k) { health[k] = radio('h_' + k) === 'si'; });
-    var data = {
-      firstName: val('firstName'), lastName: val('lastName'), dni: val('dni'), birthDate: val('birthDate'),
-      phone: val('phone'), email: val('email'), address: val('address'),
-      service: radio('service'), artist: val('artist'), zone: val('zone'), description: val('description'),
-      health: health, healthNotes: anyYes() ? val('healthNotes') : '',
-      checks: { read: $('c_read').checked, privacy: $('c_privacy').checked, marketing: $('c_marketing').checked, images: $('c_images').checked },
-      signature: pads.main.toData(),
+    const why = reason();
+    const keys = questions();
+    const extra = [...(block()?.querySelectorAll('[name^="fields."]') ?? [])];
+    return {
+      lang: CFG.lang, kiosk: CFG.kiosk,
+      firstName: val('firstName'), lastName: val('lastName'), documentType: val('documentType'), document: val('document'),
+      birthDate: birthDate(), phone: val('phone'), email: val('email'), address: val('address'),
+      supported: why === 'apoyo',
+      ...(why ? { guardian: { name: val('g_name'), documentType: val('g_documentType'), document: val('g_document'), relation: val('g_relation'), maturityCert: on('g_maturityCert') } } : {}),
+      service: service(), artist: CFG.artist ?? val('artist'), zone: val('zone'), description: val('description'),
+      fields: Object.fromEntries(extra.map((f) => [f.name.slice(7), f.value.trim()])),
+      health: Object.fromEntries(keys.map((k) => [k, answer(k) === 'si' ? true : answer(k) === 'no' ? false : null])),
+      details: Object.fromEntries(keys.filter((k) => answer(k) === 'si').map((k) => [k, val(`details.${k}`)])),
+      checks: { read: on('c_read'), privacy: on('c_privacy'), marketing: on('c_marketing'), images: on('c_images') },
+      signature: pads.signature.toData(),
+      ...(why ? { guardianSignature: pads.guardianSignature.toData() } : {}),
     };
-    if (isMinor()) {
-      data.minor = { tutorName: val('tutorName'), tutorDni: val('tutorDni'), relation: val('relation'), maturityCert: $('maturityCert').checked };
-      data.tutorSignature = pads.tutor.toData();
-    }
-    return data;
   }
 
-  function submit() {
-    var errBox = document.getElementById('submit-error');
-    errBox.classList.add('hidden');
-    btnNext.disabled = true;
-    btnNext.textContent = 'Generando tu consentimiento…';
-    fetch('/api/s/' + encodeURIComponent(CFG.slug) + '/consents', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload()),
-    }).then(function (res) {
-      return res.json().then(function (body) { return { ok: res.ok, body: body }; });
-    }).then(function (r) {
-      if (r.ok && r.body.redirect) {
-        window.location.href = r.body.redirect;
-        return;
-      }
-      var errors = (r.body && r.body.errors) || {};
-      var keys = Object.keys(errors);
-      if (keys.length) {
-        clearErrors();
-        keys.forEach(function (k) { setError(k, errors[k]); });
-        var target = Math.min.apply(null, keys.map(STEP_OF));
-        if (target !== current) show(target);
-      } else {
-        errBox.textContent = (r.body && r.body.error) || 'No se ha podido enviar. Inténtalo de nuevo.';
-        errBox.classList.remove('hidden');
-      }
-      btnNext.disabled = false;
-      btnNext.textContent = current === steps.length - 1 ? 'Firmar y enviar' : 'Continuar';
-    }).catch(function () {
-      errBox.textContent = 'Sin conexión con el estudio. Comprueba la Wi‑Fi e inténtalo de nuevo.';
-      errBox.classList.remove('hidden');
-      btnNext.disabled = false;
-      btnNext.textContent = 'Firmar y enviar';
-    });
+  function fail(message) {
+    failed.textContent = message;
+    failed.hidden = false;
+    next.disabled = false;
+    next.textContent = CFG.text.submit;
+  }
+  /** Lleva al primer paso con errores y los enseña. */
+  function review(errors) {
+    const fields = Object.keys(errors);
+    const step = steps.findIndex((s) => [...s.querySelectorAll('[data-field]')].some((b) => fields.includes(b.dataset.field)));
+    if (step === -1) return fail(CFG.text.other);
+    next.disabled = false;
+    if (step !== current) go(step);
+    showErrors(step, errors);
+    failed.textContent = CFG.text.review;
+    failed.hidden = false;
   }
 
-  // ---------- Eventos ----------
-  btnNext.addEventListener('click', function () {
-    if (!validateStep(current)) return;
-    if (current === steps.length - 1) submit();
-    else show(current + 1);
-  });
-  btnPrev.addEventListener('click', function () { if (current > 0) show(current - 1); });
-  form.addEventListener('submit', function (e) { e.preventDefault(); });
-  form.addEventListener('input', function (e) {
-    var box = e.target.closest('[data-field]');
-    if (box) box.classList.remove('has-error');
-    if (e.target.name === 'birthDate' || e.target.name === 'firstName' || e.target.name === 'lastName') syncMinor();
-  });
-  form.addEventListener('change', function (e) {
-    if (/^h_/.test(e.target.name)) {
-      document.getElementById('notes-box').classList.toggle('hidden', !anyYes());
-      var box = e.target.closest('[data-field]');
-      if (box) box.classList.remove('has-error');
+  async function submit() {
+    for (let i = 0; i < last; i++) {
+      const errors = errorsIn(i);
+      if (Object.keys(errors).length) return review(errors);
     }
-    if (e.target.name === 'birthDate') syncMinor();
-  });
-  Array.prototype.forEach.call(form.querySelectorAll('[data-clear]'), function (b) {
-    b.addEventListener('click', function () {
-      var key = b.getAttribute('data-clear') === 'pad-main' ? 'main' : 'tutor';
-      if (pads[key]) pads[key].clear();
-    });
-  });
-  // Evita que Enter en un campo envíe el formulario por accidente
-  form.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); btnNext.click(); }
-  });
+    next.disabled = true;
+    next.textContent = CFG.text.sending;
+    let res;
+    let body;
+    try {
+      res = await fetch(`/api/s/${CFG.slug}/consents`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()) });
+      body = await res.json();
+    } catch {
+      // Sin conexión, o la respuesta se ha perdido a medias. Se puede repetir: el servidor reconoce el mismo envío.
+      return fail(CFG.text.network);
+    }
+    if (res.ok) return location.replace(body.redirect);
+    if (body.errors) return review(body.errors);
+    return fail(res.status === 429 ? CFG.text.tooMany : CFG.text.other);
+  }
 
-  show(0);
+  next.addEventListener('click', () => {
+    const errors = errorsIn(current);
+    showErrors(current, errors);
+    if (Object.keys(errors).length) return;
+    if (current === last) submit();
+    else go(current + 1);
+  });
+  back.addEventListener('click', () => history.back());
+  window.addEventListener('popstate', (e) => show(Math.min(e.state?.step ?? 0, last)));
+
+  form.addEventListener('submit', (e) => e.preventDefault());
+  form.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !e.target.matches('input:not([type="checkbox"],[type="radio"])')) return;
+    e.preventDefault();
+    next.click();
+  });
+  for (const type of ['input', 'change']) {
+    form.addEventListener(type, (e) => {
+      const box = e.target.closest('[data-field]');
+      if (box?.classList.contains('bad')) setError(box, null);
+      sync();
+    });
+  }
+  for (const b of form.querySelectorAll('[data-clear]')) b.addEventListener('click', () => pads[b.dataset.clear].clear());
+
+  // ── Cambiar de idioma sin perder lo escrito ─────────────────────────────
+  // Se guarda un instante en la pestaña y se borra al cargar la página en el otro idioma. Lo que se acepta y la
+  // firma no se guardan: hay que leerlos en el idioma nuevo.
+  const saved = () => [...form.elements].filter((x) => x.id && !x.id.startsWith('checks.') && x.type !== 'button');
+  const radios = () => [...form.querySelectorAll('input[type="radio"]')];
+  for (const a of document.querySelectorAll('.langs a')) {
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      const fields = saved().map((x) => [x.id, x.type === 'checkbox' ? x.checked : x.tagName === 'SELECT' ? x.selectedIndex : x.value]);
+      sessionStorage.setItem(DRAFT, JSON.stringify({ step: current, fields, radios: radios().filter((r) => r.checked).map((r) => [r.name, r.value]) }));
+      location.replace(a.href);
+    });
+  }
+  function restore() {
+    const text = sessionStorage.getItem(DRAFT);
+    sessionStorage.removeItem(DRAFT);
+    if (!text) return 0;
+    const draft = JSON.parse(text);
+    const fill = () => {
+      const chosen = new Map(draft.radios);
+      for (const r of radios()) if (chosen.get(r.name) === r.value) r.checked = true;
+      const values = new Map(draft.fields);
+      for (const x of saved()) {
+        const v = values.get(x.id);
+        if (v === undefined) continue;
+        if (x.type === 'checkbox') x.checked = v;
+        else if (x.tagName === 'SELECT') x.selectedIndex = v;
+        else x.value = v;
+      }
+    };
+    fill();
+    sync();
+    fill(); // las relaciones de quien representa solo existen después de saber la edad
+    return Math.min(draft.step, last);
+  }
+
+  // ── Tableta del mostrador: si nadie la toca, se borra lo escrito ────────
+  function watchIdle() {
+    const dialog = document.getElementById('idle');
+    const text = document.getElementById('idle-text');
+    let seen = Date.now();
+    let touched = false;
+    for (const type of ['pointerdown', 'keydown', 'input', 'scroll']) {
+      addEventListener(type, () => { touched = true; if (!dialog.open) seen = Date.now(); }, { passive: true, capture: true });
+    }
+    const stay = () => { seen = Date.now(); if (dialog.open) dialog.close(); };
+    dialog.querySelector('button').addEventListener('click', stay);
+    dialog.addEventListener('cancel', stay);
+    setInterval(() => {
+      if (!touched) return;
+      const left = Math.ceil(CFG.idle - (Date.now() - seen) / 1000);
+      if (left <= 0) {
+        form.reset();
+        location.replace(start);
+      } else if (left <= 30) {
+        text.textContent = CFG.text.idle.replace('{n}', left);
+        if (!dialog.open) dialog.showModal();
+      }
+    }, 1000);
+  }
+
+  // Si el navegador recupera la página de su memoria, no debe enseñar lo que escribió otra persona.
+  addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+
+  form.hidden = false;
+  const first = restore();
+  history.replaceState({ step: 0 }, '');
+  for (let i = 1; i <= first; i++) history.pushState({ step: i }, '');
+  show(first, first > 0);
+  if (CFG.kiosk) watchIdle();
 })();

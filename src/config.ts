@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { Operator } from './catalogue/legal.js';
 import type { RetentionPolicy } from './storage/retention.js';
 import { parseRetention } from './storage/retention.js';
 
@@ -12,6 +13,8 @@ export interface Config {
   publicUrl: string;
   dataDir: string;
   publicDir: string;
+  /** Ficheros de la marca del negocio (logo, tipografías, imágenes). */
+  brandDir: string;
   /** Modo demo: carga los datos ficticios si no hay datos y muestra las pistas de la demo. */
   demo: boolean;
   /** Postgres. Vacía: PGlite en DATA_DIR/pglite (solo desarrollo y demo; en producción es obligatoria). */
@@ -31,8 +34,12 @@ export interface Config {
   alertWebhookUrl: string;
   /** Nombre del entorno en los avisos (producción, pruebas…). */
   environment: string;
+  /** Autoridad de sellado de tiempo (AF-36). Sin dirección: los consentimientos no llevan sello. Ver docs/sello-de-tiempo.md. */
+  tsa: { url: string; user: string; password: string; trust: string[]; intervalSeconds: number };
   /** Plazos de conservación (AF-25), de RETENTION. Sin definir: solo se limpia lo técnico caducado. */
   retention: RetentionPolicy;
+  /** Empresa que presta el programa: sale en los avisos de privacidad y legales (AF-26). */
+  operator: Operator;
 }
 
 /** Carga un fichero .env sencillo sin pisar variables ya definidas. */
@@ -46,6 +53,14 @@ export function loadEnvFile(file: string): void {
   }
 }
 
+/** Huellas SHA-256 separadas por comas, con o sin «:». Lanza un error si alguna no lo es, para no arrancar sin control. */
+function parseFingerprints(text: string | undefined): string[] {
+  return (text ?? '').split(',').map((f) => f.trim().replaceAll(':', '').toLowerCase()).filter(Boolean).map((f) => {
+    if (!/^[0-9a-f]{64}$/.test(f)) throw new Error('TSA_TRUST: cada huella SHA-256 tiene 64 cifras hexadecimales.');
+    return f;
+  });
+}
+
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const cwd = process.cwd();
   return {
@@ -54,6 +69,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     publicUrl: (env.PUBLIC_URL || '').replace(/\/$/, ''),
     dataDir: path.resolve(cwd, env.DATA_DIR || 'data'),
     publicDir: path.resolve(cwd, env.PUBLIC_DIR || 'public'),
+    brandDir: path.resolve(cwd, env.BRAND_DIR || 'negocio/marca'),
     demo: env.DEMO_DATA === 'true',
     databaseUrl: env.DATABASE_URL || '',
     dataKeys: env.DATA_KEYS || '',
@@ -64,7 +80,12 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     mailFromName: env.MAIL_FROM_NAME || 'ANAX Firma',
     alertEmail: env.ALERT_EMAIL || '',
     alertWebhookUrl: env.ALERT_WEBHOOK_URL || '',
+    tsa: {
+      url: env.TSA_URL || '', user: env.TSA_USER || '', password: env.TSA_PASSWORD || '',
+      trust: parseFingerprints(env.TSA_TRUST), intervalSeconds: Math.max(0, Number(env.TSA_INTERVAL ?? 15) || 0),
+    },
     retention: parseRetention(env.RETENTION),
+    operator: { name: env.OPERATOR_NAME || '', nif: env.OPERATOR_NIF || '', address: env.OPERATOR_ADDRESS || '', email: env.OPERATOR_EMAIL || '' },
     environment: env.APP_ENV || (env.NODE_ENV === 'production' ? 'producción' : 'desarrollo'),
   };
 }

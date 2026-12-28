@@ -7,12 +7,15 @@ export const MIN_PASSWORD = 10;
 /** Mensaje único para cualquier fallo de acceso: no dice si el correo existe. */
 export const LOGIN_ERROR = 'Correo o contraseña incorrectos';
 
-/** Qué puede hacer cada rol en el panel. */
-export type Permission = 'consentimientos' | 'clientes' | 'qr' | 'cumpleanos' | 'correos' | 'ajustes' | 'usuarios';
+/**
+ * Qué puede hacer cada rol en el panel. «datos»: sacar datos de la aplicación o borrarlos (expedientes, la copia de
+ * una persona, el libro de registro en un fichero, bloquear y suprimir fichas).
+ */
+export type Permission = 'consentimientos' | 'clientes' | 'registro' | 'qr' | 'cumpleanos' | 'correos' | 'ajustes' | 'usuarios' | 'datos';
 
 const PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
-  dueño: new Set(['consentimientos', 'clientes', 'qr', 'cumpleanos', 'correos', 'ajustes', 'usuarios']),
-  empleado: new Set(['consentimientos', 'clientes', 'qr']),
+  dueño: new Set(['consentimientos', 'clientes', 'registro', 'qr', 'cumpleanos', 'correos', 'ajustes', 'usuarios', 'datos']),
+  empleado: new Set(['consentimientos', 'clientes', 'registro', 'qr']),
 };
 
 export function can(user: Pick<StudioUser, 'role'>, perm: Permission): boolean {
@@ -51,8 +54,8 @@ export async function createEmployee(store: Store, studioId: string, body: Recor
   const email = str(body.email, 160).toLowerCase();
   const password = typeof body.password === 'string' ? body.password : '';
   const errors: FormErrors = {};
-  if (!name) errors.name = 'Indica el nombre';
-  if (!EMAIL_RE.test(email)) errors.email = 'Correo no válido';
+  if (!name) errors.name = 'Escribe su nombre';
+  if (!EMAIL_RE.test(email)) errors.email = 'Revisa el correo: tiene que ser como nombre@dominio.com';
   else if (await store.userByEmail(email)) errors.email = 'Ya hay una cuenta con ese correo';
   const pwErr = passwordProblem(password);
   if (pwErr) errors.password = pwErr;

@@ -5,13 +5,16 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Store, PdfStorage } from '../storage/store.js';
-import { isServiceKey } from './content.js';
-import { brandColor, brandedEmail } from './email-layout.js';
+import type { BusinessProfile } from '../profile/types.js';
+import type { Store } from '../storage/store.js';
+import type { Deps } from './consents.js';
+import { csv } from './csv.js';
+import { dossierFiles } from './dossier.js';
+import { brandedEmail, mailButton, mailButtonStored, mailSmall, mailText, mailTitle } from './email-layout.js';
 import { deliver } from './mailer.js';
 import type { MailDeps } from './mailer.js';
 import { hashResetToken } from './passwords.js';
-import type { BirthdayConfig, ServiceKey, Studio, StudioUser } from './types.js';
+import type { BirthdayConfig, Studio, StudioUser } from './types.js';
 import { newUser } from './users.js';
 import { esc, id } from './util.js';
 
@@ -20,8 +23,14 @@ export const DEFAULT_BIRTHDAY: BirthdayConfig = {
   enabled: true,
   discount: 10,
   validDays: 365,
-  subject: '¡Feliz cumpleaños, {nombre}! Tienes un {descuento} de regalo 🎁',
-  body: 'Hoy es tu día y en {estudio} queremos celebrarlo contigo.\n\nTe regalamos un {descuento} de descuento en tu próxima sesión. Solo tienes que enseñar el código al reservar.\n\n¡Te esperamos!',
+  subject: 'Feliz cumpleaños, {nombre}: tienes un {descuento} de regalo',
+  body: 'Hoy es tu día y en {estudio} queremos celebrarlo contigo.\n\nTe regalamos un {descuento} en tu próxima sesión. Enseña este código al reservar.\n\n¡Te esperamos!',
+  translations: {
+    ca: {
+      subject: 'Per molts anys, {nombre}: tens un {descuento} de regal',
+      body: 'Avui és el teu dia i a {estudio} el volem celebrar amb tu.\n\nEt regalem un {descuento} a la teva pròxima sessió. Ensenya aquest codi quan reservis.\n\nT’hi esperem!',
+    },
+  },
 };
 
 /** La invitación del primer dueño vale una semana (la recuperación normal, una hora). */
@@ -41,6 +50,10 @@ export interface NewStudioInput {
   city?: string;
   address?: string;
   cif?: string;
+  /** Titular, si no es el nombre comercial. */
+  legalName?: string;
+  /** Número de la autorización municipal o sanitaria. */
+  authorization?: string;
   phone?: string;
   email?: string;
   /** Ruta de un PNG o JPG con el logo. */
@@ -59,7 +72,7 @@ export function logoFromFile(file: string): string {
   return `data:image/${type};base64,${bytes.toString('base64')}`;
 }
 
-export async function validateNewStudio(store: Store, input: NewStudioInput): Promise<StudioErrors> {
+export async function validateNewStudio(store: Store, profile: BusinessProfile, input: NewStudioInput): Promise<StudioErrors> {
   const errors: StudioErrors = {};
   if (!input.name?.trim()) errors.name = 'Falta el nombre del estudio.';
   if (!SLUG_RE.test(input.slug ?? '') || input.slug.length < 3 || input.slug.length > 40) {
@@ -70,38 +83,35 @@ export async function validateNewStudio(store: Store, input: NewStudioInput): Pr
   if (!EMAIL_RE.test(email)) errors.ownerEmail = 'El correo del responsable no es válido.';
   else if (await store.userByEmail(email)) errors.ownerEmail = 'Ese correo ya tiene una cuenta en ANAX Firma.';
   if (input.color && !/^#[0-9a-f]{6}$/i.test(input.color)) errors.color = 'El color debe ser hexadecimal, p. ej. #1F6FEB.';
-  const bad = (input.services ?? []).filter((s) => !isServiceKey(s));
-  if (bad.length) errors.services = `Servicios desconocidos: ${bad.join(', ')} (válidos: tatuaje, piercing, micropigmentacion).`;
+  const known = profile.services.map((s) => s.key);
+  const bad = (input.services ?? []).filter((s) => !known.includes(s));
+  if (bad.length) errors.services = `Servicios desconocidos: ${bad.join(', ')} (los del perfil: ${known.join(', ')}).`;
   if (input.email && !EMAIL_RE.test(input.email)) errors.email = 'El correo del estudio no es válido.';
   return errors;
 }
 
-function inviteEmail(studio: Studio, user: StudioUser, url: string): { subject: string; html: string; storedHtml: string } {
-  const subject = `Bienvenido a ANAX Firma · Crea tu contraseña del panel de ${studio.name}`;
-  const body = (action: string): string => brandedEmail(studio, subject, `<tr><td style="padding:30px 28px 10px;font-size:15px;line-height:1.6">
-<div style="font-size:22px;font-weight:700;margin-bottom:14px">Hola, ${esc(user.name)}</div>
-<p style="margin:0 0 14px">Ya tienes cuenta de dueño en el panel de ${esc(studio.name)} en ANAX Firma. Para entrar, crea tu contraseña con el botón.</p>
-<p style="margin:0 0 14px">Desde el panel podrás revisar la marca del estudio, añadir a tu equipo e imprimir el QR del mostrador.</p>
-</td></tr>
-<tr><td style="padding:4px 28px 22px" align="center">${action}</td></tr>
-<tr><td style="padding:0 28px 28px;font-size:13px;color:#6b6b76;line-height:1.5">
-<p style="margin:0 0 10px">El enlace vale ${INVITE_DAYS} días y solo se puede usar una vez. Si caduca, usa «¿Has olvidado la contraseña?» en la pantalla de acceso.</p>
-<p style="margin:0">El formulario para tus clientes se activará cuando quede registrado el contrato de encargado del tratamiento.</p>
-</td></tr>`);
-  const button = `<a href="${esc(url)}" style="display:inline-block;background:${brandColor(studio)};color:#ffffff;text-decoration:none;font-weight:700;padding:14px 26px;border-radius:10px">Crear mi contraseña</a>`;
-  const placeholder = '<span style="display:inline-block;border:1px dashed #b5b5bd;color:#6b6b76;padding:12px 20px;border-radius:10px">[Enlace de un solo uso, no se guarda]</span>';
-  return { subject, html: body(button), storedHtml: body(placeholder) };
+function inviteEmail(deps: Pick<MailDeps, 'profile' | 'baseUrl'>, studio: Studio, user: StudioUser, url: string): { subject: string; html: string; storedHtml: string } {
+  const subject = `Crea tu contraseña del panel de ${studio.name}`;
+  const label = 'Crear mi contraseña';
+  const body = (button: string): string => brandedEmail({ profile: deps.profile, studio, baseUrl: deps.baseUrl, lang: 'es' }, subject, [
+    mailTitle(`Hola, ${user.name}`),
+    mailText(`<p style="margin:0 0 14px">Ya tienes cuenta en el panel de ${esc(studio.name)}. Para entrar, crea tu contraseña.</p>
+<p style="margin:0">Después revisa en Ajustes los datos del estudio (titular, NIF, dirección y número de autorización): salen en los documentos que firma cada cliente.</p>`),
+    button,
+    mailSmall(`El enlace vale ${INVITE_DAYS} días y solo se puede usar una vez. Si caduca, usa «He olvidado la contraseña» en la pantalla de acceso.<br><br>El formulario para tus clientes se activará cuando quede registrado el contrato de encargado del tratamiento.`),
+  ].join('\n'));
+  return { subject, html: body(mailButton(studio, label, url)), storedHtml: body(mailButtonStored(label)) };
 }
 
 /** Invitación (o reenvío) para que el dueño cree su contraseña. Crea un enlace nuevo de INVITE_DAYS días. */
-export async function sendInvite(deps: MailDeps & { baseUrl: string }, studio: Studio, user: StudioUser, now = new Date()): Promise<{ status: string; url: string }> {
+export async function sendInvite(deps: MailDeps, studio: Studio, user: StudioUser, now = new Date()): Promise<{ status: string; url: string }> {
   const token = crypto.randomBytes(32).toString('base64url');
   await deps.store.savePasswordReset({
     tokenHash: hashResetToken(token), studioId: studio.id, userId: user.id, createdAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + INVITE_DAYS * 86400000).toISOString(), usedAt: null,
   });
   const url = `${deps.baseUrl}/panel/restablecer/${token}`;
-  const mail = inviteEmail(studio, user, url);
+  const mail = inviteEmail(deps, studio, user, url);
   const sent = await deliver(deps, {
     studioId: studio.id, clientId: null, kind: 'invitacion', to: user.email, subject: mail.subject, html: mail.html,
     storedHtml: mail.storedHtml, now, userId: null,
@@ -113,13 +123,15 @@ export async function sendInvite(deps: MailDeps & { baseUrl: string }, studio: S
  * Alta: crea el estudio pendiente de contrato y su primer dueño, sin contraseña utilizable, y le envía la
  * invitación. Devuelve los errores de validación sin crear nada.
  */
-export async function createStudio(deps: MailDeps & { baseUrl: string }, input: NewStudioInput, now = new Date()):
+export async function createStudio(deps: MailDeps, input: NewStudioInput, now = new Date()):
   Promise<{ errors: StudioErrors } | { studio: Studio; owner: StudioUser; invite: { status: string; url: string } }> {
-  const errors = await validateNewStudio(deps.store, input);
+  const { profile } = deps;
+  const errors = await validateNewStudio(deps.store, profile, input);
   if (Object.keys(errors).length) return { errors };
   const studio: Studio = {
-    id: id('st_'), slug: input.slug, name: input.name.trim(), color: input.color ?? '#1f1f24',
-    services: (input.services?.length ? input.services : ['tatuaje']) as ServiceKey[],
+    id: id('st_'), slug: input.slug, name: input.name.trim(), legalName: input.legalName?.trim() ?? '',
+    authorization: input.authorization?.trim() ?? '', color: input.color ?? profile.brand.theme.colors.accent,
+    services: input.services?.length ? input.services : profile.services.map((s) => s.key),
     artists: (input.artists ?? []).map((a) => a.trim()).filter(Boolean),
     city: input.city?.trim() ?? '', address: input.address?.trim() ?? '', cif: input.cif?.trim() ?? '',
     phone: input.phone?.trim() ?? '', email: input.email?.trim().toLowerCase() ?? '',
@@ -162,37 +174,34 @@ export async function closeStudio(store: Store, studio: Studio, endSessions: (us
   return closed;
 }
 
-const csvCell = (v: unknown): string => {
-  const s = String(v ?? '');
-  return /[";\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
-};
-const csv = (rows: unknown[][]): string => '\uFEFF' + rows.map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n';
-
 /**
- * Copia para devolver al estudio: sus clientes y consentimientos en CSV (separados por «;», se abren en Excel)
- * y todos los PDFs firmados, descifrados. Contiene datos personales y de salud: la carpeta se entrega al
- * estudio por un canal seguro y se borra después.
+ * Copia para devolver al estudio: sus clientes y consentimientos en CSV (separados por «;», se abren en Excel) y una
+ * carpeta por consentimiento con todo lo que hay de él, descifrado. Contiene datos personales y de salud: se entrega
+ * al estudio por un canal seguro y se borra después.
  */
-export async function exportStudio(store: Store, pdfs: PdfStorage, studio: Studio, dir: string): Promise<{ clients: number; consents: number; pdfs: number }> {
-  fs.mkdirSync(path.join(dir, 'pdf'), { recursive: true });
+export async function exportStudio(deps: Pick<Deps, 'store' | 'pdfs'>, studio: Studio, dir: string): Promise<{ clients: number; consents: number; files: number }> {
+  const { store } = deps;
+  fs.mkdirSync(dir, { recursive: true });
   const clients = await store.clientsOf(studio.id);
   fs.writeFileSync(path.join(dir, 'clientes.csv'), csv([
-    ['id', 'nombre', 'apellidos', 'documento', 'nacimiento', 'correo', 'telefono', 'direccion', 'promociones', 'alta'],
-    ...clients.map((c) => [c.id, c.firstName, c.lastName, c.dni, c.birthDate, c.email, c.phone, c.address, c.marketing ? 'sí' : 'no', c.createdAt]),
+    ['id', 'nombre', 'apellidos', 'documento', 'nacimiento', 'correo', 'telefono', 'direccion', 'idioma', 'promociones', 'promociones_desde', 'documento_comprobado', 'bloqueada', 'alta'],
+    ...clients.map((c) => [c.id, c.firstName, c.lastName, c.dni, c.birthDate, c.email, c.phone, c.address, c.lang, c.marketing ? 'sí' : 'no', c.marketingAt, c.verifiedAt, c.blockedAt, c.createdAt]),
   ]));
   const consents = await store.consentsOf(studio.id);
+  fs.writeFileSync(path.join(dir, 'consentimientos.csv'), csv([
+    ['id', 'cliente', 'firmado', 'estado', 'servicio', 'zona', 'profesional', 'firmante', 'documento', 'edad', 'version_textos', 'huella_sha256', 'carpeta'],
+    ...consents.map((c) => [c.id, c.clientId, c.signedAt, c.status, c.service, c.zone, c.artist, c.signerName, c.signerDocument, c.ageAtSigning, c.textsVersion, c.signHash, `consentimientos/${c.id}`]),
+  ]));
   let files = 0;
   for (const c of consents) {
-    const bytes = await pdfs.get(c.pdfFile);
-    if (!bytes) continue;
-    fs.writeFileSync(path.join(dir, 'pdf', path.basename(c.pdfFile)), bytes);
-    files++;
+    const folder = path.join(dir, 'consentimientos', c.id);
+    fs.mkdirSync(folder, { recursive: true });
+    for (const f of await dossierFiles(deps, c)) {
+      fs.writeFileSync(path.join(folder, path.basename(f.name)), f.data);
+      files++;
+    }
   }
-  fs.writeFileSync(path.join(dir, 'consentimientos.csv'), csv([
-    ['id', 'cliente', 'fecha', 'servicio', 'zona', 'artista', 'pdf', 'huella_sha256'],
-    ...consents.map((c) => [c.id, c.clientId, c.createdAt, c.service, c.zone, c.artist, path.basename(c.pdfFile), c.pdfHash]),
-  ]));
-  return { clients: clients.length, consents: consents.length, pdfs: files };
+  return { clients: clients.length, consents: consents.length, files };
 }
 
 /** Borrado definitivo. Solo de un estudio de baja y escribiendo su dirección para confirmar. */

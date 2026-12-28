@@ -3,7 +3,7 @@
 // - Recuperación: enlace de un solo uso que caduca en una hora; solo se guarda el SHA-256 del token.
 //   La respuesta al pedirlo es siempre la misma, exista o no la cuenta.
 import crypto from 'node:crypto';
-import { brandColor, brandedEmail } from './email-layout.js';
+import { brandedEmail, mailButton, mailButtonStored, mailSmall, mailText, mailTitle } from './email-layout.js';
 import { deliver } from './mailer.js';
 import type { MailDeps } from './mailer.js';
 import type { PasswordReset, Studio, StudioUser } from './types.js';
@@ -45,27 +45,23 @@ export function changePassword(user: StudioUser, body: Record<string, unknown>):
   return { user: withPassword(user, password) };
 }
 
-export function resetEmail(studio: Studio, user: StudioUser, url: string): { subject: string; html: string; storedHtml: string } {
-  const subject = `Crea una contraseña nueva · Panel de ${studio.name}`;
-  const body = (action: string): string => brandedEmail(studio, subject, `<tr><td style="padding:30px 28px 10px;font-size:15px;line-height:1.6">
-<div style="font-size:22px;font-weight:700;margin-bottom:14px">Hola, ${esc(user.name)}</div>
-<p style="margin:0 0 14px">Alguien ha pedido una contraseña nueva para tu cuenta del panel de ${esc(studio.name)}. Si has sido tú, pulsa el botón.</p>
-</td></tr>
-<tr><td style="padding:4px 28px 22px" align="center">${action}</td></tr>
-<tr><td style="padding:0 28px 28px;font-size:13px;color:#6b6b76;line-height:1.5">
-<p style="margin:0 0 10px">El enlace vale una hora y solo se puede usar una vez.</p>
-<p style="margin:0">Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.</p>
-</td></tr>`);
-  const button = `<a href="${esc(url)}" style="display:inline-block;background:${brandColor(studio)};color:#ffffff;text-decoration:none;font-weight:700;padding:14px 26px;border-radius:10px">Crear contraseña nueva</a>`;
-  const placeholder = '<span style="display:inline-block;border:1px dashed #b5b5bd;color:#6b6b76;padding:12px 20px;border-radius:10px">[Enlace de un solo uso, no se guarda]</span>';
-  return { subject, html: body(button), storedHtml: body(placeholder) };
+export function resetEmail(deps: Pick<MailDeps, 'profile' | 'baseUrl'>, studio: Studio, user: StudioUser, url: string): { subject: string; html: string; storedHtml: string } {
+  const subject = `Contraseña nueva para el panel de ${studio.name}`;
+  const label = 'Crear contraseña nueva';
+  const body = (button: string): string => brandedEmail({ profile: deps.profile, studio, baseUrl: deps.baseUrl, lang: 'es' }, subject, [
+    mailTitle(`Hola, ${user.name}`),
+    mailText(`Alguien ha pedido una contraseña nueva para tu cuenta del panel de ${esc(studio.name)}. Si has sido tú, pulsa el botón.`),
+    button,
+    mailSmall('El enlace vale una hora y solo se puede usar una vez.<br><br>Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.'),
+  ].join('\n'));
+  return { subject, html: body(mailButton(studio, label, url)), storedHtml: body(mailButtonStored(label)) };
 }
 
 /**
  * Si el correo es de una cuenta activa, crea un enlace y lo envía. No devuelve nada que permita saber
  * si la cuenta existe: quien llama responde siempre RESET_SENT.
  */
-export async function requestReset(deps: MailDeps & { baseUrl: string }, rawEmail: unknown, now = new Date()): Promise<void> {
+export async function requestReset(deps: MailDeps, rawEmail: unknown, now = new Date()): Promise<void> {
   const email = str(rawEmail, 160).toLowerCase();
   if (!email) return;
   const user = await deps.store.userByEmail(email);
@@ -77,7 +73,7 @@ export async function requestReset(deps: MailDeps & { baseUrl: string }, rawEmai
     tokenHash: hashResetToken(token), studioId: studio.id, userId: user.id, createdAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + RESET_MINUTES * 60000).toISOString(), usedAt: null,
   });
-  const mail = resetEmail(studio, user, `${deps.baseUrl}/panel/restablecer/${token}`);
+  const mail = resetEmail(deps, studio, user, `${deps.baseUrl}/panel/restablecer/${token}`);
   await deliver(deps, {
     studioId: studio.id, clientId: null, kind: 'recuperacion', to: user.email, subject: mail.subject, html: mail.html,
     storedHtml: mail.storedHtml, now, userId: null,
