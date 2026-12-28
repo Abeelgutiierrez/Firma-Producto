@@ -1,16 +1,23 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { birthIn } from '../../scripts/seed.js';
-import { SimulatedMailer, birthdayEmail, runBirthdayJob, sendBirthday } from '../../src/domain/email.js';
+import { birthdayEmail, runBirthdayJob, sendBirthday, SimulatedMailer } from '../../src/domain/email.js';
 import { qrSvg } from '../../src/domain/qr.js';
 import type { Client } from '../../src/domain/types.js';
-import { ageOn, daysToBirthday, esc, fmtDate, fmtDateTime, fmtInstant, fmtLongDate, parseDay, todayIso } from '../../src/domain/util.js';
-import { testDeps, testStudio } from '../helpers.js';
+import { ageOn, daysToBirthday, esc, fmtDate, fmtDateTime, fmtInstant, fmtLongDate, parseDay, str, todayIso } from '../../src/domain/util.js';
+import { birthIn, TEST_PROFILE, TEST_URL, testDeps, testStudio } from '../helpers.js';
 
 describe('utilidades', () => {
   it('escapa el HTML', () => {
     assert.equal(esc('<a href="x">\'&'), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;');
     assert.equal(esc(null), '');
+  });
+
+  it('limpia lo que llega de un formulario', () => {
+    assert.equal(str('  a\u0000b\r\nc  '), 'a b\nc');
+    assert.equal(str({ a: 1 }), '');
+    assert.equal(str('x'.repeat(10), 4), 'xxxx');
+    assert.equal(str('ab😀', 3), 'ab\uFFFD', 'nunca deja media letra');
+    assert.equal(str('a\u0301'), 'á');
   });
 
   it('calcula la edad y los días al próximo cumpleaños', () => {
@@ -59,28 +66,40 @@ describe('utilidades', () => {
 describe('felicitación de cumpleaños', () => {
   const client = (over: Partial<Client> = {}): Client => ({
     id: 'cl_1', studioId: 'st_x', firstName: 'Ana', lastName: 'Prueba', dni: '12345678Z', birthDate: birthIn(0, 30),
-    email: 'ana@persona.example', phone: '600000000', address: '', marketing: true, marketingAt: '2026-01-01T00:00:00Z', marketingSource: 'formulario',
-    createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...over,
+    email: 'ana@persona.example', phone: '600000000', address: '', lang: 'es', marketing: true, marketingAt: '2026-01-01T00:00:00Z', marketingSource: 'formulario',
+    verifiedAt: '2026-01-01T00:00:00Z', blockedAt: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...over,
   });
+  const look = (studio = testStudio()) => ({ profile: TEST_PROFILE, studio, baseUrl: TEST_URL });
+  const NEW_YEAR = new Date('2026-01-01T12:00:00Z');
 
   it('rellena las variables y escapa el contenido', () => {
-    const studio = testStudio({ name: 'Estudio <b>' });
-    const mail = birthdayEmail(studio, { firstName: 'Ana' }, 'https://firma.example/baja/x', new Date(2026, 0, 1));
-    assert.ok(mail.subject.includes('Ana'));
-    assert.ok(mail.html.includes('Estudio &lt;b&gt;'));
+    const mail = birthdayEmail(look(testStudio({ name: 'Estudio <b>' })), { firstName: 'Ana', lang: 'es' }, 'https://firma.example/baja/x', NEW_YEAR);
+    assert.equal(mail.subject, 'Feliz cumpleaños, Ana: tienes un 10 % de regalo');
+    assert.ok(mail.html.includes('Estudio &lt;b&gt;') && !mail.html.includes('Estudio <b>'));
     assert.match(mail.code, /^CUMPLE-ANA-[0-9A-F]{4}$/);
+    assert.equal(mail.validUntil, '2027-01-01');
   });
 
-  it('no se envía sin permiso de promociones (RGPD) ni sin correo', async () => {
-    const deps = { ...(await testDeps()), mailer: new SimulatedMailer(), baseUrl: 'https://firma.example' };
+  it('va en el idioma del cliente y, si el estudio no lo ha traducido, entero en castellano', () => {
+    const ca = birthdayEmail(look(), { firstName: 'Ona', lang: 'ca' }, 'https://firma.example/baja/x', NEW_YEAR);
+    assert.match(ca.subject, /^Per molts anys, Ona/);
+    assert.ok(ca.html.includes('lang="ca"') && ca.html.includes('1 de gener de 2027'));
+    const birthday = { ...testStudio().birthday };
+    delete birthday.translations;
+    const es = birthdayEmail(look(testStudio({ birthday })), { firstName: 'Ona', lang: 'ca' }, 'https://firma.example/baja/x', NEW_YEAR);
+    assert.match(es.subject, /^Feliz cumpleaños, Ona/);
+    assert.ok(es.html.includes('lang="es"') && es.html.includes('1 de enero de 2027'));
+  });
+
+  it('no se envía sin permiso de promociones (RGPD), sin correo ni a una ficha bloqueada', async () => {
+    const deps = { ...(await testDeps()), mailer: new SimulatedMailer() };
     const studio = testStudio();
-    assert.ok('error' in (await sendBirthday(deps, studio, client({ marketing: false }))));
-    assert.ok('error' in (await sendBirthday(deps, studio, client({ email: '' }))));
-    assert.equal((await deps.store.mailsOf(studio.id)).length, 0);
+    for (const over of [{ marketing: false }, { email: '' }, { blockedAt: '2026-01-02T00:00:00Z' }]) assert.ok('error' in (await sendBirthday(deps, studio, client(over))));
+    assert.equal((await deps.store.mailsOf(studio.id)).total, 0);
   });
 
   it('la revisión automática felicita una sola vez al año', async () => {
-    const deps = { ...(await testDeps()), mailer: new SimulatedMailer(), baseUrl: 'https://firma.example' };
+    const deps = { ...(await testDeps()), mailer: new SimulatedMailer() };
     const studio = testStudio({ id: 'st_x' });
     await deps.store.saveStudio(studio);
     await deps.store.saveClient(client());
@@ -88,7 +107,7 @@ describe('felicitación de cumpleaños', () => {
     assert.deepEqual(await runBirthdayJob(deps), { sent: 1, errors: 0 });
     assert.deepEqual(await runBirthdayJob(deps), { sent: 0, errors: 0 });
     const mails = await deps.store.mailsOf(studio.id);
-    assert.equal(mails.length, 1);
-    assert.equal(mails[0]?.status, 'simulado');
+    assert.equal(mails.total, 1);
+    assert.equal(mails.rows[0]?.status, 'simulado');
   });
 });

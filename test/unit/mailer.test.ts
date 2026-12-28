@@ -1,11 +1,10 @@
 // AF-12 · Envío de correos: Brevo con un fetch falso, modo simulado y registro de cada envío.
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
-import { createConsent } from '../../src/domain/consents.js';
 import { BREVO_URL, BrevoMailer, SimulatedMailer, deliver, mailerFor } from '../../src/domain/mailer.js';
 import type { Mailer } from '../../src/domain/mailer.js';
 import type { Client } from '../../src/domain/types.js';
-import { testDeps, testStudio, validBody } from '../helpers.js';
+import { clientOf, sign, testDeps, testStudio } from '../helpers.js';
 
 const deps = await testDeps();
 const studio = testStudio();
@@ -23,9 +22,7 @@ function fakeFetch(status: number, body = '{"messageId":"<x@brevo>"}') {
 
 before(async () => {
   await deps.store.saveStudio(studio);
-  const r = await createConsent(deps, studio, validBody());
-  assert.ok('consent' in r);
-  client = r.client;
+  client = await clientOf(deps, (await sign(deps, studio)).consent);
 });
 
 describe('proveedor de correo (AF-12)', () => {
@@ -75,13 +72,13 @@ describe('proveedor de correo (AF-12)', () => {
 
 describe('envío único y registro (AF-12)', () => {
   it('guarda cada envío con su estado: simulado, enviado y error', async () => {
-    const send = (mailer: Mailer) => deliver({ store: deps.store, mailer }, {
+    const send = (mailer: Mailer) => deliver({ ...deps, mailer }, {
       studioId: studio.id, clientId: client.id, kind: 'copia', to: client.email, subject: 'Tu copia', html: '<p>Copia</p>',
     });
     const sim = await send(new SimulatedMailer());
     const ok = await send(new BrevoMailer('k', { email: 'a@b.example', name: 'A' }, fakeFetch(201).fn));
     const bad = await send(new BrevoMailer('k', { email: 'a@b.example', name: 'A' }, fakeFetch(500, 'caído').fn));
-    const saved = await deps.store.mailsOf(studio.id);
+    const saved = (await deps.store.mailsOf(studio.id)).rows;
     assert.deepEqual([sim, ok, bad].map((m) => saved.find((s) => s.id === m.id)?.status), ['simulado', 'enviado', 'error']);
     assert.match(saved.find((s) => s.id === bad.id)?.error ?? '', /Brevo 500: caído/);
     assert.equal((await deps.store.accessLogFor(studio.id, client.id)).filter((e) => e.action === 'enviar_correo').length, 3);
@@ -89,15 +86,13 @@ describe('envío único y registro (AF-12)', () => {
 
   it('un Mailer que lanza no rompe a quien envía: queda como error', async () => {
     const broken: Mailer = { live: true, provider: 'roto', send: async () => { throw new Error('explota'); } };
-    const mail = await deliver({ store: deps.store, mailer: broken }, {
-      studioId: studio.id, clientId: client.id, kind: 'copia', to: client.email, subject: 's', html: 'h',
-    });
+    const mail = await deliver({ ...deps, mailer: broken }, { studioId: studio.id, clientId: client.id, kind: 'copia', to: client.email, subject: 's', html: 'h' });
     assert.equal(mail.status, 'error');
     assert.equal(mail.error, 'explota');
   });
 
   it('admite correos sin cliente (invitación) y guarda el HTML indicado en lugar del enviado', async () => {
-    const mail = await deliver({ store: deps.store, mailer: new SimulatedMailer() }, {
+    const mail = await deliver({ ...deps, mailer: new SimulatedMailer() }, {
       studioId: studio.id, clientId: null, kind: 'invitacion', to: 'nuevo@estudio.example', subject: 'Invitación',
       html: '<a href="https://firma.example/entrar?token=secreto">Entrar</a>', storedHtml: '<p>[enlace de un solo uso]</p>',
     });
