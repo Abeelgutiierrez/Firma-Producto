@@ -1,56 +1,59 @@
-# Claves de cifrado (AF-9, AF-10)
+# Claves de cifrado (AF-9, AF-10, AF-35)
 
-Los datos de salud (cuestionario y notas) y los PDFs firmados se guardan cifrados campo a campo con **AES-256-GCM** (cifrado
-autenticado: si alguien cambia un byte, la lectura falla). Cada dato va ligado a su consentimiento (y cada PDF a su nombre), así
-que copiar un dato cifrado de un consentimiento a otro tampoco funciona.
+Hay **dos**, distintas y guardadas en sitios distintos. Con solo una no se llega a la salud ni a lo firmado.
 
-## Dónde viven las claves
+| Variable | Qué protege | Crear una |
+| --- | --- | --- |
+| `DATA_KEYS` | Los datos sensibles dentro de la base, y la cadena de hechos | `npm run keys:new -- k20270101` |
+| `BACKUP_KEYS` | Los ficheros de las copias de seguridad ([copias.md](copias.md)) | `npm run copia -- clave` |
 
-- En la variable **`DATA_KEYS`**, como **secreto de Easypanel**. Nunca en el repositorio, en la base de datos,
-  en los registros, en Jira ni en Confluence.
-- **Copia fuera de línea custodiada por Abel** (por ejemplo, en un gestor de contraseñas). Sin la clave, los
-  datos de salud y las copias de seguridad (AF-30) no se pueden leer: perderla es perder los datos.
+> **Perder `DATA_KEYS` es perder los consentimientos.** Nadie puede recuperarlos, tampoco ANAX. Antes de guardar el primer dato real, comprueba que hay una copia de cada clave fuera del servidor.
 
-Formato: una lista separada por comas de `identificador:clave_en_base64` (32 bytes). La **primera** cifra lo
-nuevo; las demás solo sirven para leer lo cifrado antes:
+## Qué cifra `DATA_KEYS`
+
+AES-256-GCM, dato a dato. Si alguien cambia un byte, la lectura falla. Cada dato va atado a su fila: copiado a otra, no se abre.
+
+| Cifrado | Sin cifrar, para poder buscar |
+| --- | --- |
+| La copia exacta de lo firmado, con la salud y la firma | Nombre, documento y contacto de la ficha |
+| Todos los PDF | Servicio, zona, fecha y estado |
+| Los hechos del historial | Productos y lotes de cada sesión |
+| Notas y parámetros de cada sesión | Correos enviados: nombre, servicio y fecha |
+| Salud de lo firmado antes de la 1.0 | |
+
+De la misma clave salen, derivadas (HKDF), la que encadena los hechos y la que firma los enlaces de baja de las promociones.
+
+## Dónde viven
+
+- Como **secreto de Easypanel**. Nunca en el repositorio, la base, los registros, Jira o Confluence.
+- **Fuera de línea**, por ejemplo en un gestor de contraseñas: las custodia Abel, y conviene que otra persona de confianza sepa llegar a ellas. `DATA_KEYS` y `BACKUP_KEYS`, en entradas separadas.
+
+Formato: `identificador:clave_en_base64` (32 bytes), separadas por comas. La **primera** cifra lo nuevo; las demás solo abren lo antiguo:
 
 ```
-DATA_KEYS=k20270601:<clave nueva>,k20261222:<clave anterior>
+DATA_KEYS=k20280101:<clave nueva>,k20270101:<clave anterior>
 ```
 
-En producción la app no arranca sin `DATA_KEYS`. En desarrollo y en la demo, si falta, la app crea una clave
-local en `DATA_DIR/dev-key` (carpeta ignorada por Git) que no vale para producción.
+En producción la app no arranca sin `DATA_KEYS`. En desarrollo, si falta, crea una local en `DATA_DIR/dev-key`, que no vale para producción.
 
-## Crear la primera clave
+## Cambiar `DATA_KEYS`
 
-```sh
-npm run keys:new -- k20261222
-```
+Una vez al año, o enseguida si se sospecha que alguien la ha visto:
 
-Imprime la línea para `DATA_KEYS`. Guárdala como secreto en Easypanel y en la copia fuera de línea. El
-comando no la guarda en ningún sitio.
+1. Haz una copia de seguridad: `npm run copia -- crear`.
+2. Crea la clave nueva y ponla **delante**, sin quitar la anterior. Guárdala también fuera de línea.
+3. Reinicia la app. Lo nuevo ya se cifra con ella.
+4. En el servidor, `npm run keys:rotate` (en Docker, `node dist/scripts/keys.js rotate`). Vuelve a cifrar todo lo antiguo y rehace la cadena de hechos, **después** de comprobarla: si alguna no cuadra, no la toca y dice cuál. Se puede interrumpir y repetir.
+5. Abre un consentimiento antiguo y pulsa «Comprobar que no se ha cambiado».
+6. Quita la clave anterior y reinicia. Si el paso 4 ha señalado alguno, **no la quites** hasta aclararlo.
+7. De la copia fuera de línea, destrúyela solo cuando ya no quede ninguna copia de seguridad que la necesite (`BACKUP_DAYS`).
 
-## Rotar la clave
+Los enlaces de baja que se enviaron con la clave retirada dejan de funcionar; la persona puede pedir la baja respondiendo al correo.
 
-Cuando toque (al menos una vez al año, o enseguida si se sospecha que la clave se ha filtrado):
-
-1. `npm run keys:new -- k<fecha>` y añade la clave nueva **delante** en `DATA_KEYS`, sin quitar la anterior.
-   Guarda también la nueva en la copia fuera de línea.
-2. Reinicia la app: a partir de aquí lo nuevo se cifra con la clave nueva.
-3. Ejecuta `npm run keys:rotate` en el servidor. Vuelve a cifrar con la clave nueva la salud y los PDFs
-   antiguos (y cifra la salud que hubiera en claro de antes de AF-9). Muestra cuántos registros ha cambiado y se puede repetir sin
-   peligro.
-4. Comprueba en el panel que un consentimiento antiguo se ve bien y que «Verificar integridad» dice «Íntegro».
-5. Quita la clave antigua de `DATA_KEYS` y reinicia. Destrúyela de la copia fuera de línea **solo cuando** ya no
-   haya copias de seguridad que la necesiten (AF-30).
-
-Este procedimiento está probado en `test/db/health-crypto.test.ts` y `test/db/pdf-storage.test.ts`.
+`BACKUP_KEYS` se cambia de otra forma, más simple: [copias.md](copias.md#cambiar-la-clave).
 
 ## Qué protege y qué no
 
-- Protege: una copia de la base de datos o de sus copias de seguridad, sin la clave, no muestra ningún dato
-  de salud (lo comprueba una prueba automática).
-- No protege: quien tenga a la vez la base de datos y `DATA_KEYS`, o el servidor en marcha. Por eso la clave
-  vive solo en los secretos del servidor y los accesos se registran (AF-22).
-- La huella firmada (`signHash`) se calculó sobre los datos en claro al firmar y no cambia. «Verificar
-  integridad» lee el PDF guardado; los datos descifrados generan exactamente el mismo PDF (también probado).
+- **Sí:** una copia robada de la base o de las copias de seguridad no enseña salud, firmas ni documentos. Lo comprueba una prueba automática.
+- **No:** quien tenga a la vez la base y `DATA_KEYS`, o entre en el servidor en marcha, puede leerlo todo. Por eso las claves viven solo en los secretos del servidor y cada acceso desde el panel queda apuntado.
+- Cambiar la clave no cambia lo firmado: su huella se calcula sobre el texto sin cifrar.

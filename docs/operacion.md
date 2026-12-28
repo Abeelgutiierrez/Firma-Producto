@@ -1,52 +1,67 @@
 # Operación: vigilancia, registro y avisos (AF-31)
 
-## 1. Vigilancia externa de `/health`
+## Qué hacer y cada cuánto
 
-`GET /health` responde `200 {"ok":true}` si la app y la base contestan, y `503 {"ok":false,"error":"base de datos"}`
-si la base no. No da ningún otro dato.
+| Cuándo | Qué | Quién |
+| --- | --- | --- |
+| Al llegar un aviso | Mirarlo el mismo día ([tabla](#avisos)) | Quien los reciba |
+| Cada mes | `npm run sello -- estado` y `npm run copia -- listar`: ¿todo sellado?, ¿hay copia de hoy aquí y fuera? | ANAX |
+| Cada mes | Aplicar las actualizaciones de seguridad del servidor y de Postgres 16 | ANAX |
+| Cada trimestre | Restaurar una copia en una base aparte y anotarlo ([copias.md](copias.md#comprobar-que-funciona)) | ANAX |
+| Cada trimestre | Revisar quién tiene cuenta en el panel y quitar a quien ya no esté | Dueño del estudio |
+| Cada año | Cambiar `DATA_KEYS` y `BACKUP_KEYS` ([claves.md](claves.md)) | ANAX |
+| Cada año, y si cambia algo | Repasar los textos, los plazos y la [evaluación de impacto](legal/evaluacion-impacto.md) | Estudio y asesor |
+| Si pasa algo con los datos | [Protocolo de brechas](legal/brechas.md): hay 72 horas | Estudio y ANAX |
 
-- **Dentro del contenedor:** el `HEALTHCHECK` del Dockerfile la consulta cada 30 s. Easypanel reinicia el
-  contenedor si falla 3 veces seguidas.
-- **Desde fuera (lo monta Alejandro):** un servicio gratuito como UptimeRobot o Better Stack que consulte
-  `https://<dominio>/health` cada 5 minutos y avise si deja de dar 200. El aviso va al mismo destinatario
-  que los de la app (punto 3). Es lo único que avisa si se cae el servidor entero.
+## Vigilancia desde fuera
 
-## 2. Registro del servidor
+`GET /health` responde `200 {"ok":true}` si la app y la base contestan, y `503` si la base no. No da ningún otro dato.
 
-Una línea JSON por evento, en la salida estándar (`info`) y en la de errores (`warn`, `error`). Easypanel
-guarda las dos en «Logs». Ejemplo:
+- **Dentro del contenedor:** Docker la consulta cada 30 segundos y marca el contenedor como enfermo si falla 3 veces seguidas.
+- **Desde fuera:** un servicio como UptimeRobot o Better Stack que consulte `https://<dominio>/health` cada 5 minutos y avise si deja de dar 200. **Es lo único que avisa si se cae el servidor entero.**
+
+## Registro del servidor
+
+Una línea JSON por suceso; Easypanel las guarda en «Logs». Por ejemplo:
 
 ```json
 {"ts":"2027-01-10T09:00:00.000Z","level":"error","event":"error_peticion","method":"GET","path":"/copia/:token","status":500,"error":"Error","message":"…","stack":"…"}
 ```
 
-**Sin datos personales ni de salud.** Solo se registran identificadores internos (`st_…`, `cl_…`, `co_…`,
-`em_…`). Las rutas van sin tokens ni consulta (`safePath`). Los mensajes de error se depuran (`scrub`): se
-quitan correos, DNI/NIE, teléfonos y tokens. La prueba `test/e2e/monitoring.test.ts` recorre los flujos con
-datos ficticios y falla si alguno aparece en el registro o en los avisos.
+**Sin datos personales ni de salud.** Solo identificadores internos (`st_…`, `cl_…`, `cs_…`, `em_…`). Las rutas van sin tokens, y de los errores se quitan correos, documentos, teléfonos y tokens. Lo comprueba una prueba que recorre toda la app
+con datos ficticios (`test/e2e/monitoring.test.ts`).
 
-Eventos principales: `consentimiento_firmado`, `copia_no_enviada`, `recuperacion_fallida`, `error_peticion`,
-`health_sin_base`, `conexion_bd_perdida`, `revision_cumpleanos`, `revision_cumpleanos_fallida`, `aviso`, `aviso_no_enviado`,
-`promesa_sin_capturar`.
+| Suceso | Qué ha pasado |
+| --- | --- |
+| `consentimiento_firmado`, `consentimiento_repetido` | Una firma nueva, o el mismo envío otra vez por un corte (no se duplica) |
+| `cliente_bloqueado`, `cliente_suprimido` | Se ha atendido a quien pidió que se borraran sus datos. Hacen falta si hay que restaurar una copia antigua |
+| `copia_hecha`, `conservacion`, `revision_cumpleanos` | Una tarea ha terminado y ha hecho algo |
+| `sello_fallido` | Un intento de sellar ha fallado. Se repite solo |
+| `documentos_no_enviados`, `recuperacion_fallida` | Un correo no ha salido |
+| `copia_fallida`, `conservacion_fallida`, `revision_cumpleanos_fallida`, `limpieza_fallida`, `cola_sellos` | Una tarea ha fallado entera. Se repite sola |
+| `error_peticion` | Una petición ha acabado en error 500 o 409 |
+| `health_sin_base`, `conexion_bd_perdida` | La base no responde. La app se reconecta sola |
+| `promesa_sin_capturar` | Un fallo no previsto en el programa |
+| `aviso`, `aviso_no_enviado` | Se ha mandado un aviso, o no se ha podido |
 
-## 3. Avisos
-
-Destinatario por variables de entorno. Hay que decidir quién recibe los avisos (Abel, Alejandro o los dos):
+## Avisos
 
 | Variable | Qué es |
 | --- | --- |
-| `ALERT_EMAIL` | Correo que recibe los avisos (sale por Brevo, AF-12). |
-| `ALERT_WEBHOOK_URL` | Webhook (secreto de Easypanel): Slack, Discord, Google Chat o ntfy (`https://ntfy.sh/<tema-secreto>`, con app de móvil gratuita). |
-| `APP_ENV` | Nombre del entorno en el asunto (por defecto `producción`). |
+| `ALERT_EMAIL` | Correo que los recibe. Sale por Brevo ([correos.md](correos.md)) |
+| `ALERT_WEBHOOK_URL` | Slack, Discord, Google Chat o ntfy (`https://ntfy.sh/<tema-secreto>`, con app de móvil gratuita). Es un secreto |
+| `APP_ENV` | Nombre del entorno en el asunto. Por defecto, `producción` |
 
-Cuándo se avisa (cada tipo, como mucho una vez por hora y por instancia):
+Conviene poner **los dos**: si lo que falla es el correo, el aviso por correo no llega. Cada tipo de aviso sale como mucho una vez por hora.
 
-- **Errores del servidor:** respuestas 500, y 409 si un PDF no coincide con su huella (`peticion:500`, `peticion:409`).
-- **Fallos de envío de correo**, por tipo: `correo:copia`, `correo:cumpleaños`, `correo:recuperacion`, `correo:invitacion`.
-- **Revisión de cumpleaños fallida entera** (`cumpleaños:fallida`). Los envíos fallidos sueltos avisan por `correo:cumpleaños`.
-- **Errores sin capturar** del proceso (`proceso:promesa`).
-- **Copias de seguridad (AF-30):** el script de copia avisa con
-  `node dist/scripts/alerta.js enviar --clave copia-seguridad --titulo "Copia de seguridad fallida" --detalle "…"`.
+| Aviso | Qué hacer |
+| --- | --- |
+| `copia:fallida` | El motivo va en el mensaje. Casi siempre es el almacén: clave, permisos o espacio. Se repite cada hora. Si dura un día, hazlo a mano: `npm run copia -- crear` |
+| `sello` | La autoridad no responde o no acepta. Las firmas son válidas igual. `npm run sello -- probar` dice qué pasa |
+| `correo:copia`, `correo:justificante`, `correo:cumpleaños`, `correo:recuperacion`, `correo:invitacion` | Brevo ha rechazado un envío. El motivo está en «Correos». Los documentos se pueden reenviar desde el consentimiento |
+| `peticion:500` | Alguien ha visto una página de error. Busca `error_peticion` en el registro |
+| `peticion:409` | **Un documento no coincide con su huella.** Es grave: abre el consentimiento, pulsa «Comprobar que no se ha cambiado» y no toques nada. Compáralo con una copia de seguridad |
+| `conservación:fallida`, `cumpleaños:fallida` | Se repiten solas. Si insisten, mira `job_runs` |
+| `proceso:promesa` | Fallo del programa: pásale el registro a quien lo mantiene |
 
-**Probar el destinatario** (criterio de AF-31): `npm run alerta -- prueba` (o `node dist/scripts/alerta.js prueba`
-en el contenedor). Sale con error si no hay destinatario o si el envío falla.
+**Probarlo** al ponerlo en marcha: `npm run alerta -- prueba` (en Docker, `node dist/scripts/alerta.js prueba`). Falla si no hay destinatario o si no sale.

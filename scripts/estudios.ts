@@ -82,7 +82,7 @@ async function main(): Promise<void> {
       const studio = await studioOf();
       const out = v.salida ?? `qr-${studio.slug}.svg`;
       fs.writeFileSync(out, qrSvg(`${deps.baseUrl}/s/${studio.slug}`));
-      console.log(`✔ QR de ${deps.baseUrl}/s/${studio.slug} guardado en ${out}. El dueño también lo imprime desde «QR del mostrador».`);
+      console.log(`✔ QR de ${deps.baseUrl}/s/${studio.slug} guardado en ${out}. El dueño también lo imprime desde «Código QR y tableta».`);
     } else if (cmd === 'baja') {
       const studio = await studioOf();
       const sessions = new DbSessions(db, { secure: config.production });
