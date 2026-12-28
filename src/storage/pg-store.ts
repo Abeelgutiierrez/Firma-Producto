@@ -109,6 +109,9 @@ export function searchWords(q: string | undefined): string[] {
 /** Sin los consentimientos (c) de fichas bloqueadas. Los que esa persona firme después sí se ven. */
 const NOT_BLOCKED = 'NOT EXISTS (SELECT 1 FROM clients k WHERE k.id = c.client_id AND k.blocked_at > c.signed_at)';
 
+/** Las fichas (k) que no están bloqueadas: ver domain/blocking.ts. */
+const OPEN_CLIENT = '(k.blocked_at IS NULL OR k.verified_at > k.blocked_at)';
+
 /** Tamaño y salto de una página, con límites razonables. */
 function paging(page = 1, size = 50): { page: number; size: number; offset: number } {
   const p = Number.isInteger(page) && page > 0 ? Math.min(page, 100000) : 1;
@@ -209,14 +212,14 @@ export class PgStore implements Store {
     return this.many(toClient, 'SELECT * FROM clients WHERE studio_id = $1 ORDER BY created_at DESC', [studioId]);
   }
   async marketingClients(studioId: string): Promise<Client[]> {
-    return this.many(toClient, "SELECT * FROM clients WHERE studio_id = $1 AND marketing AND email <> '' AND blocked_at IS NULL ORDER BY created_at", [studioId]);
+    return this.many(toClient, `SELECT * FROM clients k WHERE k.studio_id = $1 AND k.marketing AND k.email <> '' AND ${OPEN_CLIENT} ORDER BY k.created_at`, [studioId]);
   }
   async searchClients(studioId: string, f: { q?: string; page?: number; size?: number; blocked?: boolean }): Promise<Page<Client & { consents: number }>> {
     const where = new Where().add('k.studio_id = ?', studioId)
-      .add(f.blocked ? 'k.blocked_at IS NOT NULL' : 'k.blocked_at IS NULL')
+      .add(f.blocked ? `NOT ${OPEN_CLIENT}` : OPEN_CLIENT)
       .words("firma_norm(concat_ws(' ', k.first_name, k.last_name, k.dni, k.email, k.phone, replace(k.phone, ' ', '')))", f.q);
     return this.page((r) => ({ ...toClient(r), consents: Number(r.consents) }), {
-      select: 'k.*, (SELECT count(*) FROM consents c WHERE c.client_id = k.id) AS consents',
+      select: `k.*, (SELECT count(*) FROM consents c WHERE c.client_id = k.id${f.blocked ? '' : ` AND ${NOT_BLOCKED}`}) AS consents`,
       from: 'clients k', where, order: 'firma_norm(k.last_name), firma_norm(k.first_name), k.id',
     }, f);
   }
@@ -263,9 +266,9 @@ export class PgStore implements Store {
     const [r] = await this.db.query<Row>(
       `SELECT count(*) FILTER (WHERE d = $2::date) AS today, count(*) FILTER (WHERE d > $2::date - 7) AS week,
               count(*) FILTER (WHERE d >= date_trunc('month', $2::date)) AS month, count(*) AS total
-         FROM (SELECT (signed_at AT TIME ZONE '${APP_TZ}')::date AS d FROM consents WHERE studio_id = $1) x`, [studioId, todayIso(now)]);
+         FROM (SELECT (c.signed_at AT TIME ZONE '${APP_TZ}')::date AS d FROM consents c WHERE c.studio_id = $1 AND ${NOT_BLOCKED}) x`, [studioId, todayIso(now)]);
     const byStatus = Object.fromEntries(CONSENT_STATUSES.map((k) => [k, 0])) as Record<ConsentStatus, number>;
-    for (const x of await this.db.query<Row>('SELECT status, count(*) AS n FROM consents WHERE studio_id = $1 GROUP BY status', [studioId])) byStatus[x.status as ConsentStatus] = Number(x.n);
+    for (const x of await this.db.query<Row>(`SELECT c.status, count(*) AS n FROM consents c WHERE c.studio_id = $1 AND ${NOT_BLOCKED} GROUP BY c.status`, [studioId])) byStatus[x.status as ConsentStatus] = Number(x.n);
     return { today: Number(r?.today ?? 0), week: Number(r?.week ?? 0), month: Number(r?.month ?? 0), total: Number(r?.total ?? 0), byStatus };
   }
 

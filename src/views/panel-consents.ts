@@ -1,6 +1,7 @@
 // Consentimientos en el panel: lista, ficha completa, comprobación previa y registro de la sesión.
 import { serviceLabel, serviceOf } from '../domain/texts.js';
 import type { TextSection } from '../domain/texts.js';
+import { isBlocked, isBlockedConsent } from '../domain/blocking.js';
 import { bodyHtml } from '../domain/body.js';
 import { canChange } from '../domain/changes.js';
 import type { ChangeName } from '../domain/changes.js';
@@ -141,7 +142,7 @@ function documents({ user }: PanelContext, d: ConsentDetail): string {
   const stamp = c.schema === 1 || d.documents.some((x) => x.kind === 'sellado') ? ''
     : d.stamp?.status === 'error' ? `<p class="help">Sello de tiempo: ${plural(d.stamp.attempts, 'intento', 'intentos')} sin respuesta. Se vuelve a pedir solo.</p>`
       : d.stamp ? '<p class="help">El sello de tiempo está pedido. Tarda unos minutos.</p>' : '';
-  const send = client.email
+  const send = isBlocked(client) || isBlockedConsent(c, client) ? '' : client.email
     ? `<form method="post" action="${at}/copia"><button class="btn line">Enviar a ${esc(client.email)}</button><p class="help">Le llega un enlace nuevo y los anteriores dejan de valer.</p></form>`
     : '<p class="help">No ha dado su correo: dale los documentos en papel.</p>';
   return `<section><h2>Documentos</h2><ul class="documents">${d.documents.map((x) => `<li><a href="${at}/documentos/${esc(x.name)}" target="_blank" rel="noopener">${esc(documentName(x))}</a><small>${esc(fmtDateTime(x.createdAt))}</small></li>`).join('')}</ul>
@@ -162,7 +163,7 @@ function sessions(d: ConsentDetail): string {
     const w = versions.at(-1);
     if (!w) return '';
     return `<article class="session"><div class="session-head"><h3>${numbers.length > 1 ? `Sesión ${n}, ` : ''}${esc(fmtDate(w.date))}, por ${esc(w.applicator)}</h3>
-<a href="/panel/consentimientos/${esc(d.consent.id)}/sesion?n=${n}">Corregir</a></div>${sessionFacts(w)}
+${isBlockedConsent(d.consent, d.client) ? '' : `<a href="/panel/consentimientos/${esc(d.consent.id)}/sesion?n=${n}">Corregir</a>`}</div>${sessionFacts(w)}
 ${versions.length > 1 ? `<p class="help">Corregida. Se conservan las ${versions.length} versiones.</p>` : ''}</article>`;
   }).join('')}</section>`;
 }
@@ -226,11 +227,13 @@ ${field('comunicada', 'Comunicada a Salut el', input(`type="date" max="${today}"
 export function consentDetail(ctx: PanelContext, d: ConsentDetail): PanelView {
   const { consent: c, client, record } = d;
   const at = `/panel/consentimientos/${esc(c.id)}`;
+  const blocked = isBlockedConsent(c, client);
   const nextSession = Math.max(0, ...d.sessions.map((s) => s.session)) + 1;
-  const main = c.status === 'pendiente' || c.status === 'aplazado' ? `<a class="btn" href="${at}/comprobar">Comprobar antes de empezar</a>`
+  const main = blocked ? '' : c.status === 'pendiente' || c.status === 'aplazado' ? `<a class="btn" href="${at}/comprobar">Comprobar antes de empezar</a>`
     : c.status === 'listo' || c.status === 'en_curso' ? `<a class="btn" href="${at}/sesion">${nextSession > 1 ? `Registrar la sesión ${nextSession}` : 'Registrar la sesión'}</a>` : '';
   const failed = d.mails.find((m) => m.status === 'error');
-  const content = `${journey(ctx, c, d.events)}
+  const content = `${blocked ? `<p class="notice bad"><b>Bloqueado el ${esc(fmtDate(client.blockedAt))}.</b> Pidió que se borraran sus datos. Consúltalo solo si lo pide una inspección, un juez o la propia persona.</p>` : ''}
+${journey(ctx, c, d.events)}
 ${d.verify ? verification(d.verify) : ''}
 ${failed && failed === d.mails[0] ? `<p class="notice bad">El último correo a ${esc(failed.to)} no ha salido. Revisa la dirección en su ficha y vuelve a enviarlo.</p>` : ''}
 <div class="columns"><div>
@@ -239,13 +242,13 @@ ${record ? signed(record) : '<p class="notice bad">No se puede leer la copia de 
 </div><aside>
 ${documents(ctx, d)}
 <section><h2>Historial</h2>${history(d.events)}</section>
-${changeForms(d)}
+${blocked ? '' : changeForms(d)}
 ${d.access ? `<section>${accessHistory(d.access)}</section>` : ''}
 <section><h2>Huella de lo firmado</h2><p class="hash">${esc(c.signHash)}</p><p class="help">SHA-256. ${c.schema === 1 ? 'Se firmó con una versión anterior, que no guardaba la copia para volver a calcularla.' : 'Es la que está impresa al final del PDF.'}</p></section>
 </aside></div>`;
   return {
     title: c.signerName, sub: `${serviceLabel(ctx.profile, c.service)}, ${c.zone}. Referencia ${refText(c.id)}`, content,
-    actions: `${main}<a class="btn line" href="${at}?verificar=1">Comprobar que no se ha cambiado</a><a class="btn line" href="/panel/clientes/${esc(client.id)}">Ficha de cliente</a>`,
+    actions: `${main}<a class="btn line" href="${at}?verificar=1">Comprobar que no se ha cambiado</a>${isBlocked(client) && !can(ctx.user, 'datos') ? '' : `<a class="btn line" href="/panel/clientes/${esc(client.id)}">Ficha de cliente</a>`}`,
   };
 }
 
@@ -299,7 +302,9 @@ export function sessionPage(ctx: PanelContext, d: { consent: Consent; client: Cl
     const typed = (k: string): string[] => ([back[k] ?? []].flat() as unknown[]).map(String);
     const count = Math.max(0, ...cols.map((k) => typed(k).length));
     const rows: Array<Partial<Product>> = d.values ? Array.from({ length: count }, (_, i) => Object.fromEntries(cols.map((k) => [k, typed(k)[i] ?? '']))) : [...(prev?.products ?? [])];
-    while (rows.length < (prev ? rows.length + 1 : 2)) rows.push({});
+    // Al menos una fila vacía para añadir otro producto; dos si es una sesión nueva.
+    const wanted = prev ? rows.length + 1 : Math.max(2, rows.length);
+    while (rows.length < wanted) rows.push({});
     const used = new Set(rows.map((p) => productKey({ brand: '', name: '', lot: '', expiry: '', registration: '', ...p })));
     const recent = d.recent.filter((p) => !used.has(productKey(p)));
     table = `<section data-field="products" class="${errors.products ? 'bad' : ''}"><h2>${esc(tr(products.title, 'es'))}</h2>

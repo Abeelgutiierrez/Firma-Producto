@@ -132,7 +132,7 @@ export interface Client {
   marketingSource: MarketingSource | null;
   /** Cuándo comprobó el equipo su documento (AF-40). null: los datos son los que escribió, sin comprobar. */
   verifiedAt: string | null;
-  /** Pidió que se borraran sus datos y hay consentimientos que la ley obliga a conservar (LOPDGDD, art. 32). */
+  /** Cuándo pidió que se borraran sus datos, si la ley obliga a conservar algo. Ver blocking.ts: si vuelve, la ficha se abre. */
   blockedAt: string | null;
   createdAt: string;
   updatedAt: string;

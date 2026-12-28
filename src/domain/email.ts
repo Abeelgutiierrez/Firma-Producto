@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import type { KeyRing } from '../crypto/keys.js';
 import { dict } from '../i18n/index.js';
 import type { Lang } from '../profile/types.js';
+import { isBlocked } from './blocking.js';
 import { brandColor, brandedEmail, mailSmall, mailText, mailTitle } from './email-layout.js';
 import type { EmailLook } from './email-layout.js';
 import { deliver } from './mailer.js';
@@ -60,7 +61,7 @@ export interface CommercialDeps extends MailDeps {
 
 /** Crea y entrega la felicitación. Devuelve { error } si no se puede enviar. */
 export async function sendBirthday(deps: CommercialDeps, studio: Studio, client: Client, { manual = false, now = new Date(), userId = null as string | null, ip = null as string | null } = {}): Promise<{ error: string } | { msg: Mail }> {
-  if (!client.marketing || client.blockedAt) return { error: `${client.firstName} no ha aceptado recibir promociones, así que no se le puede enviar.` };
+  if (!client.marketing || isBlocked(client)) return { error: `${client.firstName} no ha aceptado recibir promociones, así que no se le puede enviar.` };
   if (!client.email) return { error: `${client.firstName} no tiene correo electrónico.` };
   const unsubUrl = unsubscribeUrl(deps.baseUrl, unsubscribeToken(deps.keys, client));
   const mail = birthdayEmail({ profile: deps.profile, studio, baseUrl: deps.baseUrl }, client, unsubUrl, now);

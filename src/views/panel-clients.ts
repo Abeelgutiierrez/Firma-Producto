@@ -1,4 +1,5 @@
 // Clientes y libro de registro en el panel.
+import { isBlocked, isBlockedConsent } from '../domain/blocking.js';
 import { LEGAL_MONTHS } from '../domain/clients.js';
 import type { ErasePlan } from '../domain/clients.js';
 import { serviceLabel, serviceOf } from '../domain/texts.js';
@@ -46,15 +47,18 @@ export interface ClientDetail {
   access: AccessRecord[] | null;
 }
 
-export function clientDetail({ profile, user }: PanelContext, { client: c, consents, mails, access }: ClientDetail): PanelView {
+export function clientDetail({ profile, user }: PanelContext, { client: c, consents: all, mails, access }: ClientDetail): PanelView {
   const at = `/panel/clientes/${esc(c.id)}`;
+  const blocked = isBlocked(c);
+  // Si volvió después de pedir que se borraran sus datos, lo de antes solo lo ve quien los gestiona.
+  const consents = can(user, 'datos') ? all : all.filter((x) => !isBlockedConsent(x, c));
   const days = daysToBirthday(c.birthDate);
-  const birthday = profile.options.marketing && mails && !c.blockedAt ? `<section><h2>Cumpleaños</h2>
+  const birthday = profile.options.marketing && mails && !blocked ? `<section><h2>Cumpleaños</h2>
 <p>${esc(fmtLongDate(c.birthDate).replace(/ de \d{4}$/, ''))}${days === 0 ? ', hoy' : days !== null && days < 31 ? `, dentro de ${plural(days, 'día', 'días')}` : ''}. ${c.marketing ? (c.email ? 'Recibirá la felicitación con su descuento.' : 'No recibirá la felicitación porque no ha dado su correo.') : 'No recibirá la felicitación porque no acepta promociones.'}</p>
 ${c.marketing && c.email ? `<form method="post" action="${at}/cumpleanos"><button class="btn line">Enviar la felicitación ahora</button></form>` : ''}</section>` : '';
-  const content = `${c.blockedAt ? `<p class="notice bad"><b>Ficha bloqueada el ${esc(fmtDate(c.blockedAt))}.</b> Pidió que se borraran sus datos. Consúltalos solo si los pide una inspección, un juez o la propia persona.</p>` : ''}
+  const content = `${blocked ? `<p class="notice bad"><b>Ficha bloqueada el ${esc(fmtDate(c.blockedAt))}.</b> Pidió que se borraran sus datos. Consúltalos solo si los pide una inspección, un juez o la propia persona.</p>` : ''}
 <div class="columns"><div>
-<section><h2>Consentimientos</h2>${consentTable(profile, consents, { who: false })}</section>
+<section><h2>Consentimientos</h2>${consentTable(profile, consents, { client: c })}</section>
 ${mails ? `<section><h2>Correos</h2>${mailRows(mails, { to: false })}</section>` : ''}
 </div><aside>
 <section><h2>Ficha</h2>${facts([
@@ -62,11 +66,11 @@ ${mails ? `<section><h2>Correos</h2>${mailRows(mails, { to: false })}</section>`
     ['Teléfono', c.phone], ['Correo', c.email || 'No lo ha dado'], ['Dirección', c.address], ['Idioma', c.lang === 'ca' ? 'Catalán' : 'Castellano'],
     ['Cliente desde', fmtDate(c.createdAt)], ...(profile.options.marketing ? [['Promociones', marketing(c)] as [string, string]] : []),
   ])}
-${c.blockedAt ? '' : `<p><a class="btn line" href="${at}/editar">Corregir los datos</a></p>`}
+${blocked ? '' : `<p><a class="btn line" href="${at}/editar">Corregir los datos</a></p>`}
 ${c.marketing ? `<form method="post" action="${at}/baja-promociones"><button class="btn line">Dar de baja de las promociones</button></form>` : ''}</section>
 ${birthday}
 ${can(user, 'datos') ? `<section><h2>Si pide sus datos</h2><p><a class="btn line" href="${at}/datos">Descargar todos sus datos</a></p><p class="help">Un ZIP con su ficha, sus consentimientos y sus justificantes. Tienes un mes para contestar.</p>
-${c.blockedAt ? '' : `<p><a class="btn line" href="${at}/borrar">Borrar sus datos</a></p>`}</section>` : ''}
+${blocked ? '' : `<p><a class="btn line" href="${at}/borrar">Borrar sus datos</a></p>`}</section>` : ''}
 ${access ? `<section>${accessHistory(access)}</section>` : ''}
 </aside></div>`;
   return { title: fullName(c), sub: plural(consents.length, 'consentimiento', 'consentimientos'), content };

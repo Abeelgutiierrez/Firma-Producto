@@ -96,7 +96,7 @@ export async function purgeExpired(db: Db, policy: RetentionPolicy, now: Date, o
       // Quien pidió que se borraran sus datos: aunque no haya plazo configurado, no se guardan más de lo que exige la ley.
       await consents(Math.max(LEGAL_MONTHS, policy.consentimientos ?? 0), 'AND EXISTS (SELECT 1 FROM clients k WHERE k.id = c.client_id AND k.blocked_at > c.signed_at)');
       // Fichas bloqueadas (su dueño pidió que se borraran): se borran en cuanto no queda nada que conservar.
-      add('clientes', await q.query('DELETE FROM clients c WHERE c.blocked_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM consents x WHERE x.client_id = c.id) RETURNING studio_id'));
+      add('clientes', await q.query('DELETE FROM clients c WHERE c.blocked_at IS NOT NULL AND (c.verified_at IS NULL OR c.verified_at <= c.blocked_at) AND NOT EXISTS (SELECT 1 FROM consents x WHERE x.client_id = c.id) RETURNING studio_id'));
       if (policy.clientes !== null) {
         const before = cutoff(now, policy.clientes).toISOString();
         add('clientes', await q.query(

@@ -1,4 +1,5 @@
 // Panel del estudio: el marco, la portada «Hoy» y las piezas que comparten todas las pantallas.
+import { isBlockedConsent } from '../domain/blocking.js';
 import { webLogo } from '../domain/brand.js';
 import { serviceLabel } from '../domain/texts.js';
 import type { Client, Consent, Product, Studio, StudioUser } from '../domain/types.js';
@@ -107,14 +108,16 @@ export function pager(p: Pick<Page<unknown>, 'page' | 'size' | 'total'>, path: s
   return `<nav class="pager" aria-label="Páginas">${p.page > 1 ? link(p.page - 1, 'Anteriores') : ''}<span>Página ${p.page} de ${pages}</span>${p.page < pages ? link(p.page + 1, 'Siguientes') : ''}</nav>`;
 }
 
-export function consentTable(profile: BusinessProfile, consents: Consent[], { who = true, empty = 'Todavía no hay consentimientos.' } = {}): string {
+/** `client`: en la ficha de una persona. No se repite su nombre y se dice cuáles están bloqueados. */
+export function consentTable(profile: BusinessProfile, consents: Consent[], { client = null as Client | null, empty = 'Todavía no hay consentimientos.' } = {}): string {
+  const who = !client;
   if (!consents.length) return `<p class="empty">${esc(empty)}</p>`;
   return `<table class="table"><thead><tr>${who ? '<th scope="col">Persona</th>' : ''}<th scope="col">Servicio</th><th scope="col">Con</th><th scope="col">Firmado</th><th scope="col">Estado</th></tr></thead><tbody>
 ${consents.map((c) => {
     const href = `/panel/consentimientos/${esc(c.id)}`;
     const service = `${esc(serviceLabel(profile, c.service))}<small>${esc(c.zone)}</small>`;
     return `<tr data-href="${href}">${who ? `<td><a href="${href}">${esc(c.signerName)}</a><small>${esc(c.signerDocument)}${c.represented === 'menor' ? ', menor de edad' : ''}</small></td><td>${service}</td>` : `<td><a href="${href}">${esc(serviceLabel(profile, c.service))}</a><small>${esc(c.zone)}</small></td>`}
-<td data-label="Con">${esc(c.artist)}</td><td data-label="Firmado">${esc(when(c.signedAt))}</td><td>${statusLine(c.status)}</td></tr>`;
+<td data-label="Con">${esc(c.artist)}</td><td data-label="Firmado">${esc(when(c.signedAt))}</td><td>${statusLine(c.status)}${client && isBlockedConsent(c, client) ? '<small>Bloqueado</small>' : ''}</td></tr>`;
   }).join('')}</tbody></table>`;
 }
 

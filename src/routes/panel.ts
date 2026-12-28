@@ -1,5 +1,6 @@
 // Rutas del panel (con sesión). Cada una declara el permiso que exige: sin él, 403.
 import { baseUrl } from '../config.js';
+import { isBlocked, isBlockedConsent } from '../domain/blocking.js';
 import { printLogo } from '../domain/brand.js';
 import { applyChange, isChange } from '../domain/changes.js';
 import { clientFiles, correctClient, eraseClient, erasePlan } from '../domain/clients.js';
@@ -138,12 +139,12 @@ interface OwnConsent {
   client: Client;
 }
 
-/** El consentimiento de la ruta, si es de este estudio. Los de una ficha bloqueada, solo para quien gestiona los datos. */
+/** El consentimiento de la ruta, si es de este estudio. Los bloqueados, solo para quien gestiona los datos. */
 async function ownConsent(kit: Kit, c: PanelCall): Promise<OwnConsent | null> {
   const consent = await kit.store.consentById(c.params[0] ?? '');
   if (!consent || consent.studioId !== c.studio.id) return null;
   const client = await kit.store.clientById(c.studio.id, consent.clientId);
-  if (!client || (client.blockedAt && client.blockedAt > consent.signedAt && !can(c.user, 'datos'))) return null;
+  if (!client || (isBlockedConsent(consent, client) && !can(c.user, 'datos'))) return null;
   return { consent, client };
 }
 
@@ -152,10 +153,14 @@ const withConsent = (then: (kit: Kit, c: PanelCall, own: OwnConsent) => Promise<
   return own ? then(kit, c, own) : missing(kit, c);
 };
 
+/** Uno bloqueado se puede consultar, pero no cambiar ni usar. */
+const withOpenConsent = (then: Parameters<typeof withConsent>[0]): Handler => withConsent((kit, c, own) =>
+  (isBlockedConsent(own.consent, own.client) ? redirect(c.res, consentUrl(own.consent)) : then(kit, c, own)));
+
 /** Lo firmado. Si no se puede leer, no se puede trabajar con ese consentimiento: manda a su ficha, que lo explica. */
-const withRecord = (then: (kit: Kit, c: PanelCall, own: OwnConsent & { record: SignedRecord }) => Promise<void> | void): Handler => withConsent(async (kit, c, own) => {
+const withRecord = (then: (kit: Kit, c: PanelCall, own: OwnConsent & { record: SignedRecord }) => Promise<void> | void): Handler => withOpenConsent(async (kit, c, own) => {
   const signed = await kit.store.signedRecord(own.consent).catch(() => null);
-  return signed && !own.client.blockedAt ? then(kit, c, { ...own, record: signed.record }) : redirect(c.res, consentUrl(own.consent));
+  return signed ? then(kit, c, { ...own, record: signed.record }) : redirect(c.res, consentUrl(own.consent));
 });
 
 async function detail(kit: Kit, c: PanelCall, { consent, client }: OwnConsent, over: Partial<ConsentDetail> = {}, flash?: Flash | null, status = 200): Promise<void> {
@@ -223,7 +228,7 @@ const work = withRecord(async (kit, c, { consent, client, record }) => {
   return redirect(c.res, `${consentUrl(consent)}?msg=${client.email ? 'sesion_correo' : 'sesion'}`);
 });
 
-const change = withConsent(async (kit, c, own) => {
+const change = withOpenConsent(async (kit, c, own) => {
   const name = c.params[1] ?? '';
   if (!isChange(name)) return missing(kit, c);
   const result = await applyChange(kit, own.consent, name, c.form, c.actor);
@@ -233,6 +238,8 @@ const change = withConsent(async (kit, c, own) => {
 });
 
 const resend = withRecord(async (kit, c, { consent, client, record }) => {
+  // Ha vuelto después de pedir que se borraran sus datos: hasta comprobar quién es, su correo de entonces no se usa.
+  if (isBlocked(client)) return redirect(c.res, consentUrl(consent));
   // El correo es el de lo último que se le entregó: el justificante si ya hay alguna sesión.
   const session = (await kit.store.sessionsOf(consent.id)).filter((w) => w.document).at(-1) ?? null;
   const sent = await sendDocuments(kit.mail, { studio: c.studio, consent, record, client, session, actor: c.actor, manual: true });
@@ -266,11 +273,11 @@ async function clients(kit: Kit, c: PanelCall): Promise<void> {
 
 const withClient = (then: (kit: Kit, c: PanelCall, client: Client) => Promise<void> | void): Handler => async (kit, c) => {
   const client = await kit.store.clientById(c.studio.id, c.params[0] ?? '');
-  return client && (!client.blockedAt || can(c.user, 'datos')) ? then(kit, c, client) : missing(kit, c);
+  return client && (!isBlocked(client) || can(c.user, 'datos')) ? then(kit, c, client) : missing(kit, c);
 };
 /** Una ficha bloqueada se puede consultar, pero no cambiar ni usar. */
 const withOpenClient = (then: Parameters<typeof withClient>[0]): Handler => withClient((kit, c, client) =>
-  (client.blockedAt ? redirect(c.res, `/panel/clientes/${client.id}`) : then(kit, c, client)));
+  (isBlocked(client) ? redirect(c.res, `/panel/clientes/${client.id}`) : then(kit, c, client)));
 
 async function clientPage(kit: Kit, c: PanelCall, client: Client, flash?: Flash | null, status = 200): Promise<void> {
   const [consentList, mails, access] = await Promise.all([

@@ -2,6 +2,7 @@
 // es lo que da fuerza a la firma (quién firmó) y lo que piden el Decret 90/2008 (identidad y salud) y, en el láser,
 // el Reglamento (UE) 2022/2346. Solo entonces los datos firmados pasan a la ficha y se activan las promociones.
 import type { BusinessProfile } from '../profile/types.js';
+import { isBlocked } from './blocking.js';
 import type { FormErrors, Deps } from './consents.js';
 import { obj } from './consents.js';
 import { healthYes, personName } from './record.js';
@@ -55,8 +56,9 @@ export function reviewPlan(profile: BusinessProfile, record: SignedRecord, clien
   if (yes.some((h) => h.report)) items.push({ key: 'informe', label: 'He visto el informe médico que autoriza el tratamiento por escrito.' });
   for (const c of service?.staffChecks ?? []) items.push({ key: `servicio_${c.key}`, label: c.label });
 
-  // Una ficha recién creada tiene los mismos datos: solo hay diferencias con un cliente que vuelve.
-  const differences = FIELDS.flatMap(({ label, key, from }) => {
+  // Una ficha recién creada tiene los mismos datos: solo hay diferencias con un cliente que vuelve. Los de una ficha
+  // bloqueada no se enseñan: se empieza de cero con lo que ha firmado ahora.
+  const differences = isBlocked(client) ? [] : FIELDS.flatMap(({ label, key, from }) => {
     const after = String(persona[from]);
     const show = (v: string): string => (key === 'birthDate' ? fmtDate(v) : v);
     // Un dato que esta vez no ha dado (correo, dirección) no borra el que ya había.
@@ -67,9 +69,9 @@ export function reviewPlan(profile: BusinessProfile, record: SignedRecord, clien
 
 /** La ficha con los datos firmados, ya comprobados. */
 function verifiedClient(client: Client, consent: Consent, record: SignedRecord, update: boolean, at: string): Client {
-  // Si pidió que se borraran sus datos y ahora vuelve, la ficha se desbloquea, pero solo al comprobar que es ella.
-  const next: Client = { ...client, verifiedAt: at, blockedAt: null, lang: record.idioma, updatedAt: at };
-  if (update) for (const { key, from } of FIELDS) if (record.persona[from]) next[key] = String(record.persona[from]);
+  // Si pidió que se borraran sus datos y ahora vuelve, la ficha se abre aquí, al comprobar que es ella (blocking.ts).
+  const next: Client = { ...client, verifiedAt: at, lang: record.idioma, updatedAt: at };
+  if (update || isBlocked(client)) for (const { key, from } of FIELDS) if (record.persona[from]) next[key] = String(record.persona[from]);
   // Vale la última decisión sobre las promociones: si se dio de baja después de firmar, sigue de baja.
   const decidedLater = client.marketingAt !== null && client.marketingAt > consent.signedAt;
   if (!decidedLater && consent.permissions.marketing !== client.marketing) {
