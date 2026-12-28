@@ -32,6 +32,11 @@ export function offeredServices(profile: BusinessProfile, studio: Pick<Studio, '
   return profile.services.filter((s) => studio.services.includes(s.key));
 }
 
+/** Quién hace un servicio en el estudio (AF-40): el láser, por ejemplo, solo quien esté formado. */
+export function artistsFor(studio: Pick<Studio, 'artists' | 'artistServices'>, key: ServiceKey): string[] {
+  return studio.artists.filter((name) => !Object.hasOwn(studio.artistServices, name) || studio.artistServices[name]?.includes(key));
+}
+
 /** Nombre de un servicio para los listados. Si el perfil ya no lo tiene, su clave. */
 export function serviceLabel(profile: BusinessProfile, key: ServiceKey, lang: Lang = 'es'): string {
   const s = serviceOf(profile, key);

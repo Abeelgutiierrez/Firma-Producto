@@ -148,6 +148,9 @@ describe('corregir una sesión', () => {
 
   it('conserva a quien lo hizo aunque ya no esté en la lista del estudio, y no admite sesiones que no existen', async () => {
     const consent = await work(deps, studio, await ready());
+    const other = await ready();
+    studio = { ...studio, artistServices: { 'Artista Uno': ['laser'] } };
+    assert.ok((await errorsOf(other, { applicator: 'Artista Uno' })).applicator, 'ya no hace tatuajes');
     studio = { ...studio, artists: ['Artista Dos'] };
     await work(deps, studio, consent, { reason: 'Falta un dato' }, { session: 1 });
     assert.ok((await errorsOf(await current(deps, consent), { applicator: 'Alguien de fuera', reason: 'x' }, { session: 1 })).applicator);

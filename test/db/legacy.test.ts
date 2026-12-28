@@ -82,7 +82,7 @@ before(async () => {
     [hashCopyToken(TOKEN), STUDIO, TATTOO, '2026-12-01T10:00:00Z', new Date(Date.now() + 86400000).toISOString()]);
 
   // Lo que hace la aplicación al arrancar con la versión nueva.
-  assert.deepEqual(await migrate(db), ['013_plantilla_1_0.sql']);
+  assert.deepEqual(await migrate(db), ['013_plantilla_1_0.sql', '014_quien_hace_que.sql']);
   assert.equal(await encryptPlainData(db, TEST_KEYS), 3, 'una salud en claro y dos anexos');
   deps = { db, store: new PgStore(db, TEST_KEYS), pdfs: new PgPdfStorage(db, TEST_KEYS), keys: TEST_KEYS, profile: TEST_PROFILE, brandDir: path.resolve('negocio/marca'), baseUrl: 'https://firma.example' };
 });

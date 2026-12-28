@@ -1,6 +1,6 @@
 // Pantallas del panel sobre el propio estudio: cartel del QR, cumpleaños, correos, ajustes y cuentas.
 import { webLogo } from '../domain/brand.js';
-import { offeredServices } from '../domain/texts.js';
+import { artistsFor, offeredServices } from '../domain/texts.js';
 import type { Mail, MailKind, Studio, StudioUser } from '../domain/types.js';
 import { MIN_PASSWORD } from '../domain/users.js';
 import { esc, fmtDate, fmtDateTime } from '../domain/util.js';
@@ -97,7 +97,18 @@ export function studioGaps(s: Studio): string[] {
   return needed.filter(([, v]) => !v).map(([k]) => k);
 }
 
-export function settingsPage({ profile, studio: s }: PanelContext, { errors = {} }: { errors?: FormErrors } = {}): PanelView {
+/** Una fila por persona, con lo que hace. Al final, una vacía: se puede añadir a alguien sin JavaScript. */
+function team({ profile, studio: s }: PanelContext, error?: string): string {
+  const row = (name: string, i: number): string => `<div class="person" role="group" aria-label="Persona ${i + 1}"><input name="artists[]" maxlength="80" autocomplete="off" value="${esc(name)}" placeholder="Nombre y apellidos" aria-label="Nombre y apellidos" aria-describedby="artists-help artists-error">
+${profile.services.length > 1 ? `<div class="does">${profile.services.map((x) => `<label><input type="checkbox" name="does[]" value="${i}:${esc(x.key)}"${name && artistsFor(s, x.key).includes(name) ? ' checked' : ''}>${esc(tr(x.label, 'es'))}</label>`).join('')}</div>` : ''}</div>`;
+  return `<section data-field="artists" class="${error ? 'bad' : ''}"><h2>Quién trabaja y qué hace</h2>
+<p class="help" id="artists-help">Nombre y apellidos, como en su acreditación: salen en el consentimiento y en el justificante. En cada servicio solo se puede elegir a quien lo hace.</p>
+<div class="team">${[...s.artists, ''].map(row).join('')}</div>${errorLine('artists', error)}
+<p><button type="button" class="btn line" data-add-person>Añadir a otra persona</button></p></section>`;
+}
+
+export function settingsPage(ctx: PanelContext, { errors = {} }: { errors?: FormErrors } = {}): PanelView {
+  const { profile, studio: s } = ctx;
   return {
     title: 'Ajustes', sub: 'Salen en el formulario, en los documentos y en los correos nuevos. Lo ya firmado no cambia.',
     content: `<form method="post" action="/panel/ajustes" id="settings" class="wide">
@@ -106,8 +117,8 @@ export function settingsPage({ profile, studio: s }: PanelContext, { errors = {}
 <div class="pair even">${field('cif', 'NIF', input('maxlength="20"', s.cif))}${field('authorization', 'Número de autorización', input('maxlength="60"', s.authorization), { help: 'El de la autorización municipal o sanitaria. Es obligatorio en el justificante.' })}</div>
 <div class="pair even">${field('address', 'Dirección', input('maxlength="120"', s.address))}${field('city', 'Código postal y población', input('maxlength="60"', s.city))}</div>
 <div class="pair even">${field('phone', 'Teléfono', input('type="tel" maxlength="30"', s.phone))}${field('email', 'Correo de contacto', input('type="email" maxlength="120"', s.email), { help: 'También para quien quiera ver o borrar sus datos.', error: errors.email })}</div></section>
-<section><h2>Quién trabaja</h2>${field('artists', 'Profesionales, uno por línea', textarea('rows="5"', s.artists.join('\n')), { help: 'Nombre y apellidos, como en su acreditación: salen en el consentimiento y en el justificante.' })}</section>
 <section data-field="services" class="${errors.services ? 'bad' : ''}"><h2>Servicios</h2>${profile.services.map((x) => checkbox('services[]', `<b>${esc(tr(x.label, 'es'))}</b> ${esc(tr(x.summary, 'es'))}`, { id: `service-${x.key}`, value: x.key, checked: s.services.includes(x.key) })).join('')}${errorLine('services', errors.services)}</section>
+${team(ctx, errors.artists)}
 <section><h2>Marca</h2>
 <div class="field"><label for="color">Color</label><p class="help" id="color-help">Para la línea, los enlaces y los botones de los correos. En los textos se oscurece si hace falta para que se lea.</p><input type="color" id="color" name="color" value="${esc(s.color)}" aria-describedby="color-help"></div>
 <div class="field"><label for="logo-file">Logo</label><p class="help" id="logo-help">PNG o JPG, hasta 400 KB. Mejor con fondo transparente.</p>

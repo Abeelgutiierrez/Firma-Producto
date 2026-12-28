@@ -78,8 +78,8 @@
       const s = CFG.services[service()];
       if (!s) err.service = E.service;
       else if (age() !== null && age() < s.minAge) err.service = s.tooYoung;
-      if (CFG.artist === null && !val('artist')) err.artist = E.artist;
       if (!s) return;
+      if (CFG.artist === null && !val('artist')) err.artist = E.artist;
       if (!val('zone')) err.zone = E.zone;
       if (s.description && !val('description')) err.description = E.description;
       for (const f of s.fields) if (!val(`fields.${f}`)) err[`fields.${f}`] = E.field;

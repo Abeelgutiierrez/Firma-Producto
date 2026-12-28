@@ -29,7 +29,7 @@ const json = (v: unknown): string | null => (v === null || v === undefined ? nul
 function toStudio(r: Row): Studio {
   return {
     id: s(r.id), slug: s(r.slug), name: s(r.name), legalName: s(r.legal_name), cif: s(r.cif), authorization: s(r.authorization_no),
-    color: s(r.color), services: r.services as ServiceKey[], artists: r.artists as string[],
+    color: s(r.color), services: r.services as ServiceKey[], artists: r.artists as string[], artistServices: r.artist_services as Studio['artistServices'],
     city: s(r.city), address: s(r.address), phone: s(r.phone), email: s(r.email), logo: orNull(r.logo),
     birthday: r.birthday as BirthdayConfig, createdAt: iso(r.created_at), status: r.status as Studio['status'],
     dpa: r.dpa_version ? { version: s(r.dpa_version), acceptedAt: iso(r.dpa_accepted_at), acceptedBy: s(r.dpa_accepted_by) } : null,
@@ -149,14 +149,14 @@ export class PgStore implements Store {
   async saveStudio(st: Studio): Promise<void> {
     await this.db.query(
       `INSERT INTO studios (id, slug, name, color, services, artists, city, address, cif, phone, email, logo, birthday, created_at,
-         status, dpa_version, dpa_accepted_at, dpa_accepted_by, closed_at, legal_name, authorization_no)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+         status, dpa_version, dpa_accepted_at, dpa_accepted_by, closed_at, legal_name, authorization_no, artist_services)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
        ON CONFLICT (id) DO UPDATE SET slug = $2, name = $3, color = $4, services = $5, artists = $6, city = $7, address = $8,
          cif = $9, phone = $10, email = $11, logo = $12, birthday = $13, status = $15, dpa_version = $16,
-         dpa_accepted_at = $17, dpa_accepted_by = $18, closed_at = $19, legal_name = $20, authorization_no = $21`,
+         dpa_accepted_at = $17, dpa_accepted_by = $18, closed_at = $19, legal_name = $20, authorization_no = $21, artist_services = $22`,
       [st.id, st.slug, st.name, st.color, st.services, st.artists, st.city, st.address, st.cif, st.phone, st.email,
         st.logo, json(st.birthday), st.createdAt, st.status, st.dpa?.version ?? null, st.dpa?.acceptedAt ?? null,
-        st.dpa?.acceptedBy ?? null, st.closedAt, st.legalName, st.authorization],
+        st.dpa?.acceptedBy ?? null, st.closedAt, st.legalName, st.authorization, json(st.artistServices)],
     );
   }
 
@@ -449,20 +449,28 @@ export class PgStore implements Store {
   }
   async claimStamp(now: Date, opts: { maxAttempts: number; staleBefore: Date }): Promise<{ consent: Consent; attempt: number } | null> {
     const at = now.toISOString();
-    return this.db.tx(async (q) => {
-      // Los que nunca se han intentado, los que toca reintentar y los que se quedaron a medias por un reinicio.
-      const [c] = await q.query<Row>(
-        `SELECT c.* FROM consents c LEFT JOIN consent_stamps t ON t.consent_id = c.id
-          WHERE c.schema_version = 2 AND (t.consent_id IS NULL
-             OR (t.attempts < $2 AND ((t.status = 'error' AND t.next_attempt_at <= $1) OR (t.status = 'pendiente' AND t.claimed_at < $3))))
-          ORDER BY c.signed_at DESC LIMIT 1 FOR UPDATE OF c SKIP LOCKED`, [at, opts.maxAttempts, opts.staleBefore.toISOString()]);
-      if (!c) return null;
-      const [r] = await q.query<Row>(
-        `INSERT INTO consent_stamps (consent_id, studio_id, status, attempts, claimed_at, updated_at) VALUES ($1, $2, 'pendiente', 1, $3, $3)
-         ON CONFLICT (consent_id) DO UPDATE SET status = 'pendiente', attempts = consent_stamps.attempts + 1, claimed_at = $3, next_attempt_at = NULL, updated_at = $3
-         RETURNING attempts`, [c.id, c.studio_id, at]);
-      return { consent: toConsent(c), attempt: Number(r?.attempts) };
-    });
+    const stale = opts.staleBefore.toISOString();
+    // Toca reintentarlo, o se quedó a medias por un reinicio.
+    const due = (max: string, moment: string, before: string): string =>
+      `t.attempts < ${max} AND ((t.status = 'error' AND t.next_attempt_at <= ${moment}) OR (t.status = 'pendiente' AND t.claimed_at < ${before}))`;
+    for (;;) {
+      const claim = await this.db.tx(async (q) => {
+        const [c] = await q.query<Row>(
+          `SELECT c.* FROM consents c LEFT JOIN consent_stamps t ON t.consent_id = c.id
+            WHERE c.schema_version = 2 AND (t.consent_id IS NULL OR (${due('$2', '$1', '$3')}))
+            ORDER BY c.signed_at DESC LIMIT 1 FOR UPDATE OF c SKIP LOCKED`, [at, opts.maxAttempts, stale]);
+        if (!c) return { done: true } as const;
+        // Se vuelve a mirar al reservar: otra instancia puede haberlo cogido y soltado entre la búsqueda y el bloqueo.
+        const [r] = await q.query<Row>(
+          `INSERT INTO consent_stamps AS t (consent_id, studio_id, status, attempts, claimed_at, updated_at) VALUES ($1, $2, 'pendiente', 1, $3, $3)
+           ON CONFLICT (consent_id) DO UPDATE SET status = 'pendiente', attempts = t.attempts + 1, claimed_at = $3, next_attempt_at = NULL, updated_at = $3
+             WHERE ${due('$4', '$3', '$5')}
+           RETURNING attempts`, [c.id, c.studio_id, at, opts.maxAttempts, stale]);
+        return { done: false, taken: r ? { consent: toConsent(c), attempt: Number(r.attempts) } : null } as const;
+      });
+      if (claim.done) return null;
+      if (claim.taken) return claim.taken;
+    }
   }
   async failStamp(consentId: string, r: { error: string; nextAttemptAt: Date | null }, now: Date): Promise<void> {
     await this.db.query("UPDATE consent_stamps SET status = 'error', last_error = $2, next_attempt_at = $3, updated_at = $4 WHERE consent_id = $1 AND status <> 'sellado'",

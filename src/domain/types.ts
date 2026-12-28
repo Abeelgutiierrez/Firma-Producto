@@ -33,6 +33,8 @@ export interface Studio {
   color: string;
   services: ServiceKey[];
   artists: string[];
+  /** Qué servicios hace cada profesional. Quien no aparece los hace todos: se pregunta con `artistsFor`. */
+  artistServices: Record<string, ServiceKey[]>;
   city: string;
   address: string;
   phone: string;

@@ -4,11 +4,11 @@ import { buildReceiptPdf } from '../pdf/receipt-pdf.js';
 import { PRODUCT_COLUMNS, tr } from '../profile/types.js';
 import type { ServiceDefinition } from '../profile/types.js';
 import { printLogo } from './brand.js';
-import { obj } from './consents.js';
+import { list, obj } from './consents.js';
 import type { Deps, FormErrors } from './consents.js';
 import { hasForeignLetters } from './latin.js';
 import type { SignedRecord } from './record.js';
-import { serviceOf, signableTexts } from './texts.js';
+import { artistsFor, serviceOf, signableTexts } from './texts.js';
 import type { Actor, Consent, ConsentEvent, ConsentStatus, Product, Studio, WorkSession } from './types.js';
 import { fmtDate, parseDay, sha256, str, todayIso } from './util.js';
 
@@ -36,8 +36,6 @@ export function draftFor(sessions: WorkSession[], wanted: number | null): Sessio
 export const REGISTRATION_FORMAT = '^\\d{1,6}\\s?-?\\s?PE$';
 export const REGISTRATION_NOTICE = 'El n.º de registro de la AEMPS suele ser un número y «-PE», como 901-PE. Compruébalo en la etiqueta.';
 export const oddRegistration = (products: Product[]): boolean => products.some((p) => p.registration && !new RegExp(REGISTRATION_FORMAT, 'i').test(p.registration));
-
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined ? [] : [v]);
 
 function readProducts(body: Record<string, unknown>, service: ServiceDefinition | null, date: string, errors: FormErrors): Product[] {
   const def = service?.work.products;
@@ -73,7 +71,7 @@ export async function recordSession(
   else if (date > today) errors.date = 'La fecha no puede ser posterior a hoy';
   else if (date < todayIso(new Date(consent.signedAt))) errors.date = `La sesión no puede ser anterior a la firma (${fmtDate(consent.signedAt)})`;
   const applicator = studio.artists.length ? str(body.applicator, 80) : str(body.applicator, 80) || consent.artist;
-  if (!applicator || (studio.artists.length && !studio.artists.includes(applicator) && applicator !== draft.previous?.applicator)) errors.applicator = 'Elige quién lo ha hecho';
+  if (!applicator || (studio.artists.length && !artistsFor(studio, consent.service).includes(applicator) && applicator !== draft.previous?.applicator)) errors.applicator = 'Elige quién lo ha hecho';
   const products = readProducts(body, service, date, errors);
   const fields = (service?.work.fields ?? []).map((f) => {
     const raw = str(body[`f_${f.key}`], 300);

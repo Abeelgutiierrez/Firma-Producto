@@ -17,6 +17,7 @@ import { DEMO_ID, isDemoStudio } from '../src/domain/demo.js';
 import { SimulatedMailer } from '../src/domain/mailer.js';
 import { completeReview, postpone, reviewPlan } from '../src/domain/review.js';
 import { DEFAULT_BIRTHDAY } from '../src/domain/studios.js';
+import { artistsFor } from '../src/domain/texts.js';
 import type { Actor, Consent, ConsentStatus, Signature, Studio } from '../src/domain/types.js';
 import { newUser } from '../src/domain/users.js';
 import { id, madridDate, todayIso } from '../src/domain/util.js';
@@ -52,11 +53,11 @@ export async function demoEmails(store: Store): Promise<string[]> {
   return out;
 }
 
-type StudioInput = Pick<Studio, 'slug' | 'name' | 'legalName' | 'authorization' | 'color' | 'services' | 'artists' | 'city' | 'address' | 'cif' | 'phone' | 'email'>;
+type StudioInput = Pick<Studio, 'slug' | 'name' | 'legalName' | 'authorization' | 'color' | 'services' | 'artists' | 'city' | 'address' | 'cif' | 'phone' | 'email'> & Partial<Pick<Studio, 'artistServices'>>;
 
 export function demoStudio(input: StudioInput): Studio {
   return {
-    id: id(DEMO_ID), ...input, logo: null,
+    id: id(DEMO_ID), artistServices: {}, ...input, logo: null,
     birthday: { ...DEFAULT_BIRTHDAY }, createdAt: new Date().toISOString(),
     status: 'activo', dpa: null, closedAt: null,
   };
@@ -212,7 +213,8 @@ export interface SeedDeps extends Deps {
 
 async function addPerson(deps: SeedDeps, studio: Studio, service: ServiceDefinition, p: Person, n: number): Promise<void> {
   const { profile, store } = deps;
-  const artist = studio.artists[n % studio.artists.length] ?? studio.name;
+  const team = artistsFor(studio, service.key);
+  const artist = team[n % team.length] ?? studio.name;
   const lang = p.lang && profile.languages.includes(p.lang) ? p.lang : 'es';
   const yes = Object.fromEntries(Object.entries(p.yes ?? {}).filter(([k]) => service.health.some((h) => h.key === k)));
   const document = (k: number): string => fakeDni(45000000 + k * 7919);
@@ -263,7 +265,7 @@ function demoStudios(profile: BusinessProfile): Studio[] {
   if (profile.singleStudio) {
     return [demoStudio({
       ...common, slug: profile.singleStudio, name: profile.brand.name, legalName: 'Titular Ficticio, S.L.', services: profile.services.map((s) => s.key),
-      artists: ['Marc Soler', 'Laia Ferrer', 'Elena Rius'], address: 'Carrer de l’Exemple, 12', cif: 'B00000000', phone: '938 00 00 00', email: 'hola@demo.example',
+      artists: ['Marc Soler', 'Laia Ferrer', 'Elena Rius'], artistServices: { 'Laia Ferrer': has('tatuaje', 'micropigmentacion'), 'Elena Rius': has('piercing', 'laser', 'micropigmentacion') }, address: 'Carrer de l’Exemple, 12', cif: 'B00000000', phone: '938 00 00 00', email: 'hola@demo.example',
     })];
   }
   const main = has('tatuaje', 'piercing', 'laser');
@@ -271,7 +273,7 @@ function demoStudios(profile: BusinessProfile): Studio[] {
   return [
     demoStudio({
       ...common, slug: 'aguja-fina', name: 'Aguja Fina Tattoo', legalName: 'Agulla Fina Exemple, S.L.', services: main.length ? main : profile.services.map((s) => s.key),
-      artists: ['Marc Soler', 'Laia Ferrer', 'Àlex Mora'], address: 'Carrer de l’Exemple, 12', cif: 'B00000000', phone: '938 00 00 00', email: 'hola@agujafina.example',
+      artists: ['Marc Soler', 'Laia Ferrer', 'Àlex Mora'], artistServices: { 'Laia Ferrer': has('tatuaje'), 'Àlex Mora': has('piercing', 'laser') }, address: 'Carrer de l’Exemple, 12', cif: 'B00000000', phone: '938 00 00 00', email: 'hola@agujafina.example',
     }),
     ...(beauty.length ? [demoStudio({
       ...common, slug: 'lumiere-estetica', name: 'Lumière Estètica', legalName: 'Elena Rius', color: '#8c5a4a', services: beauty, authorization: 'PROVA-0002/2026',

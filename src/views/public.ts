@@ -1,7 +1,7 @@
 // Páginas públicas: portada, formulario de consentimiento, documentos del cliente, avisos y acceso al panel.
 import { bodyHtml } from '../domain/body.js';
 import { webLogo } from '../domain/brand.js';
-import { offeredServices, signableTexts } from '../domain/texts.js';
+import { artistsFor, offeredServices, signableTexts } from '../domain/texts.js';
 import type { TextSection } from '../domain/texts.js';
 import type { DocumentInfo, Studio } from '../domain/types.js';
 import { MIN_PASSWORD } from '../domain/users.js';
@@ -93,16 +93,18 @@ ${field(`details.${q.key}`, t.health.detail, textarea('rows="2" maxlength="500"'
 const infoHtml = (sections: TextSection[], cls = ''): string => sections.map((s) => `<section${cls}><h3>${esc(s.titulo)}</h3>${bodyHtml(s.texto)}</section>`).join('');
 
 /** Lo que cambia con el servicio elegido. JavaScript enseña solo el bloque del que toque. */
-function serviceFields(s: ServiceDefinition, lang: Lang): string {
+function serviceFields(s: ServiceDefinition, studio: Studio, lang: Lang): string {
   const id = (k: string): string => `${s.key}.${k}`;
-  const optional = dict(lang).form.optional;
+  const { optional, what } = dict(lang).form;
+  const people = artistsFor(studio, s.key);
   return `<div class="service-fields" data-service="${esc(s.key)}" hidden>
+${studio.artists.length ? field('artist', what.artist, select(people.map((a) => [a, a]), people.length === 1 ? people[0] : '', what.choose), { id: id('artist') }) : ''}
 ${field('zone', tr(s.zone.label, lang), input('maxlength="120"'), { id: id('zone'), help: tr(s.zone.hint, lang) })}
 ${field('description', tr(s.description.label, lang), textarea('rows="3" maxlength="600"'), { id: id('description'), help: tr(s.description.hint, lang), ...(s.description.required ? {} : { optional }) })}
 ${s.fields.map((f) => {
     const name = `fields.${f.key}`;
     const o = { id: id(name), ...(f.help ? { help: tr(f.help, lang) } : {}), ...(f.required ? {} : { optional }) };
-    if (f.type === 'opciones') return field(name, tr(f.label, lang), select((f.options ?? []).map((x) => [x.value, tr(x.label, lang)]), '', dict(lang).form.what.choose), o);
+    if (f.type === 'opciones') return field(name, tr(f.label, lang), select((f.options ?? []).map((x) => [x.value, tr(x.label, lang)]), '', what.choose), o);
     return field(name, tr(f.label, lang), f.type === 'parrafo' ? textarea('rows="3" maxlength="600"') : input('maxlength="600"'), o);
   }).join('')}</div>`;
 }
@@ -156,8 +158,7 @@ ${checkbox('g_maturityCert', esc(f.guardian.maturity), { field: 'guardian.maturi
   const what = `<div class="services" role="radiogroup" aria-labelledby="service-label" data-field="service"><span class="label" id="service-label">${esc(f.what.service)}</span>
 ${services.map((s) => `<label class="service"><input type="radio" name="service" value="${esc(s.key)}"${services.length === 1 ? ' checked' : ''} aria-describedby="service-error"><span><b>${esc(tr(s.label, lang))}</b> ${esc(tr(s.summary, lang))}${s.minAge > 0 ? `<small class="too-young" hidden>${esc(f.what.minAge(s.minAge))}</small>` : ''}</span></label>`).join('')}
 ${errorLine('service')}</div>
-${studio.artists.length ? field('artist', f.what.artist, select(studio.artists.map((a) => [a, a]), studio.artists.length === 1 ? studio.artists[0] : '', f.what.choose)) : ''}
-${services.map((s) => serviceFields(s, lang)).join('')}`;
+${services.map((s) => serviceFields(s, studio, lang)).join('')}`;
 
   const info = `<div class="reading">${services.map((s) => {
     const list = texts.get(s.key);

@@ -73,7 +73,8 @@ describe('poner el sello de tiempo', () => {
 
   it('dos instancias a la vez no sellan dos veces el mismo', async () => {
     const all = [await signOne(), await signOne(), await signOne()];
-    assert.deepEqual(await Promise.all([1, 2, 3, 4].map(() => stampNext(stampDeps()))), [true, true, true, false]);
+    const worked = await Promise.all([1, 2, 3, 4].map(() => stampNext(stampDeps())));
+    assert.equal(worked.filter(Boolean).length, 3, 'la que sobra no encuentra nada; cuál es depende de la base');
     assert.equal(tsa.requests.length, 3);
     for (const c of all) assert.equal((await deps.store.eventsOf(c.id)).filter((e) => e.kind === 'sellado').length, 1);
   });

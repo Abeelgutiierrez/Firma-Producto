@@ -1,5 +1,5 @@
 // Consentimientos en el panel: lista, ficha completa, comprobación previa y registro de la sesión.
-import { serviceLabel, serviceOf } from '../domain/texts.js';
+import { artistsFor, serviceLabel, serviceOf } from '../domain/texts.js';
 import type { TextSection } from '../domain/texts.js';
 import { isBlocked, isBlockedConsent } from '../domain/blocking.js';
 import { bodyHtml } from '../domain/body.js';
@@ -299,7 +299,7 @@ export function sessionPage(ctx: PanelContext, d: { consent: Consent; client: Cl
   const service = serviceOf(profile, c.service);
   const products = service?.work.products ?? null;
   const applicator = value(back, 'applicator', prev?.applicator ?? c.artist);
-  const people = [...new Set([...studio.artists, ...(applicator ? [applicator] : [])])];
+  const people = [...new Set([...artistsFor(studio, c.service), ...(prev ? [prev.applicator] : [])])];
 
   let table = '';
   if (products) {

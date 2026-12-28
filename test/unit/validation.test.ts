@@ -91,6 +91,14 @@ describe('la persona y el servicio', () => {
     assert.ok(errorsOf(validBody({ fields: { tamano: 'gigante' } }))['fields.tamano']);
     assert.ok(errorsOf(validBody({ artist: 'Persona Desconocida' })).artist);
     assert.equal(formOf(validBody({ fields: { tamano: 'grande', referencia: 'R-7' } })).fields[1]?.answer, 'R-7');
+    const team = testStudio({ artistServices: { 'Artista Dos': ['piercing'] } });
+    const chooses = (body: Record<string, unknown>): string | undefined => {
+      const v = validateConsent(TEST_PROFILE, team, validBody(body));
+      return 'errors' in v ? v.errors.artist : undefined;
+    };
+    assert.ok(chooses({ artist: 'Artista Dos' }), 'no hace tatuajes');
+    assert.equal(chooses({ artist: 'Artista Dos', service: 'piercing' }), undefined);
+    assert.equal(chooses({ artist: 'Artista Uno' }), undefined, 'sin nada marcado, los hace todos');
     const alone = validateConsent(TEST_PROFILE, testStudio({ artists: [] }), validBody({ artist: 'Cualquiera' }));
     assert.ok('form' in alone && alone.form.artist === 'Estudio de Prueba', 'sin equipo, lo hace el estudio');
   });

@@ -175,15 +175,32 @@ describe('flujo completo', () => {
     const qr = await app.text('/panel/qr');
     assert.ok(qr.includes(`https://firma.example/s/${app.studio.slug}`) && qr.includes('<svg'));
     for (const p of ['/panel/clientes', '/panel/registro', '/panel/cumpleanos', '/panel/cumpleanos/vista-previa', '/panel/correos', '/panel/ajustes', '/panel/usuarios', '/panel/cuenta']) await app.text(p);
-    const saved = await app.post('/panel/ajustes', { name: 'Estudio Renombrado', color: '#ff0000', artists: 'Artista Uno\nArtista Dos', 'services[]': ['tatuaje'], logo: '' });
+    const saved = await app.post('/panel/ajustes', { name: 'Estudio Renombrado', color: '#ff0000', 'artists[]': ['Artista Uno', 'Artista Dos', ''], 'does[]': ['0:tatuaje', '1:tatuaje', '1:laser', '2:laser', '0:inventado'], 'services[]': ['tatuaje'], logo: '' });
     assert.equal(saved.headers.get('location'), '/panel/ajustes?msg=ajustes');
     const s = await app.deps.store.studioById(app.studio.id);
     assert.equal(s?.name, 'Estudio Renombrado');
     assert.deepEqual(s?.services, ['tatuaje']);
     assert.deepEqual(s?.artists, ['Artista Uno', 'Artista Dos']);
-    const bad = await app.post('/panel/ajustes', { name: '', color: '#ff0000', artists: '', logo: '' });
+    assert.deepEqual(s?.artistServices, { 'Artista Uno': ['tatuaje'], 'Artista Dos': ['tatuaje', 'laser'] });
+    const bad = await app.post('/panel/ajustes', { name: '', color: '#ff0000', 'artists[]': [''], logo: '' });
     assert.equal(bad.status, 422);
     assert.match(await bad.text(), /Escribe el nombre del estudio/);
+  });
+
+  it('en cada servicio solo se puede elegir a quien lo hace', async () => {
+    const save = (services: string[], does: string[]): Promise<Response> =>
+      app.post('/panel/ajustes', { name: 'Estudio Renombrado', color: '#ff0000', 'artists[]': ['Artista Uno', 'Artista Dos'], 'does[]': does, 'services[]': services, logo: '' });
+    for (const [does, error] of [[['0:tatuaje'], 'Marca qué hace Artista Dos'], [['0:tatuaje', '1:tatuaje'], 'Nadie hace «Láser»']] as const) {
+      const res = await save(['tatuaje', 'laser'], [...does]);
+      assert.equal(res.status, 422);
+      assert.ok((await res.text()).includes(error), error);
+    }
+    assert.equal((await save(['tatuaje', 'laser'], ['0:tatuaje', '1:laser'])).status, 303);
+    const page = await app.text(`/s/${app.studio.slug}`);
+    const offered = (service: string): string[] => [...(new RegExp(`<select id="${service}\\.artist"[\\s\\S]*?</select>`).exec(page)?.[0] ?? '').matchAll(/<option value="([^"]+)"/g)].map((m) => m[1] ?? '');
+    assert.deepEqual([offered('tatuaje'), offered('laser')], [['Artista Uno'], ['Artista Dos']]);
+    const wrong = await app.send(app.studio.slug, validBody({ document: '66666666Q', artist: 'Artista Dos' }));
+    assert.ok((await wrong.json() as { errors: Record<string, string> }).errors.artist);
   });
 
   it('no deja ver nada de otro estudio', async () => {

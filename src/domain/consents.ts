@@ -11,7 +11,7 @@ import { hasForeignLetters } from './latin.js';
 import { hashOf, recordText, studioRecord } from './record.js';
 import type { SignedRecord } from './record.js';
 import { normalizeSignature, signatureProblem } from './signature.js';
-import { offeredServices, signableTexts, textsVersion } from './texts.js';
+import { artistsFor, offeredServices, signableTexts, textsVersion } from './texts.js';
 import type { Client, Consent, DocumentInfo, DocumentType, Signature, Studio } from './types.js';
 import { ageOn, APP_TZ, canonicalJson, fmtInstant, id, sha256, str } from './util.js';
 
@@ -50,6 +50,8 @@ export interface ConsentForm {
 
 type Body = Record<string, unknown>;
 export const obj = (v: unknown): Body => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Body) : {});
+/** Los campos que se repiten llegan como lista; si solo hay uno, puede venir suelto. */
+export const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined ? [] : [v]);
 
 export function formLang(profile: BusinessProfile, rawBody: unknown): Lang {
   const wanted = obj(rawBody).lang;
@@ -107,7 +109,7 @@ export function validateConsent(profile: BusinessProfile, studio: Studio, rawBod
   if (!zone) errors.zone = e.zone;
   if (service?.description.required && !description) errors.description = e.description;
   const artist = studio.artists.length ? str(body.artist, 80) : studio.name;
-  if (studio.artists.length && !studio.artists.includes(artist)) errors.artist = e.artist;
+  if (studio.artists.length && !(service ? artistsFor(studio, service.key) : studio.artists).includes(artist)) errors.artist = e.artist;
   const fieldsIn = obj(body.fields);
   const fields = (service?.fields ?? []).map((f) => {
     const raw = str(fieldsIn[f.key], 600);

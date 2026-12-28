@@ -30,7 +30,7 @@ node dist/scripts/estudios.js <orden> …  # en la consola del servicio, en Easy
 | **Titular** (razón social o nombre) y NIF | `--titular`, `--cif` | Obligatorios en el justificante y en los avisos legales |
 | **N.º de autorización** municipal | `--autorizacion` | Obligatorio en el justificante (Decret 90/2008, art. 5.3) |
 | Dirección, población, teléfono y correo | `--direccion`, `--ciudad`, `--telefono`, `--correo-estudio` | Documentos y contacto |
-| Quién aplica | `--artistas "Una,Otro"` | Salen al registrar cada sesión |
+| Quién aplica | `--artistas "Una,Otro"` | Salen en el formulario y en cada sesión. Al principio, todos en todos los servicios: marca después en «Ajustes» qué hace cada uno |
 | Servicios | `--servicios tatuaje,piercing` | Los del perfil que ofrece ahora. Sin la opción, todos |
 | Color y logo (PNG o JPG, hasta 400 KB) | `--color`, `--logo` | Solo si no usa los del perfil |
 

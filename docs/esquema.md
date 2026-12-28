@@ -11,7 +11,7 @@ En desarrollo y en las pruebas se usa PGlite (Postgres en WebAssembly) con las m
 
 | Tabla | Qué guarda | Clave |
 | --- | --- | --- |
-| `studios` | Marca, datos legales (`legal_name`, `cif`, `authorization_no`, dirección), servicios activos, equipo que aplica, promociones de cumpleaños, estado y contrato de encargado | `id`; `slug` único |
+| `studios` | Marca, datos legales (`legal_name`, `cif`, `authorization_no`, dirección), servicios activos, equipo y qué hace cada uno (`artist_services`; quien no aparece los hace todos), promociones de cumpleaños, estado y contrato de encargado | `id`; `slug` único |
 | `studio_users` | Quién entra al panel, con su rol | `id`; correo único en todo el sistema |
 | `sessions` | Sesiones abiertas. Solo el SHA-256 del identificador | `id_hash` |
 | `password_resets` | Enlaces para crear o recuperar la contraseña. Solo el SHA-256 del token | `token_hash` |
@@ -69,6 +69,7 @@ Borrar un estudio borra todo lo suyo (`ON DELETE CASCADE`), menos `purge_log`, q
 | Anexo de tintas | `work_sessions`, con versiones |
 | Un enlace fijo por consentimiento (`public_token`) | Enlaces que caducan (`copy_links`) |
 | Servicios fijos en la base | Los que diga el perfil del negocio |
+| Todo el equipo hacía todos los servicios | Cada persona, los suyos (migración 014) |
 
 Los consentimientos anteriores se conservan enteros, con `schema_version = 1`. Los que tenían productos anotados, y los *piercings*, quedan `terminado`; los demás, `listo`, para anotarlos. La app hace una copia de seguridad antes de aplicar la
 migración si tiene `BACKUP_KEYS`.

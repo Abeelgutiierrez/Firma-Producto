@@ -51,6 +51,24 @@
     }
   }
 
+  // Ajustes: otra persona del equipo, con sus casillas.
+  const team = document.querySelector('.team');
+  if (team) {
+    document.querySelector('[data-add-person]').addEventListener('click', () => {
+      const n = team.children.length;
+      const row = team.lastElementChild.cloneNode(true);
+      row.setAttribute('aria-label', `Persona ${n + 1}`);
+      for (const i of row.querySelectorAll('input')) {
+        if (i.type === 'checkbox') {
+          i.checked = false;
+          i.value = i.value.replace(/^\d+/, String(n));
+        } else i.value = '';
+      }
+      team.append(row);
+      row.querySelector('input').focus();
+    });
+  }
+
   // Un formulario enviado no se envía dos veces por pulsar dos veces.
   for (const f of document.querySelectorAll('form[method="post"]')) {
     f.addEventListener('submit', () => setTimeout(() => { for (const b of f.querySelectorAll('button:not([type="button"])')) b.disabled = true; }));

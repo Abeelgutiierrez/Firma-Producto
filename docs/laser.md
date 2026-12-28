@@ -50,3 +50,5 @@ Guarda la respuesta con la documentación del estudio: es lo primero que pedirá
 ## Mientras no haya respuesta
 
 En el panel, **Ajustes, Servicios**: quita la marca de «Eliminación con láser» y guarda. Deja de salir en el formulario y en los impresos en papel. Lo ya firmado no cambia, y se puede volver a activar cuando se quiera.
+
+Al activarlo, en «Quién trabaja y qué hace» marca el láser **solo en quien tenga la formación**: nadie más saldrá en el formulario ni podrá registrar una sesión.

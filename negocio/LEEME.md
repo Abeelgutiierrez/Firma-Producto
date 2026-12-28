@@ -95,7 +95,7 @@ Solo puede haber conflictos en `negocio/perfil.ts`: quédate con lo del negocio 
 - [ ] `npm run negocio` sin errores, y los avisos entendidos.
 - [ ] El asesor ha dado el visto bueno a los textos, a la edad mínima de cada servicio y a los plazos.
 - [ ] Hay permiso para usar el logo, las fotos y las tipografías.
-- [ ] En «Ajustes» están el titular, el NIF, la dirección, el n.º de autorización y el equipo (el panel avisa si falta algo).
+- [ ] En «Ajustes» están el titular, el NIF, la dirección, el n.º de autorización y el equipo, con lo que hace cada uno (el panel avisa si falta algo).
 - [ ] El láser, solo si la Administración ha contestado que puede hacerlo ([laser.md](../docs/laser.md)).
 - [ ] Contrato de encargado firmado y registrado ([contrato](../docs/legal/contrato-encargado.md)).
 - [ ] Una firma de prueba completa, en el móvil y en la tableta, con datos ficticios.
