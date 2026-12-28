@@ -14,6 +14,7 @@ import { mailerFor } from './domain/mailer.js';
 import { RateLimiter } from './http/rate-limit.js';
 import { DbSessions } from './http/sessions.js';
 import { AlertHub } from './ops/alerts.js';
+import { backupsFor, runBackupJob } from './ops/backup.js';
 import { errorInfo, jsonLogger } from './ops/log.js';
 import { activeProfile } from './profile/active.js';
 import { HttpTsa } from './stamp/rfc3161.js';
@@ -29,6 +30,8 @@ export function configWarnings(config: Config, live: { mail: boolean; alerts: bo
     [!live.mail, 'Correos en modo simulado: falta BREVO_API_KEY o MAIL_FROM. Ningún correo saldrá de verdad.'],
     [!live.alerts, 'Sin ALERT_EMAIL ni ALERT_WEBHOOK_URL: los avisos de errores solo quedarán en el registro.'],
     [!config.tsa.url, 'Sin TSA_URL: los consentimientos no llevan sello de tiempo (ver docs/sello-de-tiempo.md, AF-36).'],
+    [!config.backup.keys, 'Sin BACKUP_KEYS: la app no hace copias de seguridad (ver docs/copias.md, AF-30).'],
+    [Boolean(config.backup.keys) && !config.backup.s3, `Las copias de seguridad solo quedan en ${config.backup.dir}: esa carpeta tiene que guardarse también fuera de este servidor (ver docs/copias.md).`],
     [!hasRetention(config.retention), 'Sin RETENTION: no se borra nada por plazo de conservación (ver docs/conservacion.md, AF-25).'],
     [!hasOperator(config.operator), 'Faltan OPERATOR_NAME, OPERATOR_NIF u OPERATOR_EMAIL: los avisos legales no dicen quién presta el programa (AF-26).'],
   ];
@@ -116,6 +119,8 @@ async function main(): Promise<void> {
       });
   }
 
+  const backups = backupsFor(config);
+
   const every = (minutes: number, task: () => void): void => {
     task();
     setInterval(task, minutes * 60000).unref();
@@ -132,6 +137,8 @@ async function main(): Promise<void> {
     every(60, purge);
     every(15, birthdays);
     every(6 * 60, retention);
+    // Una copia al día (AF-30): cada hora mira si ya está la de hoy.
+    if (backups) every(60, () => { void runBackupJob({ db, store, config: backups, alerts, log }); });
     // Los sellos se piden al firmar; aquí, los que fallaron y toca reintentar (AF-36).
     if (stamps) every(5, () => { void stamps.kick(); });
   });

@@ -312,6 +312,8 @@ const removeClient = withOpenClient(async (kit, c, client) => {
   if (c.req.method !== 'POST') return render(kit, c, 'clientes', clientViews.clientErase(context(kit, c), { client, plan: await erasePlan(kit, client, months) }));
   const plan = await eraseClient(kit, client, months);
   await audit(kit, c, plan.action === 'bloquear' ? 'bloquear_cliente' : 'suprimir_cliente', client.id);
+  // También fuera de la base: si se restaura una copia anterior, hay que repetir estos borrados (docs/copias.md).
+  kit.log({ level: 'info', event: plan.action === 'bloquear' ? 'cliente_bloqueado' : 'cliente_suprimido', client: client.id, studio: c.studio.id });
   return redirect(c.res, plan.action === 'bloquear' ? `/panel/clientes/${client.id}?msg=bloqueado` : '/panel/clientes?msg=suprimido');
 });
 

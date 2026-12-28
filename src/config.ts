@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Operator } from './catalogue/legal.js';
+import type { S3Config } from './ops/s3.js';
 import type { RetentionPolicy } from './storage/retention.js';
 import { parseRetention } from './storage/retention.js';
 
@@ -40,6 +41,8 @@ export interface Config {
   retention: RetentionPolicy;
   /** Empresa que presta el programa: sale en los avisos de privacidad y legales (AF-26). */
   operator: Operator;
+  /** Copias de seguridad (AF-30). Sin claves no se hacen. Con s3 salen además del servidor. Ver docs/copias.md. */
+  backup: { keys: string; dir: string; days: number; s3: S3Config | null };
 }
 
 /** Carga un fichero .env sencillo sin pisar variables ya definidas. */
@@ -61,13 +64,23 @@ function parseFingerprints(text: string | undefined): string[] {
   });
 }
 
+/** Almacén externo de las copias: o están todas las variables o ninguna. */
+function readS3(env: NodeJS.ProcessEnv): S3Config | null {
+  const names = { endpoint: 'BACKUP_S3_ENDPOINT', region: 'BACKUP_S3_REGION', bucket: 'BACKUP_S3_BUCKET', accessKey: 'BACKUP_S3_ACCESS_KEY', secretKey: 'BACKUP_S3_SECRET_KEY' };
+  const missing = Object.values(names).filter((n) => !env[n]);
+  if (missing.length === Object.keys(names).length) return null;
+  if (missing.length) throw new Error(`Para sacar las copias del servidor faltan ${missing.join(', ')}.`);
+  return Object.fromEntries(Object.entries(names).map(([k, n]) => [k, env[n]])) as unknown as S3Config;
+}
+
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const cwd = process.cwd();
+  const dataDir = path.resolve(cwd, env.DATA_DIR || 'data');
   return {
     port: Number(env.PORT) || 3000,
     host: env.HOST || '0.0.0.0',
     publicUrl: (env.PUBLIC_URL || '').replace(/\/$/, ''),
-    dataDir: path.resolve(cwd, env.DATA_DIR || 'data'),
+    dataDir,
     publicDir: path.resolve(cwd, env.PUBLIC_DIR || 'public'),
     brandDir: path.resolve(cwd, env.BRAND_DIR || 'negocio/marca'),
     demo: env.DEMO_DATA === 'true',
@@ -86,6 +99,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     },
     retention: parseRetention(env.RETENTION),
     operator: { name: env.OPERATOR_NAME || '', nif: env.OPERATOR_NIF || '', address: env.OPERATOR_ADDRESS || '', email: env.OPERATOR_EMAIL || '' },
+    backup: { keys: env.BACKUP_KEYS || '', dir: env.BACKUP_DIR ? path.resolve(cwd, env.BACKUP_DIR) : path.join(dataDir, 'copias'), days: Math.max(1, Number(env.BACKUP_DAYS) || 30), s3: readS3(env) },
     environment: env.APP_ENV || (env.NODE_ENV === 'production' ? 'producción' : 'desarrollo'),
   };
 }

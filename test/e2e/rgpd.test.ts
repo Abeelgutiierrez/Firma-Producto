@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import type { Client, Consent } from '../../src/domain/types.js';
+import type { LogEntry } from '../../src/ops/log.js';
 import { accept, clientOf, current, fakeDni, review, reviewBody, sign, validBody, work, yesTo } from '../helpers.js';
 import type { Body } from '../helpers.js';
 import { startApp } from '../server.js';
@@ -12,8 +13,9 @@ import { unzip } from '../zip.js';
 let app: TestApp;
 let owner = '';
 let employee = '';
+const logs: LogEntry[] = [];
 before(async () => {
-  app = await startApp();
+  app = await startApp({ log: (e) => { logs.push(e); } });
   employee = await app.login('empleado');
   owner = await app.login('dueño');
 });
@@ -99,6 +101,9 @@ describe('borrar los datos', () => {
     assert.equal((await app.req(card(c))).status, 404);
     assert.equal((await app.req(at(c))).status, 404);
     assert.ok((await actions(c.clientId)).includes('suprimir_cliente'), 'queda constancia de quién lo borró');
+    // Y fuera de la base, por si hay que restaurar una copia de antes. Solo el identificador.
+    const entry = logs.find((e) => e.event === 'cliente_suprimido');
+    assert.deepEqual(entry, { level: 'info', event: 'cliente_suprimido', client: c.clientId, studio: app.studio.id });
   });
 
   it('si el estudio conserva más tiempo que la ley, manda su plazo', async () => {

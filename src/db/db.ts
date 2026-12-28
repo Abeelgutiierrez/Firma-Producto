@@ -121,21 +121,36 @@ export function migrationsDir(): string {
   throw new Error('No se encuentra la carpeta migrations/');
 }
 
+const migrationFiles = (dir: string): string[] => fs.readdirSync(dir).filter((f) => /^\d{3}_[\w-]+\.sql$/.test(f)).sort();
+
+/** Migraciones que ya tiene la base, en orden. Vacía si es una base nueva. */
+export async function appliedMigrations(q: Queryable): Promise<string[]> {
+  const [table] = await q.query<{ found: string | null }>("SELECT to_regclass('schema_migrations')::text AS found");
+  if (!table?.found) return [];
+  return (await q.query<{ name: string }>('SELECT name FROM schema_migrations ORDER BY name')).map((r) => r.name);
+}
+
+/** Las que faltan por aplicar en una base que ya está en uso. En una nueva, ninguna: no hay nada que proteger. */
+export async function pendingMigrations(q: Queryable, dir = migrationsDir()): Promise<string[]> {
+  const done = await appliedMigrations(q);
+  return done.length ? migrationFiles(dir).filter((f) => !done.includes(f)) : [];
+}
+
 /** Bloqueo consultivo de las migraciones: un número cualquiera, siempre el mismo. */
 const MIGRATION_LOCK = 'SELECT pg_advisory_xact_lock(4107202612)';
 
 /**
  * Aplica, en orden y cada una en su transacción, las migraciones que aún no se han aplicado.
  * Si arrancan dos instancias a la vez, una espera a la otra y no repite nada (AF-42).
- * Devuelve los nombres de las aplicadas ahora.
+ * Devuelve los nombres de las aplicadas ahora. Con `only`, no aplica otras (para restaurar una copia antigua).
  */
-export async function migrate(db: Db, dir = migrationsDir()): Promise<string[]> {
+export async function migrate(db: Db, dir = migrationsDir(), only?: readonly string[]): Promise<string[]> {
   await db.tx(async (q) => {
     await q.query(MIGRATION_LOCK);
     await q.exec('CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
   });
-  const done = new Set((await db.query<{ name: string }>('SELECT name FROM schema_migrations')).map((r) => r.name));
-  const files = fs.readdirSync(dir).filter((f) => /^\d{3}_[\w-]+\.sql$/.test(f)).sort();
+  const done = new Set(await appliedMigrations(db));
+  const files = migrationFiles(dir).filter((f) => !only || only.includes(f));
   const applied: string[] = [];
   for (const file of files) {
     if (done.has(file)) continue;
