@@ -11,6 +11,7 @@ let app: TestApp;
 let toReview: Consent;
 let done: Consent;
 let thanks = '';
+let copy = '';
 
 const OPERATOR = { name: 'Empresa Ficticia, S.L.', nif: 'B11111111', address: 'Calle Inventada, 2', email: 'legal@empresa.example' };
 
@@ -19,7 +20,10 @@ before(async () => {
   thanks = (await app.sign(validBody(accept({ marketing: true })))).thanks;
   toReview = (await sign(app.deps, app.studio, { document: fakeDni(11111111) })).consent;
   done = await work(app.deps, app.studio, await review(app.deps, (await sign(app.deps, app.studio, { document: fakeDni(22222222) })).consent), { more: 'si' });
-  await app.login('dueño');
+  const { pass } = await app.open(`/copia/${thanks.split('/').pop()}`);
+  const link = (await app.sign(validBody({ document: fakeDni(33333333) }))).thanks;
+  copy = `/copia/${link.split('/').pop()}`;
+  app.as(`${await app.login('dueño')}; ${pass}`);
 });
 after(() => app.close());
 
@@ -29,7 +33,7 @@ async function pages(): Promise<string[]> {
   const c = `/panel/consentimientos/${done.id}`;
   return [
     '/', '/privacidad', '/aviso-legal', s, `${s}?modo=mostrador`, `${s}?lang=ca`, `${s}/privacidad`, `${s}/aviso-legal`, `${s}/gracias?modo=mostrador`, thanks,
-    `/copia/${thanks.split('/').pop()}`, `/baja/${unsubscribeToken(app.deps.keys, client)}`, '/panel/login', '/panel/recuperar',
+    `/copia/${thanks.split('/').pop()}`, copy, `/baja/${unsubscribeToken(app.deps.keys, client)}`, '/panel/login', '/panel/recuperar',
     '/panel', '/panel/consentimientos', c, `${c}?verificar=1`, `${c}/sesion`, `${c}/sesion?n=1`, `/panel/consentimientos/${toReview.id}/comprobar`,
     '/panel/clientes', '/panel/clientes?bloqueados=1', `/panel/clientes/${client.id}`, `/panel/clientes/${client.id}/editar`, `/panel/clientes/${client.id}/borrar`,
     '/panel/registro', '/panel/qr', '/panel/cumpleanos', '/panel/cumpleanos/vista-previa', '/panel/correos', '/panel/ajustes', '/panel/usuarios', '/panel/cuenta',
@@ -96,7 +100,7 @@ describe('documentos y contenido fijo (AF-21)', () => {
     const own = await startApp();
     try {
       const { id, thanks: link } = await own.sign(validBody());
-      const pdf = await own.req(`/copia/${link.split('/').pop()}/${id}.pdf`);
+      const pdf = await (await own.open(`/copia/${link.split('/').pop()}`)).get(`${id}.pdf`);
       assert.equal(pdf.headers.get('content-type'), 'application/pdf');
       assert.equal(pdf.headers.get('content-security-policy'), null);
       assert.equal(pdf.headers.get('x-content-type-options'), 'nosniff');

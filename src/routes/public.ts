@@ -4,12 +4,12 @@ import {
   hasOperator, LEGAL_UPDATED, platformNotice, platformPrivacy, studioNotice as legalNotice, studioPrivacy,
 } from '../catalogue/legal.js';
 import { createConsent, openDocument, submissionKey } from '../domain/consents.js';
-import { clientDocuments, COPY_TOKEN_RE, copyLinkExpired, createLink, downloadName, hashCopyToken, THANKS_MINUTES } from '../domain/copy.js';
+import { clientDocuments, COPY_TOKEN_RE, copyLinkExpired, createLink, downloadName, hashCopyToken, OPEN_MINUTES, openPass, THANKS_MINUTES, validPass } from '../domain/copy.js';
 import { completeReset, requestReset, RESET_SENT, userForReset } from '../domain/passwords.js';
 import type { Consent, CopyLink, Studio } from '../domain/types.js';
 import { unsubscribe, verifyUnsubscribeToken } from '../domain/unsubscribe.js';
 import { authenticate, LOGIN_ERROR } from '../domain/users.js';
-import { str } from '../domain/util.js';
+import { dayFromParts, str } from '../domain/util.js';
 import { CSRF_FIELD, validCsrf } from '../http/csrf.js';
 import { html, HttpError, json, parseCookies, readForm, redirect, sendCached, sendPdf, serveStatic } from '../http/http.js';
 import { limitKey, RULES } from '../http/rate-limit.js';
@@ -112,10 +112,16 @@ async function sign(kit: Kit, c: Call): Promise<void> {
   if (record.evidencias.lugar === 'mostrador') return json(c.res, { ok: true, redirect: `/s/${studio.slug}/gracias?modo=mostrador&lang=${consent.lang}` }, 201);
   const now = new Date();
   const token = await createLink(kit, consent, new Date(now.getTime() + THANKS_MINUTES * 60000), now);
+  // Acaba de escribir sus datos en este mismo móvil: no se le vuelve a pedir la fecha para ver su copia.
+  c.res.setHeader('Set-Cookie', documentsCookie(kit, token));
   return json(c.res, { ok: true, redirect: `/s/${studio.slug}/gracias/${token}` }, 201);
 }
 
-/** Enlace a los documentos de un consentimiento: el token es la única llave y solo vale para el suyo. */
+const DOCUMENTS_COOKIE = 'documentos';
+const documentsCookie = (kit: Kit, token: string): string =>
+  `${DOCUMENTS_COOKIE}=${openPass(kit.keys, token)}; Path=/copia/${token}; HttpOnly; SameSite=Lax; Max-Age=${OPEN_MINUTES * 60}${kit.config.production ? '; Secure' : ''}`;
+
+/** Enlace a los documentos de un consentimiento: el token solo vale para el suyo. */
 async function byToken(kit: Kit, token: string): Promise<{ link: CopyLink; studio: Studio; consent: Consent } | null> {
   const link = COPY_TOKEN_RE.test(token) ? await kit.store.copyLinkByHash(hashCopyToken(token)) : null;
   const [studio, consent] = link ? await Promise.all([kit.store.studioById(link.studioId), kit.store.consentById(link.consentId)]) : [null, null];
@@ -148,9 +154,11 @@ async function documents(kit: Kit, c: Call): Promise<void> {
   if (!found) return badLink(kit, c);
   const { link, studio, consent } = found;
   const v: StudioView = { profile: kit.profile, studio, lang: consent.lang };
+  const url = `/copia/${token}`;
   if (copyLinkExpired(link)) return html(c.res, pub.documentsExpired(v), 410);
+  if (!validPass(kit.keys, token, parseCookies(c.req)[DOCUMENTS_COOKIE])) return c.params[1] ? redirect(c.res, url) : html(c.res, pub.documentsGate(v, { url }));
   const docs = clientDocuments(await kit.pdfs.list(consent.id));
-  if (!c.params[1]) return html(c.res, pub.documentsPage(v, { signedAt: consent.signedAt, documents: docs, url: `/copia/${token}`, expiresAt: link.expiresAt }));
+  if (!c.params[1]) return html(c.res, pub.documentsPage(v, { signedAt: consent.signedAt, documents: docs, url, expiresAt: link.expiresAt }));
   const doc = docs.find((d) => d.name === c.params[1]);
   const bytes = doc && await openDocument(kit, consent.id, doc.name);
   if (!doc || !bytes) return badLink(kit, c);
@@ -161,6 +169,29 @@ async function documents(kit: Kit, c: Call): Promise<void> {
     await kit.store.addEvent(consent, { event: { kind: 'copia_descargada', at: new Date().toISOString(), actor: null, data: { documento: doc.name } } });
   }
   return sendPdf(c.res, bytes, downloadName(doc, consent, studio), true);
+}
+
+/** Quien abre el enlace demuestra que es quien firmó: escribe la fecha de nacimiento que puso. */
+async function openDocuments(kit: Kit, c: Call): Promise<void> {
+  const token = param(c);
+  const found = await byToken(kit, token);
+  if (!found) return badLink(kit, c);
+  const { link, studio, consent } = found;
+  const v: StudioView = { profile: kit.profile, studio, lang: consent.lang };
+  const t = dict(v.lang);
+  const url = `/copia/${token}`;
+  if (copyLinkExpired(link)) return html(c.res, pub.documentsExpired(v), 410);
+  const body = await readForm(c.req);
+  const date = dayFromParts(body.birthDay, body.birthMonth, body.birthYear);
+  if (!date) return html(c.res, pub.documentsGate(v, { url, error: t.errors.birthDate }), 422);
+  const key = limitKey('copia', link.tokenHash);
+  const tries = await kit.limiter.hit(key, RULES.copyBirth);
+  if (!tries.allowed) return tooMany(c.res, tries, pub.documentsGate(v, { url, locked: true }));
+  // La de la firma y la de la ficha: el estudio puede haberla corregido después.
+  const [client, signed] = await Promise.all([kit.store.clientById(studio.id, consent.clientId), kit.store.signedRecord(consent)]);
+  if (date !== client?.birthDate && date !== signed?.record.persona.nacimiento) return html(c.res, pub.documentsGate(v, { url, error: t.documents.openWrong }), 422);
+  await kit.limiter.reset(key);
+  return redirect(c.res, url, { 'Set-Cookie': documentsCookie(kit, token) });
 }
 
 // ── Baja de las promociones (AF-14) ─────────────────────────────────────────
@@ -273,6 +304,7 @@ export const PUBLIC_ROUTES: PublicRoute[] = [
   ['GET', /^\/s\/([\w-]+)\/gracias\/([\w-]+)$/, thanks],
   ['POST', /^\/api\/s\/([\w-]+)\/consents$/, sign],
   ['GET', /^\/copia\/([\w-]+)(?:\/([\w.-]+))?$/, documents],
+  ['POST', /^\/copia\/([\w-]+)$/, openDocuments],
   ['GET', /^\/panel\/login$/, loginPage],
   ['POST', /^\/panel\/login$/, doLogin],
   ['POST', /^\/panel\/logout$/, logout],

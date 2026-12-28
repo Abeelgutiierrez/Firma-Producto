@@ -107,6 +107,15 @@ ${s.fields.map((f) => {
   }).join('')}</div>`;
 }
 
+/** La fecha de nacimiento en tres huecos: se escribe antes que buscando el año en un calendario. */
+function birthField(lang: Lang, o: { autocomplete?: boolean; error?: string } = {}): string {
+  const w = dict(lang).form.who;
+  const part = (name: string, label: string, token: string, len: number): string =>
+    `<span><label for="${name}">${esc(label)}</label><input id="${name}" name="${name}" inputmode="numeric" pattern="[0-9]*" maxlength="${len}" autocomplete="${o.autocomplete ? token : 'off'}" aria-describedby="birthDate-error"${o.error ? ' aria-invalid="true"' : ''}></span>`;
+  return `<div class="field birth" role="group" aria-labelledby="birth-label" data-field="birthDate"><span class="label" id="birth-label">${esc(w.birth)}</span>
+<div class="birth-parts">${part('birthDay', w.day, 'bday-day', 2)}${part('birthMonth', w.month, 'bday-month', 2)}${part('birthYear', w.year, 'bday-year', 4)}</div>${errorLine('birthDate', o.error)}</div>`;
+}
+
 export function consentForm(v: StudioView & { kiosk: boolean }): string {
   const { profile, studio, lang, kiosk } = v;
   const t = dict(lang);
@@ -120,8 +129,6 @@ export function consentForm(v: StudioView & { kiosk: boolean }): string {
   const documentFields = (prefix: string, key: string): string => `<div class="pair document">
 ${field(`${prefix}documentType`, f.who.documentType, select([['dni', f.who.dni], ['otro', f.who.other]]), { field: `${key}documentType` })}
 ${field(`${prefix}document`, key ? f.guardian.document : f.who.document, input('maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false"'), { field: `${key}document` })}</div>`;
-  const birthPart = (name: string, label: string, token: string, len: number): string =>
-    `<span><label for="${name}">${esc(label)}</label><input id="${name}" name="${name}" inputmode="numeric" pattern="[0-9]*" maxlength="${len}" ${auto(token)} aria-describedby="birthDate-error"></span>`;
   const questions = [...new Map(services.flatMap((s) => s.health).map((q) => [q.key, q])).values()];
   const step = (n: number, title: string, lead: string, body: string): string => `<section class="step" data-step="${n}" aria-labelledby="step-${n}"${n ? ' hidden' : ''}>
 <div class="step-head"><h2 id="step-${n}" tabindex="-1">${esc(title)}</h2>${lead ? `<p>${esc(lead)}</p>` : ''}</div>
@@ -133,8 +140,7 @@ ${errorLine(key)}</div>`;
 
   const who = `${`<div class="pair">${field('firstName', f.who.firstName, input(`maxlength="80" ${auto('given-name')}`))}${field('lastName', f.who.lastName, input(`maxlength="120" ${auto('family-name')}`))}</div>`}
 ${documentFields('', '')}
-<div class="field birth" role="group" aria-labelledby="birth-label" data-field="birthDate"><span class="label" id="birth-label">${esc(f.who.birth)}</span>
-<div class="birth-parts">${birthPart('birthDay', f.who.day, 'bday-day', 2)}${birthPart('birthMonth', f.who.month, 'bday-month', 2)}${birthPart('birthYear', f.who.year, 'bday-year', 4)}</div>${errorLine('birthDate')}</div>
+${birthField(lang, { autocomplete: !kiosk })}
 <div class="pair even">${field('phone', f.who.phone, input(`type="tel" maxlength="30" ${auto('tel')}`))}
 ${field('email', f.who.email, input(`type="email" maxlength="160" ${auto('email')}`), { help: f.who.emailHelp, optional: f.optional })}</div>
 ${options.askAddress ? field('address', f.who.address, input(`maxlength="200" ${auto('street-address')}`), { optional: f.optional }) : ''}
@@ -244,9 +250,21 @@ export function documentsPage(v: StudioView, d: { signedAt: string; documents: D
 <p class="help">${esc(t.expires(fmtLongDate(d.expiresAt, v.lang)))}</p>`);
 }
 
+const contactOfStudio = (studio: Studio): string => [studio.phone, studio.email].filter(Boolean).join(', ');
+
+/** Antes de enseñar los documentos. No dice de quién son ni de qué: el enlace puede haberlo abierto otra persona. */
+export function documentsGate(v: StudioView, d: { url: string; error?: string; locked?: boolean }): string {
+  const t = dict(v.lang).documents;
+  if (d.locked) return studioPage(v, t.lockedTitle, `<h1>${esc(t.lockedTitle)}</h1><p>${esc(t.locked(v.studio.name, contactOfStudio(v.studio)))}</p>`);
+  return studioPage(v, t.openTitle, `<form method="post" action="${esc(d.url)}" class="narrow"><h1>${esc(t.openTitle)}</h1>
+<p>${esc(t.openText)}</p>
+${birthField(v.lang, d.error ? { error: d.error } : {})}
+<div class="actions"><button class="btn">${esc(t.open)}</button></div></form>`);
+}
+
 export function documentsExpired(v: StudioView): string {
   const t = dict(v.lang).documents;
-  const contact = [v.studio.phone, v.studio.email].filter(Boolean).join(', ');
+  const contact = contactOfStudio(v.studio);
   return studioPage(v, t.expiredTitle, `<h1>${esc(t.expiredTitle)}</h1><p>${esc(t.expiredText(v.studio.name, contact))}</p>`);
 }
 

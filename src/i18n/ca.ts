@@ -140,6 +140,12 @@ export const ca: Dict = {
   },
 
   documents: {
+    openTitle: 'Obre els teus documents',
+    openText: 'Perquè només els vegis tu, escriu la data de naixement que vas posar en signar.',
+    open: 'Obrir',
+    openWrong: 'No és la data que vas posar en signar',
+    lockedTitle: 'Massa intents',
+    locked: (studio, contact) => `Torna-ho a provar demà o demana un altre enllaç a ${studio}${contact ? ` (${contact})` : ''}.`,
     title: 'Els teus documents',
     lead: (studio, date) => `Vas signar aquest consentiment a ${studio} el ${date}.`,
     consent: 'El teu consentiment signat',
@@ -169,7 +175,7 @@ export const ca: Dict = {
     receiptText: (studio, service, date) => `Gràcies per venir. Aquest és el justificant ${deCa(service)} que et vam fer a ${studio} el ${date}, amb els productes utilitzats. Guarda’l: et servirà si algun dia tens una reacció.`,
     receiptButton: 'Veure el meu justificant',
     careTitle: 'Com cuidar-ho',
-    personal: (date, contact) => `L’enllaç és només teu: no el reenviïs. Val fins al ${date}; després, demana la còpia a l’estudi${contact ? ` (${contact})` : ''}.`,
+    personal: (date, contact) => `Per obrir-lo et demanarem la data de naixement. Val fins al ${date}; després, demana la còpia a l’estudi${contact ? ` (${contact})` : ''}.`,
     whyCopy: (studio) => `Reps aquest correu perquè has signat un consentiment a ${studio}.`,
     birthdayTitle: (name) => `Feliç aniversari, ${name}!`,
     gift: 'El teu regal',

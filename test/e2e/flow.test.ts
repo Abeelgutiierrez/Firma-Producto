@@ -49,7 +49,7 @@ describe('flujo completo', () => {
     assert.ok(page.includes('Firmado, Ana') && page.includes('Artista Uno'));
     // Lo que acaba de firmar se puede ver en el mismo móvil.
     const documents = /href="(\/copia\/[\w-]+)"/.exec(page)?.[1] ?? '';
-    assert.match(await app.text(documents), new RegExp(`${documents}/${id}\\.pdf`));
+    assert.match(await (await (await app.open(documents)).get()).text(), new RegExp(`${documents}/${id}\\.pdf`));
     assert.equal((await app.req(`${thanks.slice(0, -43)}${'A'.repeat(43)}`)).status, 404);
     assert.equal(await status(), 'pendiente');
     assert.equal(app.mailer.sent.length, 0, 'la copia no sale hasta comprobar quién es');
@@ -100,7 +100,7 @@ describe('flujo completo', () => {
     await app.idle();
     assert.equal(await status(), 'listo');
     assert.equal(app.mailer.last.to, 'ana@persona.example');
-    assert.ok((await app.text(app.mailer.link('copia'))).includes('Tu consentimiento firmado'));
+    assert.ok((await (await (await app.open(app.mailer.link('copia'))).get()).text()).includes('Tu consentimiento firmado'));
   });
 
   it('registra la sesión con sus productos y manda el justificante', async () => {
@@ -114,7 +114,7 @@ describe('flujo completo', () => {
     await app.idle();
     assert.equal(await status(), 'terminado');
     const receipt = `${id}-justificante-1.pdf`;
-    const pdf = await app.req(`${app.mailer.link('copia')}/${receipt}`);
+    const pdf = await (await app.open(app.mailer.link('copia'))).get(receipt);
     assert.equal(pdf.status, 200);
     const text = await pdfText(Buffer.from(await pdf.arrayBuffer()));
     for (const s of ['Justificante', 'L-001', '901-PE', 'AUT-0000/2026', 'Artista Uno']) assert.ok(text.includes(s), s);

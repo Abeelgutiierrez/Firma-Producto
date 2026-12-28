@@ -10,7 +10,7 @@ import type { Config } from '../src/config.js';
 import type { Role, Studio, StudioUser } from '../src/domain/types.js';
 import { RateLimiter } from '../src/http/rate-limit.js';
 import { DbSessions } from '../src/http/sessions.js';
-import { csrfBody, TEST_PASSWORD, TEST_URL, testDeps, TestMailer, testStudio, testUser } from './helpers.js';
+import { birthIn, csrfBody, TEST_PASSWORD, TEST_URL, testDeps, TestMailer, testStudio, testUser } from './helpers.js';
 import type { Body, TestDeps } from './helpers.js';
 
 export type FormData = Record<string, string | string[]>;
@@ -34,6 +34,8 @@ export interface TestApp {
   send: (slug: string, body: unknown, headers?: Record<string, string>) => Promise<Response>;
   /** Firma y devuelve el id del consentimiento y la dirección de la página de gracias. */
   sign: (body: Body, slug?: string) => Promise<{ id: string; thanks: string }>;
+  /** Abre el enlace a los documentos como quien firmó: con su fecha de nacimiento (por defecto, la de `validBody`). */
+  open: (link: string, birthDate?: string) => Promise<Opened>;
   /** Crea la cuenta si no existe y entra con ella. Devuelve la cookie. */
   login: (role?: Role, studio?: Studio) => Promise<string>;
   user: (role?: Role, studio?: Studio) => Promise<StudioUser>;
@@ -43,6 +45,21 @@ export interface TestApp {
   idle: () => Promise<void>;
   close: () => Promise<void>;
 }
+
+export interface Opened {
+  /** Cookie que deja verlos. */
+  pass: string;
+  /** La página de los documentos o, con su nombre, uno de ellos. */
+  get: (name?: string) => Promise<Response>;
+}
+
+/** Fecha de nacimiento tal como la manda el formulario, en tres campos. */
+export function birthForm(date: string): FormData {
+  const [birthYear = '', birthMonth = '', birthDay = ''] = date.split('-');
+  return { birthDay, birthMonth, birthYear };
+}
+
+export const passOf = (res: Response): string => /documentos=[^;]+/.exec(res.headers.get('set-cookie') ?? '')?.[0] ?? '';
 
 export const cookieOf = (res: Response): string => /sid=[^;]*/.exec(res.headers.get('set-cookie') ?? '')?.[0] ?? '';
 
@@ -99,6 +116,12 @@ export async function startApp(over: AppOverrides = {}): Promise<TestApp> {
       const [last] = await deps.db.query<{ id: string }>('SELECT id FROM consents ORDER BY signed_at DESC, id LIMIT 1');
       assert.ok(last && data.redirect);
       return { id: last.id, thanks: data.redirect };
+    },
+    open: async (link, birthDate = birthIn(-40, 30)) => {
+      const res = await app.form(link, birthForm(birthDate));
+      assert.equal(res.status, 303, link);
+      const pass = passOf(res);
+      return { pass, get: (name) => req(name ? `${link}/${name}` : link, { headers: { Cookie: pass } }) };
     },
     user: async (role = 'dueño', of = studio) => {
       const user = testUser(of, role);

@@ -75,7 +75,7 @@ describe('registro de accesos (AF-22)', () => {
   it('registra la descarga del cliente con su enlace, sin persona del estudio', async () => {
     const { id, thanks } = await app.sign(validBody({ document: '33333333P' }));
     app.as('');
-    assert.equal((await app.req(`/copia/${thanks.split('/').pop()}/${id}.pdf`)).status, 200);
+    assert.equal((await (await app.open(`/copia/${thanks.split('/').pop()}`)).get(`${id}.pdf`)).status, 200);
     const [last] = await app.deps.store.accessLogFor(app.studio.id, id);
     assert.equal(last?.action, 'descarga_cliente');
     assert.equal(last?.userId, null);

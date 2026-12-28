@@ -20,7 +20,7 @@ export interface AppDeps {
   profile: BusinessProfile;
   store: Store;
   pdfs: PdfStorage;
-  /** Claves (DATA_KEYS): aquí solo firman los enlaces de baja (AF-14). */
+  /** Claves (DATA_KEYS): aquí solo firman los enlaces de baja (AF-14) y el pase para abrir los documentos (AF-16). */
   keys: KeyRing;
   mailer: Mailer;
   sessions: DbSessions;

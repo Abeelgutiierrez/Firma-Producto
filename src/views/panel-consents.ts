@@ -146,7 +146,7 @@ function documents({ user }: PanelContext, d: ConsentDetail): string {
     : d.stamp?.status === 'error' ? `<p class="help">Sello de tiempo: ${plural(d.stamp.attempts, 'intento', 'intentos')} sin respuesta. Se vuelve a pedir solo.</p>`
       : d.stamp ? '<p class="help">El sello de tiempo está pedido. Tarda unos minutos.</p>' : '';
   const send = isBlocked(client) || isBlockedConsent(c, client) ? '' : client.email
-    ? `<form method="post" action="${at}/copia"><button class="btn line">Enviar a ${esc(client.email)}</button><p class="help">Le llega un enlace nuevo y los anteriores dejan de valer.</p></form>`
+    ? `<form method="post" action="${at}/copia"><button class="btn line">Enviar a ${esc(client.email)}</button><p class="help">Le llega un enlace nuevo, que pide su fecha de nacimiento. Los anteriores dejan de valer.</p></form>`
     : '<p class="help">No ha dado su correo: dale los documentos en papel.</p>';
   return `<section><h2>Documentos</h2><ul class="documents">${d.documents.map((x) => `<li><a href="${at}/documentos/${esc(x.name)}" target="_blank" rel="noopener">${esc(documentName(x))}</a><small>${esc(fmtDateTime(x.createdAt))}</small></li>`).join('')}</ul>
 ${stamp}${send}

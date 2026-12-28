@@ -7,7 +7,7 @@ import type { Consent } from '../../src/domain/types.js';
 import { dict } from '../../src/i18n/index.js';
 import { accept, current, fakeDni, minorBody, reviewBody, sessionBody, validBody } from '../helpers.js';
 import { pdfText } from '../pdf.js';
-import { startApp } from '../server.js';
+import { birthForm, startApp } from '../server.js';
 import type { FormData, TestApp } from '../server.js';
 
 let app: TestApp;
@@ -79,10 +79,16 @@ describe('en catalán, de principio a fin', () => {
     assert.match(app.mailer.last.html, /<html lang="ca"/);
     noSpanish(app.mailer.last.html, 'correo de la copia');
     app.as('');
-    const documents = await app.text(app.mailer.link('copia'));
+    const link = app.mailer.link('copia');
+    const gate = await app.text(link);
+    assert.ok(gate.includes(ca.documents.openTitle) && gate.includes(ca.form.who.birth));
+    noSpanish(gate, 'fecha de nacimiento');
+    assert.ok((await (await app.form(link, birthForm('1950-01-01'))).text()).includes(ca.documents.openWrong));
+    const opened = await app.open(link);
+    const documents = await (await opened.get()).text();
     assert.ok(documents.includes(ca.documents.title) && documents.includes(ca.documents.download));
     noSpanish(documents, 'documentos');
-    const pdf = await app.req(`${app.mailer.link('copia')}/${id}.pdf`);
+    const pdf = await opened.get(`${id}.pdf`);
     const text = await pdfText(Buffer.from(await pdf.arrayBuffer()));
     assert.ok(text.includes('Consentiment informat per a') && !/Consentimiento informado/.test(text));
   });
@@ -95,7 +101,7 @@ describe('en catalán, de principio a fin', () => {
     app.as('');
     assert.equal(app.mailer.last.subject, ca.mail.receiptSubject(app.studio.name));
     noSpanish(app.mailer.last.html, 'correo del justificante');
-    const pdf = await app.req(`${app.mailer.link('copia')}/${id}-justificante-1.pdf`);
+    const pdf = await (await app.open(app.mailer.link('copia'))).get(`${id}-justificante-1.pdf`);
     assert.match(pdf.headers.get('content-disposition') ?? '', /justificante-/);
     const text = await pdfText(Buffer.from(await pdf.arrayBuffer()));
     assert.ok(text.includes('Justificant') && text.includes('Tintes utilitzades'));

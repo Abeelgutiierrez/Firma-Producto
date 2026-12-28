@@ -138,6 +138,12 @@ export const es = {
   },
 
   documents: {
+    openTitle: 'Abre tus documentos',
+    openText: 'Para que solo los veas tú, escribe la fecha de nacimiento que pusiste al firmar.',
+    open: 'Abrir',
+    openWrong: 'No es la fecha que pusiste al firmar',
+    lockedTitle: 'Demasiados intentos',
+    locked: (studio: string, contact: string): string => `Vuelve a probar mañana o pide otro enlace a ${studio}${contact ? ` (${contact})` : ''}.`,
     title: 'Tus documentos',
     lead: (studio: string, date: string): string => `Firmaste este consentimiento en ${studio} el ${date}.`,
     consent: 'Tu consentimiento firmado',
@@ -167,7 +173,7 @@ export const es = {
     receiptText: (studio: string, service: string, date: string): string => `Gracias por venir. Este es el justificante de ${service} que te hicimos en ${studio} el ${date}, con los productos utilizados. Guárdalo: te servirá si algún día tienes una reacción.`,
     receiptButton: 'Ver mi justificante',
     careTitle: 'Cómo cuidarlo',
-    personal: (date: string, contact: string): string => `El enlace es solo tuyo: no lo reenvíes. Vale hasta el ${date}; después, pide la copia al estudio${contact ? ` (${contact})` : ''}.`,
+    personal: (date: string, contact: string): string => `Para abrirlo te pediremos la fecha de nacimiento. Vale hasta el ${date}; después, pide la copia al estudio${contact ? ` (${contact})` : ''}.`,
     whyCopy: (studio: string): string => `Recibes este correo porque has firmado un consentimiento en ${studio}.`,
     birthdayTitle: (name: string): string => `¡Feliz cumpleaños, ${name}!`,
     gift: 'Tu regalo',

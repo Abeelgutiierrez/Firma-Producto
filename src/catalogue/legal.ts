@@ -47,10 +47,10 @@ export function studioPrivacy(profile: BusinessProfile, studio: Studio, operator
         ...(options.images ? ['- Publicar fotos de la feina acabada: només si marques la casella (RGPD, art. 6.1.a).'] : []),
       ].join('\n')),
       s('quien', 'Qui les veu', `L’equip de l’estudi i les empreses que ens presten el servei informàtic, l’allotjament i l’enviament de correus, amb un contracte que els prohibeix fer-les servir per a res més${operator.name ? `. El programa és de ${operatorLine(operator)}` : ''}.\n\nPer segellar la data d’un document, l’autoritat de segellament rep només una empremta xifrada, sense cap dada teva. No les venem ni les cedim, tret que ens ho demani una autoritat, un jutge o la llei.\n\nTriem proveïdors que les guarden a l’Espai Econòmic Europeu. Si algun les tractés fora, seria amb les garanties del RGPD.`),
-      s('cuanto', 'Quant de temps', `Hem de guardar el consentiment i els productes utilitzats almenys 3 anys des de l’última sessió (Decret 90/2008, arts. 7 i 10.3). Després s’esborren, o es bloquegen mentre es puguin reclamar responsabilitats.\n\nL’enllaç per descarregar els teus documents val ${days} dies.${options.marketing ? ' Les promocions s’acaben quan et dones de baixa.' : ''}`),
+      s('cuanto', 'Quant de temps', `Hem de guardar el consentiment i els productes utilitzats almenys 3 anys des de l’última sessió (Decret 90/2008, arts. 7 i 10.3). Després s’esborren, o es bloquegen mentre es puguin reclamar responsabilitats.\n\nL’enllaç per descarregar els teus documents demana la data de naixement i val ${days} dies.${options.marketing ? ' Les promocions s’acaben quan et dones de baixa.' : ''}`),
       s('derechos', 'Els teus drets', `Pots demanar veure, corregir, esborrar o endur-te les teves dades, limitar-ne l’ús o oposar-t’hi, i retirar un permís sense que això afecti el que ja s’ha fet. Escriu a ${contact} i et contestarem en un mes com a màxim.\n\nSi no estàs d’acord amb la resposta, pots reclamar davant l’Agència Espanyola de Protecció de Dades (aepd.es).`),
       s('decisiones', 'Decisions automàtiques', 'Cap. El programa no decideix si es fa el servei: ho valora sempre una persona de l’estudi amb tu.'),
-      s('cookies', 'Galetes', 'Només les imprescindibles: recordar l’idioma que tries i mantenir oberta la sessió de l’equip. No hi ha galetes de publicitat ni d’anàlisi.'),
+      s('cookies', 'Galetes', 'Només les imprescindibles: recordar l’idioma que tries, no tornar a demanar-te la data de naixement durant una hora i mantenir oberta la sessió de l’equip. No hi ha galetes de publicitat ni d’anàlisi.'),
     ];
   }
   return [
@@ -72,10 +72,10 @@ export function studioPrivacy(profile: BusinessProfile, studio: Studio, operator
       ...(options.images ? ['- Publicar fotos del trabajo terminado: solo si marcas la casilla (RGPD, art. 6.1.a).'] : []),
     ].join('\n')),
     s('quien', 'Quién los ve', `El equipo del estudio y las empresas que nos prestan el servicio informático, el alojamiento y el envío de correos, con un contrato que les prohíbe usarlos para nada más${operator.name ? `. El programa es de ${operatorLine(operator)}` : ''}.\n\nPara sellar la fecha de un documento, la autoridad de sellado recibe solo una huella cifrada, sin ningún dato tuyo. No los vendemos ni los cedemos, salvo que nos lo pida una autoridad, un juez o la ley.\n\nElegimos proveedores que los guardan en el Espacio Económico Europeo. Si alguno los tratara fuera, sería con las garantías del RGPD.`),
-    s('cuanto', 'Cuánto tiempo', `Tenemos que guardar el consentimiento y los productos utilizados al menos 3 años desde la última sesión (Decret 90/2008, arts. 7 y 10.3). Después se borran, o se bloquean mientras se puedan reclamar responsabilidades.\n\nEl enlace para descargar tus documentos vale ${days} días.${options.marketing ? ' Las promociones terminan cuando te das de baja.' : ''}`),
+    s('cuanto', 'Cuánto tiempo', `Tenemos que guardar el consentimiento y los productos utilizados al menos 3 años desde la última sesión (Decret 90/2008, arts. 7 y 10.3). Después se borran, o se bloquean mientras se puedan reclamar responsabilidades.\n\nEl enlace para descargar tus documentos pide la fecha de nacimiento y vale ${days} días.${options.marketing ? ' Las promociones terminan cuando te das de baja.' : ''}`),
     s('derechos', 'Tus derechos', `Puedes pedir ver, corregir, borrar o llevarte tus datos, limitar su uso u oponerte, y retirar un permiso sin que eso afecte a lo que ya se ha hecho. Escribe a ${contact} y te contestaremos en un mes como máximo.\n\nSi no estás de acuerdo con la respuesta, puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).`),
     s('decisiones', 'Decisiones automáticas', 'Ninguna. El programa no decide si se hace el servicio: lo valora siempre una persona del estudio contigo.'),
-    s('cookies', 'Cookies', 'Solo las imprescindibles: recordar el idioma que eliges y mantener abierta la sesión del equipo. No hay cookies de publicidad ni de análisis.'),
+    s('cookies', 'Cookies', 'Solo las imprescindibles: recordar el idioma que eliges, no volver a pedirte la fecha de nacimiento durante una hora y mantener abierta la sesión del equipo. No hay cookies de publicidad ni de análisis.'),
   ];
 }
 
@@ -111,7 +111,7 @@ export function platformPrivacy(operator: Operator): TextSection[] {
     s('quien', 'Quién los ve', 'El propio estudio y las empresas de alojamiento y de envío de correos, con contrato. No se venden ni se ceden, salvo obligación legal.'),
     s('cuanto', 'Cuánto tiempo', 'Mientras el estudio use el programa y, después, el tiempo en que se puedan reclamar responsabilidades.'),
     s('derechos', 'Tus derechos', `Puedes pedir ver, corregir, borrar o llevarte tus datos, limitar su uso u oponerte escribiendo a ${operator.email}. También puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).`),
-    s('cookies', 'Cookies', 'Solo las imprescindibles: la sesión del panel y el idioma. No hay cookies de publicidad ni de análisis.'),
+    s('cookies', 'Cookies', 'Solo las imprescindibles: la sesión del panel, el idioma y el acceso a los documentos durante una hora. No hay cookies de publicidad ni de análisis.'),
   ];
 }
 

@@ -1,7 +1,11 @@
 // Documentos para el cliente (AF-16, AF-39): un correo con un enlace personal que caduca, nunca el PDF adjunto.
 // El enlace lleva un token aleatorio de 256 bits; en la base solo se guarda su SHA-256, y la dirección no contiene
 // el id del consentimiento ni datos personales. El correo no lleva datos de salud.
+//
+// El enlace solo no basta: pasa por el proveedor de correo, que lo reescribe y guarda una copia del mensaje, y puede
+// acabar en un buzón equivocado. Antes de enseñar nada se pide la fecha de nacimiento que se puso al firmar.
 import crypto from 'node:crypto';
+import type { KeyRing } from '../crypto/keys.js';
 import { dict } from '../i18n/index.js';
 import { bodyHtml } from './body.js';
 import { brandedEmail, mailButton, mailButtonStored, mailSmall, mailText, mailTitle } from './email-layout.js';
@@ -16,11 +20,28 @@ import { esc, fmtLongDate, todayIso } from './util.js';
 export const COPY_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 /** Lo que vale el enlace de la página de «Firmado», en el móvil con el que se acaba de firmar. */
 export const THANKS_MINUTES = 60;
+/** Lo que tarda un navegador en volver a pedir la fecha de nacimiento. */
+export const OPEN_MINUTES = 60;
 
 export const hashCopyToken = (token: string): string => crypto.createHash('sha256').update(token).digest('hex');
 
 export function copyLinkExpired(link: CopyLink, now = new Date()): boolean {
   return now.getTime() >= new Date(link.expiresAt).getTime();
+}
+
+const passMac = (keys: KeyRing, tokenHash: string, until: number): Buffer =>
+  crypto.createHmac('sha256', keys.macKey('documentos') as Buffer).update(`${tokenHash}:${until}`).digest();
+
+/** Pase para el navegador que ha puesto bien la fecha, o que acaba de firmar. Solo vale para ese enlace. */
+export function openPass(keys: KeyRing, token: string, now = new Date()): string {
+  const until = now.getTime() + OPEN_MINUTES * 60000;
+  return `${until}.${passMac(keys, hashCopyToken(token), until).toString('base64url')}`;
+}
+
+export function validPass(keys: KeyRing, token: string, pass: string | undefined, now = new Date()): boolean {
+  const m = /^(\d{13})\.([A-Za-z0-9_-]{43})$/.exec(pass ?? '');
+  const until = Number(m?.[1]);
+  return !!m?.[2] && until > now.getTime() && crypto.timingSafeEqual(passMac(keys, hashCopyToken(token), until), Buffer.from(m[2], 'base64url'));
 }
 
 /** Lo que ve la persona: lo firmado (con sello de tiempo si ya lo tiene) y la última versión de cada justificante. */

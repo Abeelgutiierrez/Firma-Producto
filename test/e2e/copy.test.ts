@@ -2,12 +2,14 @@
 // equipo ha comprobado quién es.
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
+import { correctClient } from '../../src/domain/clients.js';
 import { hashCopyToken, sendDocuments } from '../../src/domain/copy.js';
 import { BrevoMailer } from '../../src/domain/mailer.js';
 import type { Mailer } from '../../src/domain/mailer.js';
-import { ACTOR, clientOf, fakeDni, review, reviewBody, sign, TEST_PROFILE, TEST_URL, validBody, yesTo } from '../helpers.js';
+import { RULES } from '../../src/http/rate-limit.js';
+import { ACTOR, birthIn, clientOf, current, fakeDni, minorBody, review, reviewBody, sign, TEST_PROFILE, TEST_URL, validBody, yesTo } from '../helpers.js';
 import type { Body, Signed } from '../helpers.js';
-import { startApp } from '../server.js';
+import { birthForm, passOf, startApp } from '../server.js';
 import type { TestApp } from '../server.js';
 
 let app: TestApp;
@@ -34,6 +36,84 @@ async function sendDirect({ consent, record }: Signed, over: { mailer?: Mailer; 
   return sendDocuments(deps, { studio: app.studio, consent, record, client: await clientOf(app.deps, consent), actor: ACTOR, ...(over.now ? { now: over.now } : {}) });
 }
 
+describe('el enlace solo no basta: hay que saber la fecha de nacimiento', () => {
+  const BIRTH = birthIn(-40, 30);
+  it('sin ella no enseña de quién es ni de qué, y el PDF lleva a la pregunta', async () => {
+    const id = await signAndReview({ document: fakeDni(41000001) });
+    const link = app.mailer.link('copia');
+    const page = await app.text(link);
+    assert.ok(page.includes('Abre tus documentos') && page.includes('name="birthYear"'));
+    assert.doesNotMatch(page, /Prueba Ficticia|41000001|ana@|Tatuaje|Descargar/);
+    const pdf = await app.req(`${link}/${id}.pdf`);
+    assert.equal(pdf.status, 303);
+    assert.equal(pdf.headers.get('location'), link);
+    assert.ok(!(await app.deps.store.accessLogFor(app.studio.id, id)).some((e) => e.action === 'descarga_cliente'));
+  });
+
+  it('una fecha que no es la suya no abre, y una que no existe no gasta intentos', async () => {
+    await signAndReview({ document: fakeDni(41000002) });
+    const link = app.mailer.link('copia');
+    for (let i = 0; i < RULES.copyBirth.limit + 2; i++) {
+      const res = await app.form(link, { birthDay: '31', birthMonth: '2', birthYear: '1990' });
+      assert.equal(res.status, 422);
+      assert.match(await res.text(), /una fecha que exista/);
+    }
+    const wrong = await app.form(link, birthForm(birthIn(-41, 30)));
+    assert.equal(wrong.status, 422);
+    assert.equal(passOf(wrong), '');
+    assert.match(await wrong.text(), /aria-invalid="true"[\s\S]*No es la fecha que pusiste al firmar/);
+    // Como la escribe una persona: sin ceros delante.
+    const [y = '', m = '', d = ''] = BIRTH.split('-');
+    assert.equal((await app.form(link, { birthDay: String(Number(d)), birthMonth: String(Number(m)), birthYear: y })).status, 303);
+  });
+
+  it('tras cinco fallos no abre ni con la buena, y un enlace nuevo vuelve a servir', async () => {
+    const id = await signAndReview({ document: fakeDni(41000003) });
+    const link = app.mailer.link('copia');
+    for (let i = 0; i < RULES.copyBirth.limit; i++) assert.equal((await app.form(link, birthForm(`199${i}-01-01`))).status, 422);
+    const locked = await app.form(link, birthForm(BIRTH));
+    assert.equal(locked.status, 429);
+    assert.ok(Number(locked.headers.get('retry-after')) > 3600);
+    const text = await locked.text();
+    assert.ok(text.includes('Demasiados intentos') && text.includes(app.studio.phone));
+    await app.post(`${at(id)}/copia`);
+    assert.equal((await (await app.open(app.mailer.link('copia'))).get()).status, 200);
+  });
+
+  it('el pase de un enlace no abre otro, ni uno inventado', async () => {
+    await signAndReview({ document: fakeDni(41000004) });
+    const { pass } = await app.open(app.mailer.link('copia'));
+    await signAndReview({ document: fakeDni(41000005) });
+    const other = app.mailer.link('copia');
+    for (const cookie of [pass, `documentos=${Date.now() + 60000}.${'A'.repeat(43)}`, 'documentos=x', 'documentos=']) {
+      assert.ok((await (await app.req(other, { headers: { Cookie: cookie } })).text()).includes('Abre tus documentos'), cookie);
+    }
+  });
+
+  it('quien acaba de firmar en su móvil ve su copia sin repetir la fecha', async () => {
+    const res = await app.send(app.studio.slug, validBody({ document: fakeDni(41000006) }));
+    const pass = passOf(res);
+    const token = ((await res.json()) as { redirect: string }).redirect.split('/').pop() ?? '';
+    assert.match(res.headers.get('set-cookie') ?? '', new RegExp(`Path=/copia/${token}; HttpOnly; SameSite=Lax; Max-Age=3600`));
+    assert.ok((await (await app.req(`/copia/${token}`, { headers: { Cookie: pass } })).text()).includes('Tus documentos'));
+    const kiosk = await app.send(app.studio.slug, validBody({ document: fakeDni(41000007), kiosk: true }));
+    assert.equal(passOf(kiosk), '', 'en la tableta del mostrador no queda nada');
+  });
+
+  it('si el estudio corrige la fecha valen las dos, y en un menor es la suya', async () => {
+    const id = await signAndReview({ document: fakeDni(41000008) });
+    const link = app.mailer.link('copia');
+    const client = await clientOf(app.deps, await current(app.deps, { id } as Signed['consent']));
+    const fixed = await correctClient(app.deps, client, { ...client, birthDate: birthIn(-41, 30) });
+    assert.ok(!('errors' in fixed), JSON.stringify(fixed));
+    for (const date of [BIRTH, birthIn(-41, 30)]) assert.equal((await app.form(link, birthForm(date))).status, 303, date);
+
+    const minor = minorBody(16, {}, { document: fakeDni(41000009) });
+    await signAndReview(minor);
+    assert.equal((await (await app.open(app.mailer.link('copia'), String(minor.birthDate))).get()).status, 200);
+  });
+});
+
 describe('copia al cliente (AF-16)', () => {
   it('al comprobar le llega un enlace (no un adjunto) que da su PDF', async () => {
     const id = await signAndReview({ document: fakeDni(44444444), email: 'ana.copia@persona.example', ...yesTo({ diabetes: 'Nota de salud ficticia' }) });
@@ -49,9 +129,10 @@ describe('copia al cliente (AF-16)', () => {
     // Página y PDF, sin sesión del panel.
     const cookie = await app.login('empleado');
     app.as('');
-    const page = await app.text(link);
+    const opened = await app.open(link);
+    const page = await (await opened.get()).text();
     assert.ok(page.includes('Tu consentimiento firmado') && page.includes('Descargar'));
-    const pdf = await app.req(`${link}/${id}.pdf`);
+    const pdf = await opened.get(`${id}.pdf`);
     assert.equal(pdf.status, 200);
     assert.equal(pdf.headers.get('content-type'), 'application/pdf');
     assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString(), '%PDF-');
@@ -66,8 +147,8 @@ describe('copia al cliente (AF-16)', () => {
 
   it('descargarla varias veces deja un solo hecho en el historial y todas las descargas en el registro', async () => {
     const id = await signAndReview({ document: fakeDni(44444445) });
-    const link = app.mailer.link('copia');
-    for (let i = 0; i < 3; i++) assert.equal((await app.req(`${link}/${id}.pdf`)).status, 200);
+    const { get } = await app.open(app.mailer.link('copia'));
+    for (let i = 0; i < 3; i++) assert.equal((await get(`${id}.pdf`)).status, 200);
     assert.equal((await app.deps.store.eventsOf(id)).filter((e) => e.kind === 'copia_descargada').length, 1);
     assert.equal((await app.deps.store.accessLogFor(app.studio.id, id)).filter((e) => e.action === 'descarga_cliente').length, 3);
   });
@@ -84,6 +165,7 @@ describe('copia al cliente (AF-16)', () => {
       assert.ok(text.includes(app.studio.phone));
       assert.doesNotMatch(text, /%PDF/);
     }
+    assert.equal((await app.form(link, birthForm(birthIn(-40, 30)))).status, 410, 'ni con la fecha');
     await sendDirect(signed, { now: new Date(Date.now() - DAYS * 86400000 + 60000) });
     assert.equal((await app.req(app.mailer.link('copia'))).status, 200, 'un minuto antes todavía vale');
   });
@@ -102,8 +184,9 @@ describe('copia al cliente (AF-16)', () => {
     const id = await signAndReview({ document: fakeDni(55555557) });
     // Un enlace bueno solo da los documentos de su consentimiento.
     const other = await sign(app.deps, app.studio, { document: fakeDni(55555558) });
-    assert.equal((await app.req(`${app.mailer.link('copia')}/${other.consent.id}.pdf`)).status, 404);
-    assert.equal((await app.req(`${app.mailer.link('copia')}/${id}.pdf`)).status, 200);
+    const { get } = await app.open(app.mailer.link('copia'));
+    assert.equal((await get(`${other.consent.id}.pdf`)).status, 404);
+    assert.equal((await get(`${id}.pdf`)).status, 200);
   });
 
   it('un estudio puede reenviarla con un enlace nuevo, y el anterior deja de servir', async () => {
