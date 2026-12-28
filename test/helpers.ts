@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
+import { after } from 'node:test';
 import { birthIn, fakeDni, fakeSignature, fieldAnswers, healthAnswers } from '../scripts/seed.js';
 import { KeyRing } from '../src/crypto/keys.js';
 import { migrate, PgDb, PGliteDb } from '../src/db/db.js';
@@ -39,6 +40,8 @@ export interface TestDeps extends Deps {
 }
 
 let sharedDb: Promise<Db> | null = null;
+// Sin cerrarla, la base embebida deja un temporizador que mantiene vivo el proceso diez segundos más.
+after(async () => { await (await sharedDb)?.close(); });
 
 /**
  * Almacenamiento para las pruebas: una base por fichero de pruebas (cada fichero corre en su proceso),
