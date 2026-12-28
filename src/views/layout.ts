@@ -21,8 +21,8 @@ export interface PageOptions {
   head?: string;
 }
 
-const favicon = (color: string): string => `data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='${color}'/><path d='M6 21c3-11 7-12 8-6s2 6 5 1 4-3 7 2' stroke='${inkFor(color)}' stroke-width='2.6' fill='none' stroke-linecap='round'/></svg>`)}`;
+const favicon = (color: string, line = inkFor(color)): string => `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='${color}'/><path d='M6 21c3-11 7-12 8-6s2 6 5 1 4-3 7 2' stroke='${line}' stroke-width='2.6' fill='none' stroke-linecap='round'/></svg>`)}`;
 
 export function page({ profile, title, body, lang = 'es', accent, bodyClass = '', open = false, scripts = [], head = '' }: PageOptions): string {
   const { theme } = profile.brand;
@@ -36,7 +36,7 @@ export function page({ profile, title, body, lang = 'es', accent, bodyClass = ''
 <meta name="theme-color" content="${(open && theme.header?.paper) || theme.colors.paper}">
 <meta name="robots" content="noindex">
 <title>${esc(title)}</title>
-<link rel="icon" href="${favicon(own ?? theme.colors.accent)}">
+<link rel="icon" href="${own || !theme.header ? favicon(own ?? theme.colors.accent) : favicon(theme.header.paper, theme.header.accent)}">
 <link rel="stylesheet" href="/tema.css">
 <link rel="stylesheet" href="/static/styles.css">
 ${head}</head>

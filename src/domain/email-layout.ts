@@ -28,8 +28,9 @@ export function brandedEmail(look: EmailLook, subject: string, rows: string): st
   const { studio } = look;
   const c = mailColors(look);
   const logo = mailLogo(look.profile, studio, look.baseUrl);
+  // Cabe en 220 × 44 sin deformarse, sea alto o apaisado. Outlook solo entiende el atributo height.
   const brand = logo
-    ? `<img src="${esc(logo)}" alt="${esc(studio.name)}" height="44" style="display:block;height:44px;width:auto;max-width:220px;border:0;font-size:20px;font-weight:700;color:${c.ink}">`
+    ? `<img src="${esc(logo)}" alt="${esc(studio.name)}" height="44" style="display:block;width:auto;height:auto;max-width:220px;max-height:44px;border:0;font-size:20px;font-weight:700;color:${c.ink}">`
     : `<span style="font-size:20px;font-weight:700">${esc(studio.name)}</span>`;
   return `<!doctype html><html lang="${look.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light"><title>${esc(subject)}</title></head>
 <body style="margin:0;background:${c.paper};font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:${c.ink};font-size:16px;line-height:1.55">
