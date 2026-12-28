@@ -1,20 +1,20 @@
-// AF-8 · El almacenamiento en Postgres guarda y devuelve exactamente lo mismo, y aísla los estudios.
+// AF-8 · El almacenamiento en Postgres guarda y devuelve exactamente lo mismo, busca bien y aísla los estudios.
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
-import { createConsent, updateAnnex } from '../../src/domain/consents.js';
-import { SimulatedMailer, sendBirthday } from '../../src/domain/email.js';
+import { sendBirthday, SimulatedMailer } from '../../src/domain/email.js';
+import { recordText } from '../../src/domain/record.js';
 import type { Consent, Studio } from '../../src/domain/types.js';
-import { testDeps, testStudio, validBody } from '../helpers.js';
+import { searchWords } from '../../src/storage/pg-store.js';
+import { ConflictError } from '../../src/storage/store.js';
+import { accept, clientOf, current, fakeDni, minorBody, review, sign, signBody, testDeps, testStudio, work } from '../helpers.js';
+import type { Body, TestDeps } from '../helpers.js';
 
-let deps: Awaited<ReturnType<typeof testDeps>>;
+let deps: TestDeps;
 let studio: Studio;
 let other: Studio;
 
-async function sign(st = studio, body = validBody()): Promise<Consent> {
-  const r = await createConsent(deps, st, body, { ip: '192.0.2.10', userAgent: 'Prueba/1.0' });
-  assert.ok('consent' in r, JSON.stringify(r));
-  return r.consent;
-}
+const person = async (n: number, over: Body = {}, now?: Date): Promise<Consent> => (await sign(deps, studio, { document: fakeDni(n), ...over }, now ? { now } : {})).consent;
+const ids = (rows: Array<{ id: string }>): string[] => rows.map((r) => r.id);
 
 beforeEach(async () => {
   deps = await testDeps();
@@ -25,10 +25,13 @@ beforeEach(async () => {
 });
 
 describe('PgStore (AF-8)', () => {
-  it('devuelve el consentimiento exactamente como se firmó', async () => {
-    const consent = await sign();
-    const stored = await deps.store.consentById(consent.id);
-    assert.deepEqual(stored, consent);
+  it('devuelve el consentimiento y lo firmado exactamente como se guardaron', async () => {
+    const { consent, record } = await signBody(deps, studio, minorBody(15, { maturityCert: true }, accept({ images: true })));
+    assert.deepEqual(await current(deps, consent), consent);
+    const signed = await deps.store.signedRecord(consent);
+    assert.equal(signed?.text, recordText(record));
+    assert.deepEqual(signed?.record, record);
+    assert.deepEqual(await deps.store.studioById(studio.id), studio);
   });
 
   it('devuelve copias: cambiar un objeto no cambia la base hasta guardarlo', async () => {
@@ -40,57 +43,90 @@ describe('PgStore (AF-8)', () => {
     assert.equal((await deps.store.studioById(studio.id))?.name, 'Cambiado sin guardar');
   });
 
-  it('aísla los estudios: un estudio no ve ni pisa clientes de otro', async () => {
-    const consent = await sign();
-    assert.equal(await deps.store.clientById(other.id, consent.clientId), null);
-    assert.equal((await deps.store.clientsOf(other.id)).length, 0);
-    assert.equal((await deps.store.consentsOf(other.id)).length, 0);
-    const client = await deps.store.clientById(studio.id, consent.clientId);
-    assert.ok(client);
+  it('aísla los estudios: ninguno ve ni pisa lo de otro', async () => {
+    const consent = await work(deps, studio, await review(deps, await person(1)));
+    const client = await clientOf(deps, consent);
+    assert.equal(await deps.store.clientById(other.id, client.id), null);
+    assert.equal(await deps.store.clientByDocument(other.id, client.dni), null);
+    for (const page of [await deps.store.searchClients(other.id, {}), await deps.store.searchConsents(other.id, {}), await deps.store.register(other.id, {}), await deps.store.mailsOf(other.id)]) assert.equal(page.total, 0);
+    assert.equal((await deps.store.consentStats(other.id)).total, 0);
+    assert.deepEqual(await deps.store.recentProducts(other.id, 'tatuaje'), []);
     await deps.store.saveClient({ ...client, studioId: other.id, firstName: 'Intruso' });
-    assert.equal((await deps.store.clientById(studio.id, client.id))?.firstName, client.firstName);
+    await deps.store.blockClient(other.id, client.id, new Date());
+    await deps.store.deleteClient(other.id, client.id);
+    assert.deepEqual(await clientOf(deps, consent), client);
+    await assert.rejects(deps.store.addEvent({ id: consent.id, studioId: other.id }, { event: { kind: 'nota', at: new Date().toISOString(), actor: null, data: {} } }), ConflictError);
   });
 
-  it('guarda el historial de anexos y no toca lo firmado', async () => {
-    const consent = await sign();
-    const v2 = await updateAnnex(deps, consent, { brand: ['Marca'], color: ['Negro'], lot: ['L1'], expiry: ['2030-01'], aemps: ['X'] });
-    const v3 = await updateAnnex(deps, v2, { brand: ['Marca'], color: ['Rojo'], lot: ['L2'], expiry: ['2030-01'], aemps: ['Y'] });
-    const stored = await deps.store.consentById(consent.id);
-    assert.equal(stored?.pdfVersion, 3);
-    assert.equal(stored?.annex?.inks[0]?.color, 'Rojo');
-    assert.equal(stored?.evidence.signHash, consent.evidence.signHash);
-    const rows = await deps.db.query<{ pdf_version: number }>('SELECT pdf_version FROM consent_annexes WHERE consent_id = $1 ORDER BY 1', [consent.id]);
-    assert.deepEqual(rows.map((r) => r.pdf_version), [2, 3]);
-    assert.equal(v3.pdfHash, stored?.pdfHash);
+  it('el mismo documento en dos estudios son dos fichas; en el mismo, una', async () => {
+    const [a, b] = [await person(7), await person(7, { firstName: 'Anna' })];
+    const c = (await sign(deps, other, { document: fakeDni(7) })).consent;
+    assert.equal(a.clientId, b.clientId);
+    assert.notEqual(a.clientId, c.clientId);
+    assert.equal((await clientOf(deps, a)).firstName, 'Ana', 'firmar otra vez no cambia la ficha: eso lo hace la comprobación');
   });
 
-  it('guarda los datos de salud aparte del consentimiento', async () => {
-    const consent = await sign(studio, validBody({ healthNotes: 'Nota de salud ficticia' }));
-    const [row] = await deps.db.query<{ payload: string }>('SELECT payload FROM consent_health WHERE consent_id = $1', [consent.id]);
-    assert.ok(row?.payload);
-    assert.equal((await deps.store.consentById(consent.id))?.healthNotes, 'Nota de salud ficticia');
-    const cols = await deps.db.query<{ c: string }>(
-      "SELECT column_name AS c FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'consents'");
-    assert.ok(!cols.some((c) => /health/.test(c.c)));
+  it('busca clientes sin acentos ni mayúsculas, por varias palabras, y los pagina por apellidos', async () => {
+    await person(1, { firstName: 'Núria', lastName: 'Òdena Ficticia' });
+    await person(2, { firstName: 'Pol', lastName: 'Àlvarez Ficticio', email: 'pol@persona.example' });
+    await person(3, { firstName: 'Marta', lastName: 'Zapata Ficticia', phone: '611 222 333' });
+    const find = async (q: string): Promise<string[]> => (await deps.store.searchClients(studio.id, { q })).rows.map((c) => c.firstName);
+    assert.deepEqual(await find('nuria ODENA'), ['Núria']);
+    assert.deepEqual(await find('ficti'), ['Pol', 'Núria', 'Marta'], 'por apellidos, sin que los acentos los descoloquen');
+    assert.deepEqual(await find('611222333'), ['Marta'], 'el teléfono, con o sin espacios');
+    assert.deepEqual(await find('pol@persona'), ['Pol']);
+    assert.deepEqual(await find('100%'), []);
+    const page = await deps.store.searchClients(studio.id, { page: 2, size: 2 });
+    assert.deepEqual([page.total, page.page, page.rows.map((c) => c.firstName), page.rows[0]?.consents], [3, 2, ['Marta'], 1]);
   });
 
-  it('ordena de más reciente a más antiguo', async () => {
-    const a = await sign(studio, validBody());
-    const b = await createConsent(deps, studio, validBody({ dni: '11111111H' }), { now: new Date(Date.now() + 60_000) });
-    assert.ok('consent' in b);
-    assert.deepEqual((await deps.store.consentsOf(studio.id)).map((c) => c.id), [b.consent.id, a.id]);
+  it('busca consentimientos por persona, zona, profesional o nombre del servicio, y por estado', async () => {
+    const a = await person(1, { firstName: 'Núria', zone: 'Muñeca' });
+    const b = await person(2, { service: 'piercing', zone: 'Oreja' }, new Date(Date.now() + 60_000));
+    const find = async (q: string, services: Array<{ word: string; keys: string[] }> = []): Promise<string[]> => ids((await deps.store.searchConsents(studio.id, { q, services })).rows);
+    assert.deepEqual(ids((await deps.store.searchConsents(studio.id, {})).rows), [b.id, a.id], 'lo más reciente primero');
+    assert.deepEqual(await find('nuria'), [a.id]);
+    assert.deepEqual(await find('muneca'), [a.id]);
+    assert.deepEqual(await find(fakeDni(2)), [b.id]);
+    assert.deepEqual(await find('piercing', [{ word: 'piercing', keys: ['piercing'] }]), [b.id]);
+    assert.deepEqual(await find('ana piercing', [{ word: 'piercing', keys: ['piercing'] }]), [b.id]);
+    await review(deps, a);
+    assert.deepEqual(ids((await deps.store.searchConsents(studio.id, { statuses: ['listo'] })).rows), [a.id]);
+    assert.deepEqual((await deps.store.consentStats(studio.id)).byStatus, { pendiente: 1, aplazado: 0, listo: 1, en_curso: 0, terminado: 0, revocado: 0, anulado: 0 });
   });
 
-  it('recuerda las felicitaciones de cumpleaños enviadas', async () => {
-    const consent = await sign(studio, validBody({ checks: { read: true, privacy: true, marketing: true, images: false } }));
-    const client = await deps.store.clientById(studio.id, consent.clientId);
-    assert.ok(client?.marketing);
-    const year = new Date().getFullYear();
-    assert.equal(await deps.store.birthdayMailSent(client.id, year), false);
-    const r = await sendBirthday({ ...deps, mailer: new SimulatedMailer(), baseUrl: 'https://firma.example' }, studio, client, { manual: false });
+  it('cuenta los días en hora de España', async () => {
+    const now = new Date('2026-07-01T08:00:00Z');
+    await person(1, {}, new Date('2026-06-30T22:30:00Z')); // 1 de julio a las 00:30 en España
+    await person(2, {}, new Date('2026-06-30T21:30:00Z')); // 30 de junio
+    await person(3, {}, new Date('2026-06-20T10:00:00Z'));
+    const { today, week, month, total } = await deps.store.consentStats(studio.id, now);
+    assert.deepEqual({ today, week, month, total }, { today: 1, week: 2, month: 1, total: 3 });
+  });
+
+  it('el mismo envío dos veces, seguidas o a la vez, crea un solo consentimiento', async () => {
+    const meta = { submission: 'a'.repeat(64) };
+    const both = await Promise.all([sign(deps, studio, {}, meta), sign(deps, studio, {}, meta)]);
+    const again = await sign(deps, studio, {}, meta);
+    assert.equal(new Set([...both, again].map((r) => r.consent.id)).size, 1);
+    assert.equal((await deps.store.consentsOf(studio.id)).length, 1);
+    assert.equal((await deps.pdfs.list(again.consent.id)).length, 1);
+    assert.notEqual((await sign(deps, studio, {}, { submission: 'b'.repeat(64) })).consent.id, again.consent.id);
+  });
+
+  it('recuerda los correos y las felicitaciones enviadas', async () => {
+    const consent = await review(deps, (await sign(deps, studio, accept({ marketing: true }))).consent);
+    const client = await clientOf(deps, consent);
+    assert.ok(client.marketing);
+    const r = await sendBirthday({ ...deps, mailer: new SimulatedMailer() }, studio, client);
     assert.ok('msg' in r);
-    assert.equal(await deps.store.birthdayMailSent(client.id, year), true);
     assert.deepEqual(await deps.store.mailById(studio.id, r.msg.id), r.msg);
     assert.equal(await deps.store.mailById(other.id, r.msg.id), null);
+    assert.deepEqual(ids(await deps.store.mailsOfClient(studio.id, client.id)), [r.msg.id]);
+  });
+
+  it('parte lo que se busca en palabras, sin comodines que lean de más', () => {
+    assert.deepEqual(searchWords('  Ana   MUÑOZ '), ['ana', 'munoz']);
+    assert.deepEqual(searchWords(''), []);
   });
 });

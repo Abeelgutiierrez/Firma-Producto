@@ -1,23 +1,26 @@
-// AF-9 · Los datos de salud se guardan cifrados y solo se leen con la clave.
+// AF-9 · Lo que se firma y se anota va cifrado: quien vea la base sin la clave no lee nada de salud.
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
-import { KeyRing } from '../../src/crypto/keys.js';
-import { createConsent, verifyPdf } from '../../src/domain/consents.js';
+import { KeyRing, loadKeyRing } from '../../src/crypto/keys.js';
+import { applyChange } from '../../src/domain/changes.js';
 import type { Consent, Studio } from '../../src/domain/types.js';
-import { buildConsentPdf } from '../../src/pdf/pdf.js';
-import { sha256 } from '../../src/domain/util.js';
-import { encryptedHealth, PgStore, reencryptHealth } from '../../src/storage/pg-store.js';
-import { TEST_KEYS, testDeps, testStudio, validBody } from '../helpers.js';
+import { verifyConsent } from '../../src/domain/verify.js';
+import { PgPdfStorage } from '../../src/storage/pdf-storage.js';
+import { PgStore } from '../../src/storage/pg-store.js';
+import { encryptPlainData, reencryptAll } from '../../src/storage/reencrypt.js';
+import { ACTOR, current, fakeDni, review, sign, TEST_KEYS, testDeps, testStudio, work, yesTo } from '../helpers.js';
+import type { TestDeps } from '../helpers.js';
 
-const NOTE = 'Alergia ficticia al níquel';
-let deps: Awaited<ReturnType<typeof testDeps>>;
+const SECRETS = { salud: 'Alergia ficticia al níquel', valoracion: 'Se usa material sin níquel', nota: 'Observación interna de prueba', reaccion: 'Picor ficticio en la zona' };
+let deps: TestDeps;
 let studio: Studio;
 
-async function sign(dni?: string): Promise<Consent> {
-  const body = validBody({ healthNotes: NOTE, health: { ...(validBody().health as object), alergias: true }, ...(dni ? { dni } : {}) });
-  const r = await createConsent(deps, studio, body, { ip: '192.0.2.20' });
-  assert.ok('consent' in r, JSON.stringify(r));
-  return r.consent;
+/** Consentimiento con todo lo que puede llevar datos de salud: respuestas, valoración, sesión y reacción. */
+async function complete(): Promise<Consent> {
+  const signed = await sign(deps, studio, yesTo({ alergias: SECRETS.salud }));
+  const consent = await work(deps, studio, await review(deps, signed.consent, { valoracion: SECRETS.valoracion }), { notes: SECRETS.nota });
+  assert.ok('event' in (await applyChange(deps, consent, 'reaccion', { aparicion: '2026-01-02', sintomas: SECRETS.reaccion }, ACTOR)));
+  return consent;
 }
 
 /** Todo el contenido de la base de datos como texto, como lo vería alguien sin la clave. */
@@ -29,69 +32,76 @@ async function dumpDatabase(): Promise<string> {
   return out;
 }
 
+const withKeys = (keys: KeyRing) => ({ store: new PgStore(deps.db, keys), pdfs: new PgPdfStorage(deps.db, keys) });
+
 beforeEach(async () => {
   deps = await testDeps();
   studio = testStudio();
   await deps.store.saveStudio(studio);
 });
 
-describe('cifrado de los datos de salud (AF-9)', () => {
-  it('leyendo la base sin la clave no aparece ningún dato de salud', async () => {
-    const consent = await sign();
+describe('cifrado de lo firmado y lo anotado (AF-9)', () => {
+  it('leyendo la base sin la clave no aparece ningún dato de salud, ni la firma', async () => {
+    const consent = await complete();
     const dump = await dumpDatabase();
-    assert.ok(!dump.includes(NOTE), 'la nota de salud aparece en claro');
-    assert.ok(!dump.includes('"answers"') && !dump.includes('alergias'), 'las respuestas aparecen en claro');
-    const stored = await deps.store.consentById(consent.id);
-    assert.equal(stored?.healthNotes, NOTE);
-    assert.equal(stored?.health.alergias, true);
+    for (const [what, text] of Object.entries(SECRETS)) assert.ok(!dump.includes(text), `aparece en claro: ${what}`);
+    for (const clue of ['alergia', 'strokes', '"salud"', 'sintomas', '%PDF']) assert.ok(!dump.includes(clue), `aparece «${clue}»`);
+    const signed = await deps.store.signedRecord(consent);
+    assert.equal(signed?.record.salud.find((h) => h.clave === 'alergias')?.detalle, SECRETS.salud, 'con la clave sí se lee');
+    assert.equal((await deps.store.sessionsOf(consent.id))[0]?.notes, SECRETS.nota);
   });
 
-  it('con otra clave no se puede leer', async () => {
-    const consent = await sign();
-    const other = new PgStore(deps.db, encryptedHealth(KeyRing.parse(KeyRing.generate('test'))));
-    await assert.rejects(other.consentById(consent.id));
+  it('con otra clave no se puede leer nada', async () => {
+    const consent = await complete();
+    const other = withKeys(KeyRing.parse(KeyRing.generate('test')));
+    await assert.rejects(other.store.signedRecord(consent));
+    await assert.rejects(other.store.eventsOf(consent.id));
+    await assert.rejects(other.store.sessionsOf(consent.id));
+    await assert.rejects(other.pdfs.get(consent.id, `${consent.id}.pdf`));
+    assert.equal((await verifyConsent(other, consent)).ok, false);
   });
 
-  it('detecta un dato manipulado o cambiado de consentimiento', async () => {
-    const a = await sign();
-    const b = await sign('11111111H');
-    await deps.db.query('UPDATE consent_health SET payload = (SELECT payload FROM consent_health WHERE consent_id = $1) WHERE consent_id = $2', [a.id, b.id]);
-    await assert.rejects(deps.store.consentById(b.id));
-  });
-
-  it('«Verificar integridad» sigue funcionando: lo descifrado genera el mismo PDF', async () => {
-    const consent = await sign();
-    const stored = await deps.store.consentById(consent.id);
-    assert.ok(stored);
-    assert.equal(await verifyPdf(deps, stored), true);
-    const client = await deps.store.clientById(studio.id, consent.clientId);
-    assert.ok(client);
-    assert.equal(sha256(await buildConsentPdf(stored, studio, client)), sha256(await buildConsentPdf(consent, studio, client)));
-  });
-
-  it('rotación: con la clave nueva delante, keys:rotate vuelve a cifrar y la antigua deja de hacer falta', async () => {
-    const consent = await sign();
+  it('rotación: todo pasa a la clave nueva, la cadena sigue cuadrando y la antigua deja de hacer falta', async () => {
+    const consent = await complete();
     const fresh = KeyRing.parse(KeyRing.generate('nueva'));
     const both = KeyRing.parse(`nueva:${fresh.current.key.toString('base64')},test:${TEST_KEYS.current.key.toString('base64')}`);
-    assert.equal(await reencryptHealth(deps.db, both), 1);
-    assert.equal(await reencryptHealth(deps.db, both), 0);
-    const onlyNew = new PgStore(deps.db, encryptedHealth(fresh));
-    assert.equal((await onlyNew.consentById(consent.id))?.healthNotes, NOTE);
-    await assert.rejects(deps.store.consentById(consent.id));
+    assert.deepEqual(await reencryptAll(deps.db, both), {
+      changed: { 'cuestionarios de salud': 0, 'copias firmadas': 1, 'documentos PDF': 2, sesiones: 1, hechos: 4 }, broken: [],
+    });
+    const again = await reencryptAll(deps.db, both);
+    assert.ok(Object.values(again.changed).every((n) => n === 0), 'repetirlo no hace nada');
+    const report = await verifyConsent(withKeys(fresh), await current(deps, consent));
+    assert.ok(report.ok, JSON.stringify(report.checks.filter((c) => c.result === 'mal')));
+    await assert.rejects(deps.store.signedRecord(consent), 'la clave antigua ya no sirve');
   });
 
-  it('cifra los datos que estuvieran en claro de antes de AF-9', async () => {
-    const consent = await sign();
-    await deps.db.query('UPDATE consent_health SET payload = $2 WHERE consent_id = $1', [consent.id, JSON.stringify({ answers: {}, notes: NOTE })]);
-    assert.equal(await reencryptHealth(deps.db, TEST_KEYS), 1);
-    assert.ok(!(await dumpDatabase()).includes(NOTE));
-    assert.equal((await deps.store.consentById(consent.id))?.healthNotes, NOTE);
+  it('la rotación no tapa una cadena manipulada: la deja como está y avisa', async () => {
+    const consent = await complete();
+    const other = await sign(deps, studio, { document: fakeDni(2) });
+    await deps.db.tx(async (q) => {
+      await q.query("SELECT set_config('firma.cambio_clave', 'on', true)");
+      await q.query("UPDATE consent_events SET mac = repeat('0', 64) WHERE consent_id = $1 AND seq = 2", [consent.id]);
+    });
+    const both = KeyRing.parse(`${KeyRing.generate('nueva')},test:${TEST_KEYS.current.key.toString('base64')}`);
+    const result = await reencryptAll(deps.db, both);
+    assert.deepEqual(result.broken, [consent.id]);
+    const after = withKeys(both);
+    assert.equal(await after.store.brokenEvent(consent.id), 2);
+    assert.equal(await after.store.brokenEvent(other.consent.id), null);
   });
 
-  it('rechaza claves mal formadas y exige DATA_KEYS en producción', async () => {
+  it('cifra al arrancar lo que hubiera en claro de versiones anteriores', async () => {
+    const consent = await complete();
+    await deps.db.query('INSERT INTO consent_health (consent_id, studio_id, payload) VALUES ($1, $2, $3)', [consent.id, studio.id, JSON.stringify({ answers: {}, notes: SECRETS.salud })]);
+    assert.ok((await dumpDatabase()).includes(SECRETS.salud));
+    assert.equal(await encryptPlainData(deps.db, TEST_KEYS), 1);
+    assert.equal(await encryptPlainData(deps.db, TEST_KEYS), 0);
+    assert.ok(!(await dumpDatabase()).includes(SECRETS.salud));
+  });
+
+  it('rechaza claves mal formadas y exige DATA_KEYS en producción', () => {
     assert.throws(() => KeyRing.parse('corta:' + Buffer.alloc(16).toString('base64')), /32 bytes/);
     assert.throws(() => KeyRing.parse('sin-separador'), /mal formada/);
-    const { loadKeyRing } = await import('../../src/crypto/keys.js');
     assert.throws(() => loadKeyRing({ dataKeys: '', production: true, demo: false, dataDir: 'no-se-usa' }), /Falta DATA_KEYS/);
   });
 });

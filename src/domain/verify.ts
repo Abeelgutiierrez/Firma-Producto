@@ -75,6 +75,8 @@ export async function verifyConsent(deps: Pick<Deps, 'store' | 'pdfs'>, consent:
     const name = d.kind === 'justificante' ? `${LABEL.justificante} de la sesión ${d.session ?? ''}${(d.version ?? 1) > 1 ? ` (versión ${d.version})` : ''}`
       : consent.schema === 1 ? `${LABEL[d.kind]}, versión ${d.version ?? 1}` : LABEL[d.kind];
     if (!ok) add(name, 'mal', 'El documento guardado se ha cambiado.');
+    // Quitar los últimos hechos no rompe la cadena, pero deja documentos que nadie anotó.
+    else if (consent.schema === 2 && events && !noted.has(d.name)) add(name, 'mal', 'No está anotado en el historial: falta el hecho con el que se guardó.');
     else if (d.sha256 === null && !noted.has(d.name)) add(name, 'no_consta', 'Se puede abrir, pero no se guardó su huella.');
     else add(name, 'bien', 'Coincide con su huella SHA-256.');
   }
