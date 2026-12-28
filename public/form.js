@@ -168,7 +168,7 @@
       form.querySelector('[data-field="guardian.maturityCert"]').hidden = !(why === 'menor' && a < 16);
     }
     document.getElementById('guardian-signature').hidden = !why;
-    document.getElementById('guardianSignature-label').textContent = CFG.text.theirs.replace('{name}', val('g_name')).trim();
+    if (val('g_name')) document.getElementById('guardianSignature-label').textContent = CFG.text.theirs.replace('{name}', () => val('g_name'));
 
     const person = (name, doc) => [name, clean(doc)].filter(Boolean).join(', ');
     const sum = { you: person(fullName(), val('document')), guardian: why ? person(val('g_name'), val('g_document')) : '', service: CFG.services[key]?.label ?? '', zone: val('zone'), artist: CFG.artist ?? val('artist') };

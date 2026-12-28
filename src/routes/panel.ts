@@ -16,8 +16,8 @@ import type { SignedRecord } from '../domain/record.js';
 import { completeReview, postpone, reviewPlan } from '../domain/review.js';
 import { updateBirthday, updateStudio } from '../domain/settings.js';
 import { offeredServices, serviceLabel } from '../domain/texts.js';
-import { CONSENT_STATUSES } from '../domain/types.js';
-import type { AccessAction, Actor, Client, Consent, ConsentStatus, Studio, StudioUser, WorkSession } from '../domain/types.js';
+import { CONSENT_STATUSES, STATUS_GROUPS } from '../domain/types.js';
+import type { AccessAction, Actor, Client, Consent, ConsentStatus, StatusGroup, Studio, StudioUser, WorkSession } from '../domain/types.js';
 import { unsubscribe } from '../domain/unsubscribe.js';
 import { can, createEmployee } from '../domain/users.js';
 import type { Permission } from '../domain/users.js';
@@ -114,8 +114,8 @@ async function today(kit: Kit, c: PanelCall): Promise<void> {
   const birthdays = profile.options.marketing && can(c.user, 'cumpleanos');
   const [stats, toReview, toWork, clients] = await Promise.all([
     store.consentStats(c.studio.id),
-    store.searchConsents(c.studio.id, { statuses: ['pendiente', 'aplazado'], size: 12 }),
-    store.searchConsents(c.studio.id, { statuses: ['listo', 'en_curso'], size: 12 }),
+    store.searchConsents(c.studio.id, { statuses: STATUS_GROUPS.esperando, size: 12 }),
+    store.searchConsents(c.studio.id, { statuses: STATUS_GROUPS.trabajo, size: 12 }),
     birthdays ? store.marketingClients(c.studio.id) : [],
   ]);
   render(kit, c, 'hoy', panel.today(context(kit, c), {
@@ -127,10 +127,11 @@ async function today(kit: Kit, c: PanelCall): Promise<void> {
 
 async function consents(kit: Kit, c: PanelCall): Promise<void> {
   const q = query(c, 'q');
-  const status = CONSENT_STATUSES.find((s) => s === query(c, 'estado')) ?? '';
+  const status = [...CONSENT_STATUSES, ...(Object.keys(STATUS_GROUPS) as StatusGroup[])].find((s) => s === query(c, 'estado')) ?? '';
+  const statuses: readonly ConsentStatus[] | null = !status ? null : status in STATUS_GROUPS ? STATUS_GROUPS[status as StatusGroup] : [status as ConsentStatus];
   // El nombre del servicio está en el perfil, no en la base: se busca aquí.
   const services = searchWords(q).map((word) => ({ word, keys: kit.profile.services.filter((s) => norm(serviceLabel(kit.profile, s.key)).includes(word)).map((s) => s.key) }));
-  const filter: ConsentFilter = { q, services, page: pageOf(c), ...(status ? { statuses: [status satisfies ConsentStatus] } : {}) };
+  const filter: ConsentFilter = { q, services, page: pageOf(c), ...(statuses ? { statuses } : {}) };
   render(kit, c, 'consentimientos', consentViews.consentsList(context(kit, c), { page: await kit.store.searchConsents(c.studio.id, filter), q, status }));
 }
 

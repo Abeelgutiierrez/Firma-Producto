@@ -174,7 +174,7 @@ ${checkbox('c_privacy', perService((x) => x.privacy), { field: 'checks.privacy' 
 ${options.marketing ? checkbox('c_marketing', `${perService((x) => x.marketing)} <small>(${esc(f.optional)})</small>`, { field: 'checks.marketing' }) : ''}
 ${options.images ? checkbox('c_images', `${perService((x) => x.images)} <small>(${esc(f.optional)})</small>`, { field: 'checks.images' }) : ''}
 ${pad('signature', f.sign.yours)}
-<div id="guardian-signature" hidden>${pad('guardianSignature', f.sign.theirs('{name}'))}</div>
+<div id="guardian-signature" hidden>${pad('guardianSignature', f.sign.theirs(''))}</div>
 <p class="help">${esc(f.sign.paper)}</p>`;
 
   const config = {

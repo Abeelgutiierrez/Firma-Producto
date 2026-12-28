@@ -2,7 +2,7 @@
 import { isBlockedConsent } from '../domain/blocking.js';
 import { webLogo } from '../domain/brand.js';
 import { serviceLabel } from '../domain/texts.js';
-import type { Client, Consent, Product, Studio, StudioUser } from '../domain/types.js';
+import type { Client, Consent, Product, StatusGroup, Studio, StudioUser } from '../domain/types.js';
 import { can } from '../domain/users.js';
 import type { Permission } from '../domain/users.js';
 import { esc, fmtDate, fmtDateTime, todayIso } from '../domain/util.js';
@@ -152,16 +152,16 @@ function queue(profile: BusinessProfile, p: Page<Consent>, path: string, action:
 }
 
 export function today({ profile, studio }: PanelContext, d: TodayData): PanelView {
-  const more = (p: Page<Consent>, estado: string): string => (p.total > p.rows.length ? `<p><a href="/panel/consentimientos?estado=${estado}">Ver los ${p.total}</a></p>` : '');
+  const more = (p: Page<Consent>, estado: StatusGroup): string => (p.total > p.rows.length ? `<p><a href="/panel/consentimientos?estado=${estado}">Ver los ${p.total}</a></p>` : '');
   const gaps = d.gaps.length ? `<p class="notice bad"><b>Faltan datos que tienen que salir en los documentos:</b> ${esc(d.gaps.join(', '))}. <a href="/panel/ajustes">Completar en Ajustes</a></p>` : '';
   const birthdays = d.birthdays.length ? `<section><h2>Cumpleaños de esta semana</h2><ul class="plain">${d.birthdays.map(({ client, days }) =>
     `<li><a href="/panel/clientes/${esc(client.id)}">${esc(fullName(client))}</a> ${days === 0 ? 'hoy' : days === 1 ? 'mañana' : `dentro de ${days} días`}</li>`).join('')}</ul></section>` : '';
   const content = `${gaps}
 <div class="columns"><div>
 <section><h2>Por comprobar</h2>
-${d.toReview.rows.length ? queue(profile, d.toReview, 'comprobar', () => 'Comprobar') + more(d.toReview, 'pendiente') : '<p class="empty">Nadie está esperando. Cuando alguien firme, aparecerá aquí.</p>'}</section>
+${d.toReview.rows.length ? queue(profile, d.toReview, 'comprobar', () => 'Comprobar') + more(d.toReview, 'esperando') : '<p class="empty">Nadie está esperando. Cuando alguien firme, aparecerá aquí.</p>'}</section>
 <section><h2>Listos para trabajar</h2>
-${d.toWork.rows.length ? queue(profile, d.toWork, 'sesion', (c) => (c.status === 'listo' ? 'Registrar la sesión' : 'Registrar otra sesión')) + more(d.toWork, 'listo') : '<p class="empty">No queda ninguna sesión por registrar.</p>'}</section>
+${d.toWork.rows.length ? queue(profile, d.toWork, 'sesion', (c) => (c.status === 'listo' ? 'Registrar la sesión' : 'Registrar otra sesión')) + more(d.toWork, 'trabajo') : '<p class="empty">No queda ninguna sesión por registrar.</p>'}</section>
 </div><aside>
 <section><h2>Firmados</h2>${facts([['Hoy', String(d.stats.today)], ['Últimos 7 días', String(d.stats.week)], ['Este mes', String(d.stats.month)], ['En total', String(d.stats.total)]])}</section>
 ${birthdays}

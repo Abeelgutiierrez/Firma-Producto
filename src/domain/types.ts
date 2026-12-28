@@ -145,6 +145,10 @@ export interface Client {
  * pendiente (firmado, sin comprobar) → listo (comprobado: se puede empezar) → en_curso (faltan sesiones) → terminado.
  * aplazado: el equipo decidió no empezar. revocado: la persona se echó atrás. anulado: se firmó por error.
  */
+/** Los dos montones de la pantalla «Hoy»: a quién hay que comprobar y con quién falta alguna sesión. */
+export const STATUS_GROUPS = { esperando: ['pendiente', 'aplazado'], trabajo: ['listo', 'en_curso'] } as const;
+export type StatusGroup = keyof typeof STATUS_GROUPS;
+
 export const CONSENT_STATUSES = ['pendiente', 'aplazado', 'listo', 'en_curso', 'terminado', 'revocado', 'anulado'] as const;
 export type ConsentStatus = (typeof CONSENT_STATUSES)[number];
 

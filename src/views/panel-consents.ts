@@ -10,7 +10,7 @@ import { healthYes } from '../domain/record.js';
 import type { ReviewPlan } from '../domain/review.js';
 import { signatureSvg } from '../domain/signature.js';
 import { CONSENT_STATUSES } from '../domain/types.js';
-import type { AccessAction, AccessRecord, Client, Consent, ConsentEvent, ConsentStatus, DocumentInfo, Mail, Product, StampState, WorkSession } from '../domain/types.js';
+import type { AccessAction, AccessRecord, Client, Consent, ConsentEvent, ConsentStatus, DocumentInfo, Mail, Product, StampState, StatusGroup, WorkSession } from '../domain/types.js';
 import { can } from '../domain/users.js';
 import { esc, fmtDate, fmtDateTime, todayIso } from '../domain/util.js';
 import type { IntegrityReport } from '../domain/verify.js';
@@ -21,8 +21,11 @@ import { checkbox, errorLine, field, input, refText, select, STATUS_LABELS, stat
 import { consentTable, facts, fullName, pager, plural, productDetail, searchBox, value, when } from './panel.js';
 import type { FormErrors, FormValues, PanelContext, PanelView } from './panel.js';
 
-export function consentsList({ profile }: PanelContext, d: { page: Page<Consent>; q: string; status: ConsentStatus | '' }): PanelView {
-  const filter = `<label class="sr" for="estado">Estado</label><select id="estado" name="estado"><option value="">Todos los estados</option>${CONSENT_STATUSES.map((s) => `<option value="${s}"${s === d.status ? ' selected' : ''}>${STATUS_LABELS[s]}</option>`).join('')}</select>`;
+const GROUP_LABELS: Record<StatusGroup, string> = { esperando: 'Esperan la comprobación', trabajo: 'Falta registrar alguna sesión' };
+
+export function consentsList({ profile }: PanelContext, d: { page: Page<Consent>; q: string; status: ConsentStatus | StatusGroup | '' }): PanelView {
+  const options: Array<[string, string]> = [['', 'Todos los estados'], ...Object.entries(GROUP_LABELS), ...CONSENT_STATUSES.map((s): [string, string] => [s, STATUS_LABELS[s]])];
+  const filter = `<label class="sr" for="estado">Estado</label><select id="estado" name="estado">${options.map(([v, label]) => `<option value="${v}"${v === d.status ? ' selected' : ''}>${label}</option>`).join('')}</select>`;
   const filtered = Boolean(d.q || d.status);
   return {
     title: 'Consentimientos', sub: filtered ? plural(d.page.total, 'resultado', 'resultados') : plural(d.page.total, 'consentimiento', 'consentimientos'),
