@@ -1,46 +1,49 @@
-// Perfil del negocio: lo que cambia de un cliente a otro. Es lo único que se toca para personalizar la plantilla.
-// Guía paso a paso: negocio/LEEME.md · Comprobarlo: npm run negocio
-import { CONSENT, laser, micropigmentation, piercing, tattoo, THEME } from '../src/catalogue/index.js';
-import type { BusinessProfile } from '../src/profile/types.js';
+// Rossé Tattoo Studio, en Igualada. Qué es de su marca y qué falta por confirmar: negocio/ENTREGA.md.
+import { ATKINSON, CONSENT, laser, micropigmentation, piercing, tattoo } from '../src/catalogue/index.js';
+import type { BusinessProfile, FontFamily, Theme } from '../src/profile/types.js';
+
+/** Fina y muy contrastada, como la del logo. Licencia OFL: negocio/marca/LICENCIA-italiana.txt. */
+const ITALIANA: FontFamily = {
+  name: 'Italiana',
+  files: [{ src: 'italiana-regular.woff2', weight: '400' }],
+  fallback: 'Didot, "Bodoni MT", "Times New Roman", serif',
+};
+
+/** Las paredes del local y la tira de luz que las recorre. Debajo, el papel y la tinta del logo. */
+const LOCAL: Theme = {
+  colors: { paper: '#ede8e4', surface: '#e2dbd5', ink: '#191411', soft: '#5e554e', line: '#cdc3bb', accent: '#775a20' },
+  header: { paper: '#4f4a46', ink: '#f4efe9', soft: '#cfc6bd', accent: '#fff1cf', glow: '#ffc873' },
+  fonts: { text: ATKINSON, display: ITALIANA },
+  displayWeight: 400,
+  displayTracking: '-0.01em',
+  displayStroke: '0.5px',
+  corner: '3px',
+  stroke: 'onda',
+};
 
 export const perfil: BusinessProfile = {
-  id: 'plantilla',
-
+  id: 'rosse',
   brand: {
-    name: 'ANAX Firma',
+    name: 'Rossé Tattoo Studio',
+    // Hasta tener el logo original, el nombre escrito con su letra: en la web, como texto; en los PDF y los correos, esta imagen.
     logo: null,
-    logoImage: null,
+    logoImage: 'nombre.png',
     welcome: {
-      title: {
-        es: 'Lee, pregunta y firma antes de empezar',
-        ca: 'Llegeix, pregunta i signa abans de començar',
-      },
+      // La frase de la pared del estudio.
+      title: { es: 'Tu piel,\ntu historia.', ca: 'La teva pell,\nla teva història.' },
       text: {
-        es: 'El consentimiento informado de tu estudio, en el móvil o en la tableta del mostrador. Recibirás tu copia por correo.',
-        ca: 'El consentiment informat del teu estudi, al mòbil o a la tauleta del taulell. Rebràs la teva còpia per correu.',
+        es: 'Antes de empezar, lee el consentimiento, pregunta lo que quieras y firma. Después te enviaremos tu copia por correo.',
+        ca: 'Abans de començar, llegeix el consentiment, pregunta el que vulguis i signa. Després t’enviarem la teva còpia per correu.',
       },
     },
-    theme: THEME,
+    theme: LOCAL,
   },
-
   languages: ['es', 'ca'],
-
-  // Cada estudio elige en Ajustes cuáles de estos ofrece.
-  services: [tattoo, piercing, micropigmentation, laser],
-
+  services: [tattoo, micropigmentation, laser, piercing],
   consent: CONSENT,
-
-  options: {
-    askAddress: false,
-    marketing: true,
-    images: true,
-    supportedAdults: true,
-    copyLinkDays: 30,
-    kioskIdleSeconds: 180,
-  },
-
+  options: { askAddress: false, marketing: true, images: true, supportedAdults: true, copyLinkDays: 30, kioskIdleSeconds: 180 },
   // El visto bueno del asesor: { version: 'la que dice npm run negocio', date: '2027-01-31' }.
   textsReview: null,
 
-  singleStudio: null,
+  singleStudio: 'rosse',
 };
