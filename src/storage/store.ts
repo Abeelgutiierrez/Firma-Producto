@@ -156,6 +156,10 @@ export interface Store {
   /** Reserva el siguiente consentimiento sin sellar. null: no queda ninguno por ahora. */
   claimStamp(now: Date, opts: { maxAttempts: number; staleBefore: Date }): Promise<{ consent: Consent; attempt: number } | null>;
   failStamp(consentId: string, r: { error: string; nextAttemptAt: Date | null }, now: Date): Promise<void>;
+  /** Cuántos consentimientos hay en cada situación. «sin_pedir»: firmados sin autoridad configurada. */
+  stampCounts(): Promise<Record<StampState['status'] | 'sin_pedir', number>>;
+  /** Vuelve a poner en cola los que han fallado, también los que agotaron los intentos. Devuelve cuántos. */
+  retryStamps(now: Date): Promise<number>;
 
   mailById(studioId: string, id: string): Promise<Mail | null>;
   mailsOf(studioId: string, page?: { page?: number; size?: number }): Promise<Page<Mail>>;

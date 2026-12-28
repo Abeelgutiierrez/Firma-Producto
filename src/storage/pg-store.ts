@@ -468,6 +468,17 @@ export class PgStore implements Store {
     await this.db.query("UPDATE consent_stamps SET status = 'error', last_error = $2, next_attempt_at = $3, updated_at = $4 WHERE consent_id = $1 AND status <> 'sellado'",
       [consentId, r.error.slice(0, 300), r.nextAttemptAt?.toISOString() ?? null, now.toISOString()]);
   }
+  async stampCounts(): Promise<Record<StampState['status'] | 'sin_pedir', number>> {
+    const rows = await this.db.query<{ status: StampState['status'] | 'sin_pedir'; n: number | string }>(
+      `SELECT COALESCE(t.status, 'sin_pedir') AS status, count(*) AS n FROM consents c LEFT JOIN consent_stamps t ON t.consent_id = c.id
+        WHERE c.schema_version = 2 GROUP BY 1`);
+    return { sellado: 0, pendiente: 0, error: 0, sin_pedir: 0, ...Object.fromEntries(rows.map((r) => [r.status, Number(r.n)])) };
+  }
+  async retryStamps(now: Date): Promise<number> {
+    const rows = await this.db.query(
+      "UPDATE consent_stamps SET attempts = 0, next_attempt_at = $1, updated_at = $1 WHERE status = 'error' RETURNING consent_id", [now.toISOString()]);
+    return rows.length;
+  }
 
   // ── Correos ───────────────────────────────────────────────────────────────
   async mailById(studioId: string, id: string): Promise<Mail | null> {

@@ -131,6 +131,16 @@ describe('cuando la autoridad falla', () => {
     await stampNext(stampDeps());
     await deps.db.query('UPDATE consent_stamps SET attempts = $2 WHERE consent_id = $1', [lost.id, STAMP_MAX_ATTEMPTS]);
     assert.equal(await stampNext(stampDeps(), new Date(Date.now() + 90 * 86400000)), false);
+    // Cuando la autoridad vuelve, `npm run sello -- reintentar` lo pone otra vez en la cola.
+    setup();
+    await deps.store.failStamp(lost.id, { error: 'agotado', nextAttemptAt: null }, new Date());
+    const before = await deps.store.stampCounts();
+    assert.ok(before.error >= 1);
+    assert.ok(await deps.store.retryStamps(new Date()) >= 1);
+    while (await stampNext(stampDeps(), new Date(Date.now() + 1000))) { /* hasta vaciar la cola */ }
+    const { sellado, pendiente, error, sin_pedir } = await deps.store.stampCounts();
+    assert.deepEqual([pendiente, error, sin_pedir], [0, 0, 0]);
+    assert.ok(sellado > before.sellado);
   });
 });
 

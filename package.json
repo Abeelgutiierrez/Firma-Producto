@@ -1,8 +1,8 @@
 {
   "name": "anax-firma",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "ANAX Firma: consentimientos informados digitales para estudios de tatuaje, piercing y micropigmentaciÃ³n",
+  "description": "ANAX Firma: consentimientos informados con firma digital para estudios de tatuaje, piercing, micropigmentación y láser",
   "type": "module",
   "main": "dist/src/server.js",
   "engines": {
@@ -20,6 +20,8 @@
     "negocio": "tsx scripts/negocio.ts",
     "alerta": "tsx scripts/alerta.ts",
     "conservacion": "tsx scripts/conservacion.ts",
+    "copia": "tsx scripts/copia.ts",
+    "sello": "tsx scripts/sello.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",

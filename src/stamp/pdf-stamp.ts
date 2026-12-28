@@ -82,7 +82,7 @@ export async function stampPdf(pdf: Buffer, tsa: TimestampAuthority, reserve = R
   return file;
 }
 
-export type StampCheck = { ok: true; time: string; authority: string; token: Buffer } | { ok: false; reason: string };
+export type StampCheck = { ok: true; time: string; authority: string; policy: string; chain: string[]; token: Buffer } | { ok: false; reason: string };
 
 /** Comprueba el sello de un PDF y, si se da el original, que el sellado sea ese mismo documento. */
 export function verifyStampedPdf(file: Buffer, original?: Buffer): StampCheck {
@@ -98,7 +98,7 @@ export function verifyStampedPdf(file: Buffer, original?: Buffer): StampCheck {
     const len = (hex[1] ?? 0) & 0x80 ? 2 + ((hex[1] ?? 0) & 0x7f) + hex.readUIntBE(2, (hex[1] ?? 0) & 0x7f) : 2 + (hex[1] ?? 0);
     const token = hex.subarray(0, len);
     const info = verifyToken(token, digestAround(file, from, to));
-    return { ok: true, time: info.time.toISOString(), authority: info.authority, token };
+    return { ok: true, time: info.time.toISOString(), authority: info.authority, policy: info.policy, chain: info.chain, token };
   } catch (err) {
     return { ok: false, reason: `El sello no se puede comprobar: ${err instanceof Error ? err.message : String(err)}.` };
   }
