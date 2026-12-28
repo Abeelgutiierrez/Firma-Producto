@@ -58,6 +58,9 @@ jobs:
           docker run -d --name db --network firma -e POSTGRES_USER=firma -e POSTGRES_PASSWORD=firma-ci -e POSTGRES_DB=firma postgres:16-alpine
           for i in $(seq 1 30); do docker exec db pg_isready -U firma && break; sleep 1; done
           docker run -d --name firma --network firma -p 3000:3000 -e DATABASE_URL=postgres://firma:firma-ci@db:5432/firma -e DATA_KEYS="ci:$(openssl rand -base64 32)" anax-firma:ci
-          for i in $(seq 1 20); do curl -fsS http://localhost:3000/health && exit 0; sleep 1; done
-          docker logs firma
-          exit 1
+          sana() { for i in $(seq 1 20); do curl -fsS http://localhost:3000/health && return 0; sleep 1; done; docker logs firma; return 1; }
+          sana
+          # Reiniciar Postgres (p. ej. al actualizarlo en Easypanel) no puede tumbar la app.
+          docker restart db
+          sana
+          test "$(docker inspect -f '{{.State.Running}}' firma)" = true

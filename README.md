@@ -77,12 +77,14 @@ docker run --rm -p 3000:3000 -v firma-data:/app/data anax-firma
 ```
 
 La imagen no lleva secretos, corre con el usuario `node` (no root), guarda los datos en el volumen
-`/app/data` y tiene comprobación de salud en `/health`. El despliegue en Easypanel es AF-28.
+`/app/data` y tiene comprobación de salud en `/health`. Para desplegar en Easypanel, sigue
+[docs/despliegue.md](docs/despliegue.md).
 
 ## Documentación
 
 - [Arquitectura y decisiones](docs/arquitectura.md)
 - [Esquema de la base de datos](docs/esquema.md)
+- [Despliegue en Easypanel](docs/despliegue.md)
 - [Claves de cifrado y rotación](docs/claves.md)
 - [Correos con Brevo](docs/correos.md)
 - [Vigilancia, registro y avisos](docs/operacion.md)

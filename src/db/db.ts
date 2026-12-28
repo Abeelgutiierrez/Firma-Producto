@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { errorInfo, jsonLogger } from '../ops/log.js';
 
 export interface Queryable {
   query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]>;
@@ -35,6 +36,9 @@ export class PgDb implements Db {
       ...(searchPath ? { options: `-c search_path=${searchPath}`, allowExitOnIdle: true } : {}),
       types: { getTypeParser: (oid: number, format?: string) => (oid === DATE_OID ? (v: string) => v : pg.types.getTypeParser(oid, format as 'text')) },
     });
+    // Si Postgres se reinicia, las conexiones en reposo emiten «error»: sin este gestor, Node cerraría la app.
+    // El pool descarta la conexión rota y abre otra en la siguiente consulta.
+    this.pool.on('error', (err) => { jsonLogger()({ level: 'warn', event: 'conexion_bd_perdida', ...errorInfo(err) }); });
   }
 
   async query<T>(text: string, params: unknown[] = []): Promise<T[]> {
@@ -47,6 +51,10 @@ export class PgDb implements Db {
 
   async tx<T>(fn: (q: Queryable) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
+    // Mientras la conexión está prestada, el gestor del pool no la cubre: si se corta, se descarta al devolverla.
+    let lost: Error | undefined;
+    const onError = (err: Error): void => { lost = err; };
+    client.on('error', onError);
     try {
       await client.query('BEGIN');
       const result = await fn({
@@ -56,10 +64,12 @@ export class PgDb implements Db {
       await client.query('COMMIT');
       return result;
     } catch (err) {
-      await client.query('ROLLBACK');
+      // Si el ROLLBACK también falla, la conexión no sirve; el error que importa es el original.
+      await client.query('ROLLBACK').catch((e: Error) => { lost ??= e; });
       throw err;
     } finally {
-      client.release();
+      client.off('error', onError);
+      client.release(lost);
     }
   }
 

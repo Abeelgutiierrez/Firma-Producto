@@ -26,7 +26,7 @@ quitan correos, DNI/NIE, teléfonos y tokens. La prueba `test/e2e/monitoring.tes
 datos ficticios y falla si alguno aparece en el registro o en los avisos.
 
 Eventos principales: `consentimiento_firmado`, `copia_no_enviada`, `recuperacion_fallida`, `error_peticion`,
-`health_sin_base`, `revision_cumpleanos`, `revision_cumpleanos_fallida`, `aviso`, `aviso_no_enviado`,
+`health_sin_base`, `conexion_bd_perdida`, `revision_cumpleanos`, `revision_cumpleanos_fallida`, `aviso`, `aviso_no_enviado`,
 `promesa_sin_capturar`.
 
 ## 3. Avisos

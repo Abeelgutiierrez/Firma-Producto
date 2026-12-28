@@ -103,7 +103,7 @@ describe('flujo completo', () => {
     const res = await req('/panel/login', form({ email: owner.email.toUpperCase(), password: TEST_PASSWORD }));
     assert.equal(res.status, 303);
     cookie = (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
-    assert.match(cookie, /^sid=\w+/);
+    assert.match(cookie, /^sid=[\w-]+/);
     const dash = await (await req('/panel')).text();
     assert.ok(dash.includes('Hola, Estudio de Prueba'));
     const list = await (await req('/panel/consentimientos?q=prueba ficticia')).text();
