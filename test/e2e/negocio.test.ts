@@ -68,10 +68,12 @@ describe(`el negocio «${profile.brand.name}»`, () => {
     const page = profile.singleStudio ? await app.text(home.headers.get('location') ?? '/') : await home.text();
     assert.doesNotMatch(page, LEFTOVERS);
     const css = await app.text('/tema.css');
-    assert.ok(css.includes(profile.brand.theme.colors.paper));
+    const { theme, logo, logoHeader, logoImage, welcome } = profile.brand;
+    assert.ok(css.includes(theme.colors.paper));
+    assert.ok(page.includes(`<meta name="theme-color" content="${theme.header?.paper ?? theme.colors.paper}">`), 'el móvil toma el color de la cabecera');
     const files = [...css.matchAll(/url\("?(\/[^")]+)"?\)/g)].map((m) => m[1] ?? '');
     for (const f of files) assert.equal((await app.req(f)).status, 200, f);
-    if (profile.brand.logo) assert.equal((await app.req(`/marca/${profile.brand.logo}`)).status, 200);
+    for (const f of [logo, logoHeader, logoImage, welcome.image?.src]) if (f) assert.equal((await app.req(`/marca/${f}`)).status, 200, f);
   });
 
   let n = 0;

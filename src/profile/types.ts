@@ -122,6 +122,17 @@ export interface FontFamily {
   fallback: string;
 }
 
+/** Colores de la cabecera y de la portada cuando no van sobre el papel: una pared pintada, un color de marca… */
+export interface HeaderTheme {
+  paper: string;
+  ink: string;
+  soft: string;
+  /** La línea. */
+  accent: string;
+  /** Color del halo, si la línea brilla como una tira de luz. */
+  glow?: string;
+}
+
 export interface Theme {
   colors: {
     /** Fondo de la página. */
@@ -139,10 +150,14 @@ export interface Theme {
     /** Botón principal. Por defecto, la tinta. */
     button?: string;
   };
+  header?: HeaderTheme;
+  /** `display` es la de los titulares grandes y el nombre; los títulos pequeños van en la del texto, que se lee mejor. */
   fonts: { text: FontFamily; display: FontFamily };
   /** Peso y espaciado de los titulares. */
   displayWeight: number;
   displayTracking: string;
+  /** Grosor añadido a los titulares («0.45px»), si la letra tiene trazos tan finos que en pantalla se pierden. */
+  displayStroke?: string;
   /** Redondeo de campos y botones. */
   corner: string;
   /** Trazo de la línea de progreso: recta o en onda. */
@@ -154,8 +169,11 @@ export interface Brand {
   name: string;
   /** Logo para la web (.svg o .png) dentro de negocio/marca/. null: el nombre escrito. */
   logo: string | null;
+  /** El logo para la cabecera (.svg o .png), si `theme.header` tiene un fondo en el que el otro no se lee. */
+  logoHeader?: string;
   /** Logo en PNG o JPG para los correos y el PDF, que no admiten SVG. */
   logoImage: string | null;
+  /** Un salto de línea en `title` («\n») parte el titular justo ahí. */
   welcome: { title: Text; text: Text; image?: { src: string; alt: Text } };
   theme: Theme;
 }

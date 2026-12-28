@@ -19,10 +19,12 @@ body {
   margin: 0; min-height: 100dvh; background: var(--paper); color: var(--ink);
   font: 400 1.0625rem/1.55 var(--text-font); font-variant-numeric: tabular-nums; overflow-x: clip;
 }
-h1, h2, h3 { margin: 0; font-family: var(--display-font); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); line-height: 1.14; text-wrap: balance; }
+/* La letra de la marca, solo en grande: una fina o muy contrastada no se lee en los títulos pequeños. */
+h1, h2, h3 { margin: 0; font-weight: 700; line-height: 1.14; text-wrap: balance; }
+.public h1:not(.form-title), .step-head h2, .poster h2, .mark b { font-family: var(--display-font); font-weight: var(--display-weight); letter-spacing: var(--display-tracking); -webkit-text-stroke: var(--display-stroke) currentColor; }
 h1 { font-size: clamp(1.85rem, 1.35rem + 2.2vw, 2.75rem); }
 h2 { font-size: 1.45rem; }
-h3 { font-family: var(--text-font); font-weight: 700; font-size: 1.0625rem; letter-spacing: 0; line-height: 1.35; }
+h3 { font-size: 1.0625rem; line-height: 1.35; }
 p, ul, ol, dl, figure { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
 b, strong { font-weight: 700; }
@@ -42,7 +44,8 @@ h1:focus, h2:focus, main:focus { outline: none; }
 
 /* ── La línea ─────────────────────────────────────────────────────────────── */
 .stroke { position: relative; height: 20px; pointer-events: none; }
-.stroke svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 1px; stroke: var(--field); overflow: visible; }
+.stroke .light { filter: var(--glow, none); }
+.stroke :is(svg, .light) { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 1px; stroke: var(--field); overflow: visible; }
 .stroke .stroke-ink { stroke: var(--accent); stroke-width: 3px; stroke-linecap: round; clip-path: inset(-6px calc(100% - var(--done)) -6px 0); transition: clip-path .55s cubic-bezier(.3, .7, .2, 1); }
 .stroke.draw .stroke-ink { animation: draw 1.3s cubic-bezier(.5, .1, .2, 1) both; }
 @keyframes draw { from { clip-path: inset(-6px 100% -6px 0); } }
@@ -118,9 +121,13 @@ input[type="file"]::file-selector-button { min-height: 44px; margin-right: 12px;
 
 /* ── Páginas públicas ─────────────────────────────────────────────────────── */
 .public { display: flex; flex-direction: column; }
+/* Cabecera, y toda la portada. Con theme.header, /tema.css cambia aquí dentro los colores. */
+.band { background: var(--paper); color: var(--ink); }
+div.band { padding-bottom: var(--band-space); overflow: clip; }
 .masthead { display: flex; align-items: center; justify-content: space-between; gap: 20px; width: 100%; max-width: calc(var(--page) + 2 * var(--gutter)); margin-inline: auto; padding: 16px var(--gutter) 10px; }
-.mark { display: flex; align-items: center; min-height: 44px; color: var(--ink); font-size: 1.1875rem; text-decoration: none; }
+.mark { display: flex; align-items: center; min-height: 44px; color: var(--ink); font-size: var(--mark-size); line-height: 1.15; text-decoration: none; }
 .mark img { width: auto; max-width: min(220px, 52vw); height: auto; max-height: 52px; }
+.mark .plate { padding: 6px 10px; border-radius: var(--corner); background: var(--plate); }
 .langs { display: flex; gap: 4px; }
 .langs a { display: grid; place-items: center; min-height: 44px; padding: 0 8px; color: var(--soft); text-decoration: none; }
 .langs a:hover { text-decoration: underline; }
@@ -139,9 +146,9 @@ input[type="file"]::file-selector-button { min-height: 44px; margin-right: 12px;
 .narrow > * + * { margin-top: 1.1rem; }
 .narrow .field { margin-bottom: 0; }
 
-.welcome h1 { max-width: 13ch; font-size: clamp(2.5rem, 1.5rem + 5vw, 5rem); line-height: 1.02; }
-.welcome .stroke { height: 28px; margin: clamp(26px, 5vw, 48px) calc(50% - 50vw); }
-.welcome p { max-width: 33rem; font-size: clamp(1.125rem, 1.05rem + .4vw, 1.3rem); }
+.welcome h1 { max-width: 13ch; font-size: var(--cover-size); line-height: 1.02; }
+.welcome .stroke { height: var(--cover-stroke); margin: clamp(26px, 5vw, 48px) calc(50% - 50vw); }
+.welcome p { max-width: 33rem; font-size: clamp(1.125rem, 1.05rem + .4vw, 1.3rem); text-wrap: pretty; }
 .welcome .actions { margin-top: 1.9rem; }
 .welcome-image { width: 100%; height: auto; border-radius: var(--corner); }
 .demo { width: 100%; max-width: calc(var(--page) + 2 * var(--gutter)); margin: 0 auto; padding: 0 var(--gutter) 56px; }
@@ -166,8 +173,8 @@ article.reading > .help { margin: .5rem 0 2rem; }
 
 /* ── Formulario ───────────────────────────────────────────────────────────── */
 .progress p { width: 100%; max-width: calc(var(--page) + 2 * var(--gutter)); margin: 2px auto 0; padding: 0 var(--gutter); color: var(--soft); }
-.form main { padding-top: 14px; }
-.form-title { color: var(--soft); font-family: var(--text-font); font-size: 1.0625rem; font-weight: 400; letter-spacing: 0; line-height: 1.5; text-wrap: pretty; }
+.form main { padding-top: calc(14px + var(--band-space)); }
+.form-title { color: var(--soft); font-size: 1.0625rem; font-weight: 400; line-height: 1.5; text-wrap: pretty; }
 .step { padding-top: clamp(20px, 4vw, 40px); }
 .step-head { margin-bottom: 1.7rem; }
 .step-head h2 { font-size: clamp(1.85rem, 1.45rem + 1.7vw, 2.6rem); scroll-margin-top: 24px; }
@@ -175,7 +182,7 @@ article.reading > .help { margin: .5rem 0 2rem; }
 .birth-parts { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 12px; max-width: 22rem; }
 .birth-parts label { display: block; margin-bottom: .2rem; color: var(--soft); }
 .aside { margin: 2rem 0 1rem; padding-top: 1.6rem; border-top: 3px solid var(--accent); }
-.aside h3 { font-family: var(--display-font); font-weight: var(--display-weight); font-size: 1.35rem; }
+.aside h3 { font-size: 1.35rem; line-height: 1.2; }
 .aside > p { margin: .4rem 0 1.4rem; }
 
 .services { margin-bottom: 1.9rem; }
@@ -414,6 +421,8 @@ details + :is(p, .field, .actions, .btn, section, .help), form + details { margi
   @page { margin: 16mm; }
   .side, .no-print, .skip, .title .actions, .title p, .search, .pager a, .notice, .foot { display: none !important; }
   .print-only { display: block; margin-bottom: 1.2rem; font-size: .8125rem; }
+  /* Los fondos no se imprimen: la cabecera, en tinta. */
+  .band { --paper: #fff; --ink: #111; --soft: #444; --field: #888; --accent: #111; --glow: none; }
   .panel, .columns { display: block !important; }
   .app main { max-width: none; padding: 0; }
   .app:has(.poster) .title { display: none; }

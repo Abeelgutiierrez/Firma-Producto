@@ -125,22 +125,30 @@ export function checkProfile(profile: BusinessProfile, brandDir: string): Profil
     else if (stat.size > maxKb * 1024) warnings.push(`${where}: «${rel}» pesa ${Math.round(stat.size / 1024)} KB (mejor menos de ${maxKb}).`);
   };
   file('brand › logo', brand.logo, ['.svg', '.png'], 200);
+  file('brand › logoHeader', brand.logoHeader, ['.svg', '.png'], 200);
   file('brand › logoImage', brand.logoImage, ['.png', '.jpg', '.jpeg'], 200);
   if (brand.logo && !brand.logoImage) warnings.push('brand › logoImage: sin un PNG o JPG, los correos y el PDF llevarán el nombre escrito.');
   file('brand › welcome › imagen', brand.welcome.image?.src, ['.webp', '.jpg', '.jpeg', '.png', '.svg'], 400);
-  const { colors, fonts } = brand.theme;
-  const bad = Object.entries(colors).filter(([, v]) => v !== undefined && !HEX_RE.test(v));
-  for (const [k, v] of bad) errors.push(`theme › colors › ${k}: «${v}» tiene que ser un color como #1f1f24.`);
-  if (!bad.length) {
-    const pairs: Array<[string, string, string, number]> = [
-      ['texto sobre el fondo', colors.ink, colors.paper, 7], ['texto sobre los campos', colors.ink, colors.surface, 7],
-      ['texto secundario sobre el fondo', colors.soft, colors.paper, 4.5], ['texto secundario sobre los campos', colors.soft, colors.surface, 4.5],
-    ];
-    for (const [name, a, b, min] of pairs) {
-      const c = contrast(a, b);
-      if (c < min) errors.push(`theme › colors: el ${name} tiene contraste ${c.toFixed(1)}:1 y necesita ${min}:1.`);
+  const { colors, fonts, header } = brand.theme;
+  type Pair = [name: string, text: string, background: string, min: number];
+  const palette = (where: string, list: object, pairs: Pair[]): boolean => {
+    const bad = Object.entries(list as Record<string, string | undefined>).filter(([, v]) => v !== undefined && !HEX_RE.test(v));
+    for (const [k, v] of bad) errors.push(`${where} › ${k}: «${v}» tiene que ser un color como #1f1f24.`);
+    if (bad.length) return false;
+    for (const [name, text, background, min] of pairs) {
+      const c = contrast(text, background);
+      if (c < min) errors.push(`${where}: el ${name} tiene contraste ${c.toFixed(1)}:1 y necesita ${min}:1.`);
     }
-    if (contrast(colors.accent, colors.paper) < 3) warnings.push('theme › colors › accent: apenas se distingue del fondo; en los textos se oscurece solo.');
+    return true;
+  };
+  if (palette('theme › colors', colors, [
+    ['texto sobre el fondo', colors.ink, colors.paper, 7], ['texto sobre los campos', colors.ink, colors.surface, 7],
+    ['texto secundario sobre el fondo', colors.soft, colors.paper, 4.5], ['texto secundario sobre los campos', colors.soft, colors.surface, 4.5],
+  ]) && contrast(colors.accent, colors.paper) < 3) warnings.push('theme › colors › accent: apenas se distingue del fondo; en los textos se oscurece solo.');
+  if (header) {
+    if (palette('theme › header', header, [['texto', header.ink, header.paper, 7], ['texto secundario', header.soft, header.paper, 4.5]])
+      && contrast(header.accent, header.paper) < 3) warnings.push('theme › header › accent: la línea apenas se distingue del fondo.');
+    if (brand.logo && !brand.logoHeader) warnings.push('brand › logoHeader: comprueba que el logo se lee sobre el color de la cabecera o pon aquí otra versión.');
   }
   for (const f of new Set([fonts.text, fonts.display])) for (const x of f.files) if (!x.src.startsWith('/static/')) file(`theme › fonts › ${f.name}`, x.src, ['.woff2'], 120);
 

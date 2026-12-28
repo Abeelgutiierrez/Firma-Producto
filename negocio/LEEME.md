@@ -23,12 +23,15 @@ git switch -c estudio/nombre-del-negocio
 ### 2. Rellenar `perfil.ts`
 
 - **`id`**: nombre corto, sin espacios. Sale en la versión de los textos firmados: no se cambia después.
-- **`brand.name`** y **`brand.welcome`**: el nombre y la frase de la portada.
+- **`brand.name`** y **`brand.welcome`**: el nombre y la frase de la portada. Un `\n` en el titular lo parte justo ahí.
 - **`brand.logo`** (`.svg` o `.png`, para la web) y **`brand.logoImage`** (`.png` o `.jpg`, para el PDF y los correos, que no admiten SVG). Sin logo se escribe el nombre.
 - **`brand.theme`**: colores, tipografías, esquinas y trazo. Parte de la plantilla y cambia lo que haga falta:
   ```ts
   theme: { ...THEME, colors: { ...THEME.colors, paper: '#f6f1ea', accent: '#8a6a2f' }, stroke: 'onda' },
   ```
+  - **`theme.fonts.display`** es la letra de los titulares grandes y del nombre; los títulos pequeños y el panel usan la del texto. Si es muy fina, `displayStroke: '0.5px'` la engrosa lo justo para que se lea en pantalla.
+  - **`theme.header`** da otro color a la cabecera del formulario y a la portada entera: `{ paper, ink, soft, accent, glow }`. `glow` hace que la línea brille. Sin él, van sobre el papel. Si el logo no se lee encima, pon otra versión en `brand.logoHeader`; el que suba el estudio en «Ajustes» va sobre una placa del color del papel.
+
   `npm run negocio` avisa si un texto no se lee bien sobre su fondo.
 - **`languages`**: `es`, `ca` o los dos. El primero es el que sale por defecto. En Catalunya, los dos.
 - **`services`**: los que ofrece. En «Ajustes» se pueden apagar y encender, pero solo los que estén aquí.

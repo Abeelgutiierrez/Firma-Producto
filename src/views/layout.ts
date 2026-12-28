@@ -14,6 +14,8 @@ export interface PageOptions {
   /** Color del estudio, si no es el del perfil. */
   accent?: string | undefined;
   bodyClass?: string;
+  /** Página pública: el navegador del móvil toma el color de la cabecera. */
+  open?: boolean;
   /** Ficheros de public/ que necesita la página. */
   scripts?: string[];
   head?: string;
@@ -22,7 +24,7 @@ export interface PageOptions {
 const favicon = (color: string): string => `data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='${color}'/><path d='M6 21c3-11 7-12 8-6s2 6 5 1 4-3 7 2' stroke='${inkFor(color)}' stroke-width='2.6' fill='none' stroke-linecap='round'/></svg>`)}`;
 
-export function page({ profile, title, body, lang = 'es', accent, bodyClass = '', scripts = [], head = '' }: PageOptions): string {
+export function page({ profile, title, body, lang = 'es', accent, bodyClass = '', open = false, scripts = [], head = '' }: PageOptions): string {
   const { theme } = profile.brand;
   const own = accent && HEX_RE.test(accent) && accent.toLowerCase() !== theme.colors.accent.toLowerCase() ? accent : null;
   const style = own ? ` style="${Object.entries(accentVars(own, theme)).map(([k, v]) => `${k}:${v}`).join(';')}"` : '';
@@ -31,7 +33,7 @@ export function page({ profile, title, body, lang = 'es', accent, bodyClass = ''
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="${theme.colors.paper}">
+<meta name="theme-color" content="${(open && theme.header?.paper) || theme.colors.paper}">
 <meta name="robots" content="noindex">
 <title>${esc(title)}</title>
 <link rel="icon" href="${favicon(own ?? theme.colors.accent)}">
@@ -54,14 +56,17 @@ const STROKES: Record<Theme['stroke'], string> = {
   recta: 'M0 10H1000',
   onda: 'M0 11C70 11 90 2 170 3S270 17 350 17S470 4 560 4S660 16 740 16S870 6 1000 9',
 };
+/** En la portada la línea cruza toda la pantalla y es mucho más alta: menos ondas y más largas. */
+const COVER_WAVE = 'M0 15C110 16 150 2 290 2S470 19 640 18S850 7 1000 9';
 
 /**
  * La línea de la marca. En el formulario avanza con los pasos y al final es donde se firma: `percent` dice hasta
  * dónde está dibujada. Es decorativa: el paso también está escrito.
  */
-export function stroke(theme: Theme, percent: number, cls = ''): string {
-  const svg = (c: string): string => `<svg class="${c}" viewBox="0 0 1000 20" preserveAspectRatio="none"><path d="${STROKES[theme.stroke]}" vector-effect="non-scaling-stroke"/></svg>`;
-  return `<div class="stroke ${cls}" style="--done:${percent}%" aria-hidden="true">${svg('stroke-base')}${svg('stroke-ink')}</div>`;
+export function stroke(theme: Theme, percent: number, cover = false): string {
+  const d = cover && theme.stroke === 'onda' ? COVER_WAVE : STROKES[theme.stroke];
+  const svg = (c: string): string => `<svg class="${c}" viewBox="0 0 1000 20" preserveAspectRatio="none"><path d="${d}" vector-effect="non-scaling-stroke"/></svg>`;
+  return `<div class="stroke${cover ? ' draw' : ''}" style="--done:${percent}%" aria-hidden="true">${svg('stroke-base')}<span class="light">${svg('stroke-ink')}</span></div>`;
 }
 
 // ── Estado de un consentimiento: la misma línea, con tres puntos (firmado, comprobado, terminado) ──────────
@@ -134,8 +139,8 @@ ${errorLine(id, o.error)}</div>`;
 }
 
 /** Marca de un estudio: su logo o, si no tiene, el nombre escrito. */
-export function brandMark(logo: string | null, name: string): string {
-  return logo ? `<img src="${esc(logo)}" alt="${esc(name)}">` : `<b>${esc(name)}</b>`;
+export function brandMark(logo: string | null, name: string, plate = false): string {
+  return logo ? `<img src="${esc(logo)}" alt="${esc(name)}"${plate ? ' class="plate"' : ''}>` : `<b>${esc(name)}</b>`;
 }
 
 /** Referencia de un consentimiento, para que se pueda leer en voz alta. */

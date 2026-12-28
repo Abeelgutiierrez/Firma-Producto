@@ -1,6 +1,6 @@
 // Páginas públicas: portada, formulario de consentimiento, documentos del cliente, avisos y acceso al panel.
 import { bodyHtml } from '../domain/body.js';
-import { webLogo } from '../domain/brand.js';
+import { headerLogo } from '../domain/brand.js';
 import { artistsFor, offeredServices, signableTexts } from '../domain/texts.js';
 import type { TextSection } from '../domain/texts.js';
 import type { DocumentInfo, Studio } from '../domain/types.js';
@@ -22,7 +22,13 @@ function masthead({ profile, studio, lang }: StudioView, languages = false, quer
   const langs = languages && profile.languages.length > 1
     ? `<nav class="langs" aria-label="${esc(dict(lang).form.language)}">${profile.languages.map((l) => `<a href="?${query}lang=${l}" lang="${l}" hreflang="${l}"${l === lang ? ' aria-current="true"' : ''}>${esc(dict(l).name)}</a>`).join('')}</nav>`
     : '';
-  return `<header class="masthead"><span class="mark">${brandMark(webLogo(profile, studio), studio.name)}</span>${langs}</header>`;
+  return `<header class="masthead">${mark(profile, studio)}${langs}</header>`;
+}
+
+/** Nombre o logo de la cabecera: el del estudio o, sin estudio, el de la plataforma. */
+function mark(profile: BusinessProfile, studio: Studio | null): string {
+  const logo = headerLogo(profile, studio);
+  return `<span class="mark">${brandMark(logo?.src ?? null, studio?.name ?? profile.brand.name, logo?.plate)}</span>`;
 }
 
 function footer({ studio, lang }: StudioView): string {
@@ -35,8 +41,8 @@ function footer({ studio, lang }: StudioView): string {
 /** Página corta de un estudio: la línea completa y un mensaje. */
 function studioPage(v: StudioView, title: string, main: string, o: { languages?: boolean; kiosk?: boolean; head?: string } = {}): string {
   return page({
-    profile: v.profile, lang: v.lang, title: studioTitle(title, v.studio), accent: v.studio.color, bodyClass: `public${o.kiosk ? ' kiosk' : ''}`, head: o.head ?? '',
-    body: `${masthead(v, o.languages)}${stroke(v.profile.brand.theme, 100)}<main class="sheet">${main}</main>${o.kiosk ? '' : footer(v)}`,
+    profile: v.profile, lang: v.lang, title: studioTitle(title, v.studio), accent: v.studio.color, bodyClass: `public${o.kiosk ? ' kiosk' : ''}`, open: true, head: o.head ?? '',
+    body: `<div class="band">${masthead(v, o.languages)}${stroke(v.profile.brand.theme, 100)}</div><main class="sheet">${main}</main>${o.kiosk ? '' : footer(v)}`,
   });
 }
 
@@ -56,25 +62,25 @@ export interface LandingInput {
 export function landing({ profile, lang, studio, demo, legal }: LandingInput): string {
   const { brand } = profile;
   const { welcome } = brand;
-  const logo = studio ? webLogo(profile, studio) : brand.logo ? `/marca/${encodeURI(brand.logo)}` : null;
   const langs = profile.languages.length > 1
     ? `<nav class="langs" aria-label="${esc(dict(lang).form.language)}">${profile.languages.map((l) => `<a href="?lang=${l}" lang="${l}" hreflang="${l}"${l === lang ? ' aria-current="true"' : ''}>${esc(dict(l).name)}</a>`).join('')}</nav>` : '';
   const start = { es: 'Empezar', ca: 'Començar' }[lang];
+  const panel = { es: 'Panel del estudio', ca: 'Panell de l’estudi' }[lang];
   const actions = studio
-    ? `<a class="btn" href="/s/${esc(studio.slug)}?lang=${lang}">${start}</a> <a class="btn plain" href="/panel">Panel del estudio</a>`
-    : '<a class="btn" href="/panel">Entrar al panel</a>';
+    ? `<a class="btn" href="/s/${esc(studio.slug)}?lang=${lang}">${start}</a> <a class="btn plain" href="/panel">${panel}</a>`
+    : `<a class="btn" href="/panel">${{ es: 'Entrar al panel', ca: 'Entrar al panell' }[lang]}</a>`;
   const demoList = demo.length ? `<section class="demo"><h2>Demostración</h2>
 <p>Los datos son ficticios. Abre el formulario en el móvil, firma y mira cómo llega al panel.</p>
 <ul>${demo.map((s) => `<li style="--accent:${esc(s.color)}"><b>${esc(s.name)}</b><span><a href="/s/${esc(s.slug)}">Formulario</a> <a href="/panel/login">Panel</a></span></li>`).join('')}</ul></section>` : '';
   const image = welcome.image ? `<img class="welcome-image" src="/marca/${encodeURI(welcome.image.src)}" alt="${esc(tr(welcome.image.alt, lang))}">` : '';
-  const body = `<header class="masthead"><span class="mark">${brandMark(logo, studio?.name ?? brand.name)}</span>${langs}</header>
+  const body = `<header class="masthead">${mark(profile, studio)}${langs}</header>
 <main class="welcome${welcome.image ? ' with-image' : ''}">
-<div><h1>${esc(tr(welcome.title, lang))}</h1>
-${stroke(brand.theme, 100, 'draw')}
+<div><h1>${esc(tr(welcome.title, lang)).replace(/\n/g, '\n<br>')}</h1>
+${stroke(brand.theme, 100, true)}
 <p>${esc(tr(welcome.text, lang))}</p>
 <div class="actions">${actions}</div></div>
 ${image}</main>${demoList}${studio ? footer({ profile, studio, lang }) : legal ? platformFooter() : ''}`;
-  return page({ profile, lang, title: studio?.name ?? brand.name, body, accent: studio?.color, bodyClass: 'public landing' });
+  return page({ profile, lang, title: studio?.name ?? brand.name, body, accent: studio?.color, bodyClass: 'public landing band', open: true });
 }
 
 // ── Formulario de consentimiento ────────────────────────────────────────────
@@ -197,8 +203,8 @@ ${pad('signature', f.sign.yours)}
     errors: Object.fromEntries(Object.entries(t.errors).filter(([, x]) => typeof x === 'string')),
   };
   const idle = kiosk ? `<dialog id="idle"><h2>${esc(f.idle.title)}</h2><p id="idle-text"></p><button type="button" class="btn">${esc(f.idle.stay)}</button></dialog>` : '';
-  const body = `${masthead(v, true, kiosk ? 'modo=mostrador&amp;' : '')}
-<div class="progress">${stroke(profile.brand.theme, 100 / f.steps.length)}<p id="progress" aria-live="polite">${esc(config.steps[0] ?? '')}</p></div>
+  const body = `<div class="band">${masthead(v, true, kiosk ? 'modo=mostrador&amp;' : '')}
+<div class="progress">${stroke(profile.brand.theme, 100 / f.steps.length)}<p id="progress" aria-live="polite">${esc(config.steps[0] ?? '')}</p></div></div>
 <main><h1 class="form-title">${esc(f.title(studio.name))}</h1>
 <noscript><p class="notice bad">${esc(f.noScript)}</p></noscript>
 <form id="consent" novalidate hidden>
@@ -211,7 +217,7 @@ ${step(4, f.sign.title, '', sign)}
 <button type="button" class="btn" id="next">${esc(f.next)}</button> <button type="button" class="btn plain" id="back" hidden>${esc(f.back)}</button></div></div>
 </form></main>${idle}${footer(v)}
 <script type="application/json" id="config">${jsonScript(config)}</script>`;
-  return page({ profile, lang, title: f.title(studio.name), body, accent: studio.color, bodyClass: `public form${kiosk ? ' kiosk' : ''}`, scripts: ['signature-pad.js', 'form.js'] });
+  return page({ profile, lang, title: f.title(studio.name), body, accent: studio.color, bodyClass: `public form${kiosk ? ' kiosk' : ''}`, open: true, scripts: ['signature-pad.js', 'form.js'] });
 }
 
 // ── Después de firmar ───────────────────────────────────────────────────────
@@ -300,8 +306,7 @@ export function studioNotice(v: StudioView, title: string, text: string): string
 // ── Avisos sin estudio y acceso al panel ────────────────────────────────────
 
 function plain(profile: BusinessProfile, title: string, main: string, lang: Lang = 'es'): string {
-  const logo = profile.brand.logo ? `/marca/${encodeURI(profile.brand.logo)}` : null;
-  return page({ profile, lang, title, bodyClass: 'public', body: `<header class="masthead"><span class="mark">${brandMark(logo, profile.brand.name)}</span></header>${stroke(profile.brand.theme, 100)}<main class="sheet">${main}</main>` });
+  return page({ profile, lang, title, bodyClass: 'public', open: true, body: `<div class="band"><header class="masthead">${mark(profile, null)}</header>${stroke(profile.brand.theme, 100)}</div><main class="sheet">${main}</main>` });
 }
 
 export function notice(profile: BusinessProfile, title: string, text: string, link: [href: string, label: string] | null = ['/', 'Ir al inicio'], lang: Lang = 'es'): string {
