@@ -167,6 +167,13 @@ describe('libro de registro', () => {
     assert.doesNotMatch(csv, /;=SUMA/, 'nada se ejecuta como fórmula');
   });
 
+  it('impreso dice de quién es, con qué autorización y qué se ha buscado', async () => {
+    const page = await app.text('/panel/registro?q=lote-unico&desde=2026-01-05');
+    const head = /<p class="print-only">(.*?)<\/p>/s.exec(page)?.[1] ?? '';
+    const { studio } = app;
+    for (const x of [studio.name, studio.legalName, studio.cif, studio.authorization, 'desde el 05/01/2026', 'con «lote-unico»']) assert.ok(head.includes(x), x);
+  });
+
   it('las fechas que no existen se ignoran en vez de fallar', async () => {
     await app.text('/panel/registro?desde=2026-02-31&hasta=ayer&pagina=abc');
   });

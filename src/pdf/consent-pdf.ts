@@ -1,6 +1,6 @@
 // PDF del consentimiento firmado (AF-35). Sale solo de la copia firmada: se genera una vez, al firmar, y no se rehace.
 import type { Logo } from '../domain/brand.js';
-import { personName, reference } from '../domain/record.js';
+import { letterhead, personName, reference } from '../domain/record.js';
 import type { SignedRecord } from '../domain/record.js';
 import { fmtDate } from '../domain/util.js';
 import { dict } from '../i18n/index.js';
@@ -10,16 +10,6 @@ export interface PdfLook {
   /** Color de la marca del estudio. */
   accent: string;
   logo: Logo | null;
-}
-
-/** Líneas del membrete: titular, dirección, contacto y autorización. */
-export function letterhead(studio: SignedRecord['estudio'], authorizationLabel: string): string[] {
-  return [
-    studio.nif ? `${studio.titular}, ${studio.nif}` : studio.titular,
-    [studio.direccion, studio.poblacion].filter(Boolean).join(', '),
-    [studio.telefono, studio.correo].filter(Boolean).join('  '),
-    studio.autorizacion ? `${authorizationLabel}: ${studio.autorizacion}` : '',
-  ];
 }
 
 export async function buildConsentPdf(record: SignedRecord, signHash: string, look: PdfLook): Promise<Buffer> {

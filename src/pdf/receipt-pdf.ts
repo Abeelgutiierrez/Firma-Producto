@@ -1,13 +1,12 @@
 // Justificante del servicio (AF-39): el documento acreditativo que exige el Decret 90/2008, art. 5.3, con los
 // productos y lotes del art. 10.3. Se entrega al terminar cada sesión. No lleva datos de salud.
-import { personName, reference, studioRecord } from '../domain/record.js';
+import { letterhead, personName, reference, studioRecord } from '../domain/record.js';
 import type { SignedRecord } from '../domain/record.js';
 import type { Studio, WorkSession } from '../domain/types.js';
 import { fmtDate } from '../domain/util.js';
 import { dict } from '../i18n/index.js';
 import { PRODUCT_COLUMNS, tr } from '../profile/types.js';
 import type { ProductsDefinition } from '../profile/types.js';
-import { letterhead } from './consent-pdf.js';
 import type { PdfLook } from './consent-pdf.js';
 import { Writer } from './pdf.js';
 

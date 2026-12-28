@@ -119,11 +119,12 @@ function journey({ profile }: PanelContext, c: Consent, events: ConsentEvent[]):
     const e = last(c.status);
     return `<div class="journey stopped">${statusLine(c.status)}<p>${esc([e ? by(e) : '', e ? text(e, 'motivo') : ''].filter(Boolean).join('. '))}</p></div>`;
   }
+  const step = (e: ConsentEvent): string => `<span class="whole">${esc(when(e.at))}</span>${e.userName ? `, ${esc(e.userName)}` : ''}`;
   const percent = { pendiente: 4, aplazado: 4, listo: 50, en_curso: 72, terminado: 100 }[c.status];
   return `<div class="journey">${stroke(profile.brand.theme, percent)}<ol>
 <li class="on"><b>Firmado</b><span>${esc(when(c.signedAt))}</span></li>
-<li class="${percent >= 50 ? 'on' : ''}"><b>${c.status === 'aplazado' ? 'Aplazado' : percent >= 50 ? 'Comprobado' : 'Por comprobar'}</b><span>${esc(checked ? by(checked) : '')}</span></li>
-<li class="${percent === 100 ? 'on' : ''}"><b>${c.status === 'terminado' ? 'Terminado' : c.status === 'en_curso' ? 'Quedan sesiones' : 'Por hacer'}</b><span>${esc(work ? by(work) : '')}</span></li></ol></div>`;
+<li class="${percent >= 50 ? 'on' : ''}"><b>${c.status === 'aplazado' ? 'Aplazado' : percent >= 50 ? 'Comprobado' : 'Por comprobar'}</b><span>${checked ? step(checked) : ''}</span></li>
+<li class="${percent === 100 ? 'on' : ''}"><b>${c.status === 'terminado' ? 'Terminado' : c.status === 'en_curso' ? 'Quedan sesiones' : 'Por hacer'}</b><span>${work ? step(work) : ''}</span></li></ol></div>`;
 }
 
 function verification(report: IntegrityReport): string {
@@ -154,7 +155,7 @@ ${can(user, 'datos') ? `<p><a class="btn line" href="${at}/expediente">Descargar
 }
 
 export function sessionFacts(w: WorkSession): string {
-  const products = w.products.length ? `<ul class="lots">${w.products.map((p) => `<li><b>${esc([p.brand, p.name].filter(Boolean).join(' '))}</b><small>${esc(productDetail(p))}</small></li>`).join('')}</ul>` : '';
+  const products = w.products.length ? `<ul class="lots">${w.products.map((p) => `<li><b>${esc([p.brand, p.name].filter(Boolean).join(' '))}</b><small>${productDetail(p)}</small></li>`).join('')}</ul>` : '';
   return `${products}${facts([...w.fields.map((f) => [f.pregunta, f.respuesta] as [string, string]), ['Observaciones', w.notes]])}`;
 }
 
@@ -180,7 +181,7 @@ function signed(r: SignedRecord): string {
   return `<section><h2>Persona</h2>${facts([
     ['Nombre', `${p.nombre} ${p.apellidos}`], ['Documento', p.documento], ['Nacimiento', `${fmtDate(p.nacimiento)}, ${p.edad} años al firmar`],
     ['Teléfono', p.telefono], ['Correo', p.correo], ['Dirección', p.direccion],
-  ])}${rep ? `<h3>${rep.motivo === 'menor' ? 'Firma con ella' : 'Su representante'}</h3>${facts([['Nombre', rep.nombre], ['Documento', rep.documento], ['Relación', rep.relacion], ['Escrito de madurez', rep.motivo === 'menor' && p.edad < 16 ? (rep.escrito_madurez ? 'Dice que lo trae' : 'No') : '']])}` : ''}</section>
+  ])}${rep ? `<h3>${rep.motivo === 'menor' ? 'También firma' : 'Su representante'}</h3>${facts([['Nombre', rep.nombre], ['Documento', rep.documento], ['Relación', rep.relacion], ['Escrito de madurez', rep.motivo === 'menor' && p.edad < 16 ? (rep.escrito_madurez ? 'Dice que lo trae' : 'No') : '']])}` : ''}</section>
 <section><h2>${esc(s.nombre)}</h2>${facts([['Con', s.profesional], [s.zona.pregunta, s.zona.respuesta], [s.descripcion.pregunta, s.descripcion.respuesta], ...s.datos.map((x) => [x.pregunta, x.respuesta] as [string, string])])}</section>
 <section><h2>Salud</h2>${yes.length ? `<ul class="answers">${yes.map((h) => `<li><b>${esc(h.pregunta)}</b><p>${esc(h.detalle || 'Sin detalle')}</p></li>`).join('')}</ul>` : '<p>Ha contestado que no a todo.</p>'}
 <details><summary>Ver las ${r.salud.length} preguntas</summary><ul class="plain">${r.salud.map((h) => `<li>${esc(h.pregunta)} <b>${h.respuesta ? 'Sí' : 'No'}</b></li>`).join('')}</ul></details></section>
@@ -250,7 +251,7 @@ ${d.access ? `<section>${accessHistory(d.access)}</section>` : ''}
 <section><h2>Huella de lo firmado</h2><p class="hash">${esc(c.signHash)}</p><p class="help">SHA-256. ${c.schema === 1 ? 'Se firmó con una versión anterior, que no guardaba la copia para volver a calcularla.' : 'Es la que está impresa al final del PDF.'}</p></section>
 </aside></div>`;
   return {
-    title: c.signerName, sub: `${serviceLabel(ctx.profile, c.service)}, ${c.zone}. Referencia ${refText(c.id)}`, content,
+    title: c.signerName, sub: { html: `${esc(serviceLabel(ctx.profile, c.service))}, ${esc(c.zone)}. <span class="whole">Referencia ${esc(refText(c.id))}</span>` }, content,
     actions: `${main}<a class="btn line" href="${at}?verificar=1">Comprobar que no se ha cambiado</a>${isBlocked(client) && !can(ctx.user, 'datos') ? '' : `<a class="btn line" href="/panel/clientes/${esc(client.id)}">Ficha de cliente</a>`}`,
   };
 }

@@ -159,6 +159,7 @@ describe('flujo completo', () => {
     assert.equal(kiosk.thanks, `/s/${app.studio.slug}/gracias?modo=mostrador&lang=es`);
     const page = await app.text(kiosk.thanks);
     assert.ok(!page.includes('Berta') && !page.includes('/copia/') && page.includes('http-equiv="refresh"'));
+    assert.deepEqual([...page.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), [`/s/${app.studio.slug}?modo=mostrador`], 'desde la tableta solo se puede volver al principio');
   });
 
   it('un menor de 16 firma con su representante y el escrito de madurez', async () => {

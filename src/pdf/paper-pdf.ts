@@ -1,12 +1,11 @@
 // Formulario en papel (AF-39): los mismos textos que en la pantalla, con huecos para rellenar a mano. Es para quien no
 // puede firmar en la pantalla y para cuando se va la luz o la conexión. La última hoja es el justificante en blanco.
-import { studioRecord } from '../domain/record.js';
+import { letterhead, studioRecord } from '../domain/record.js';
 import { signableTexts, textsVersion } from '../domain/texts.js';
 import type { Studio } from '../domain/types.js';
 import { dict } from '../i18n/index.js';
 import { PRODUCT_COLUMNS, tr } from '../profile/types.js';
 import type { BusinessProfile, Field, Lang, ServiceDefinition } from '../profile/types.js';
-import { letterhead } from './consent-pdf.js';
 import type { PdfLook } from './consent-pdf.js';
 import { Writer } from './pdf.js';
 
@@ -55,7 +54,7 @@ export async function buildPaperForm(profile: BusinessProfile, studio: Studio, s
 
   w.heading(t.signatures, 170).signHere([t.signedBy, t.signedByGuardian]).blanks([...paper.when]);
   if (service.minAge < 18 || profile.options.supportedAdults) {
-    w.heading(paper.guardian, 110).soft(paper.guardianLead, { gap: 6 }).blanks([t.fullName, t.document, t.relation]);
+    w.heading(paper.guardian, 110).soft(paper.guardianLead(service.minAge < 18, profile.options.supportedAdults), { gap: 6 }).blanks([t.fullName, t.document, t.relation]);
     if (service.minAge < 16) w.tick(paper.maturity);
   }
 

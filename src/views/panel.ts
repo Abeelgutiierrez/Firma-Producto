@@ -18,8 +18,8 @@ export interface PanelContext {
 
 export interface PanelView {
   title: string;
-  /** Bajo el título. Texto sin escapar: lo escapa el marco. */
-  sub?: string;
+  /** Bajo el título. El texto lo escapa el marco; si se da como HTML, ya viene escapado. */
+  sub?: string | { html: string };
   /** HTML a la derecha del título. */
   actions?: string;
   content: string;
@@ -65,7 +65,7 @@ export function shell({ profile, studio, user }: PanelContext, active: NavKey, v
 </header>
 <main id="main">
 ${flash ? `<p class="notice ${flash.type}" role="${flash.type === 'bad' ? 'alert' : 'status'}">${esc(flash.text)}</p>` : ''}
-<div class="title"><div><h1>${esc(view.title)}</h1>${view.sub ? `<p>${esc(view.sub)}</p>` : ''}</div>${view.actions ? `<div class="actions">${view.actions}</div>` : ''}</div>
+<div class="title"><div><h1>${esc(view.title)}</h1>${view.sub ? `<p>${htmlOf(view.sub)}</p>` : ''}</div>${view.actions ? `<div class="actions">${view.actions}</div>` : ''}</div>
 ${studio.status === 'pendiente' ? '<p class="notice"><b>El formulario todavía no recibe firmas.</b> Puedes preparar los datos, el equipo y el cartel. Se abrirá cuando ANAX registre el contrato de encargado del tratamiento.</p>' : ''}
 ${view.content}
 </main>
@@ -76,6 +76,8 @@ ${view.content}
 // ── Piezas ──────────────────────────────────────────────────────────────────
 
 export const fullName = (c: Pick<Client, 'firstName' | 'lastName'>): string => `${c.firstName} ${c.lastName}`;
+
+const htmlOf = (v: string | { html: string }): string => (typeof v === 'string' ? esc(v) : v.html);
 
 /** «hoy, 17:51», «ayer, 10:20» o «24/12/2026». */
 export function when(iso: string, now = new Date()): string {
@@ -90,8 +92,7 @@ export const plural = (n: number, one: string, many: string): string => `${n} ${
 
 /** Datos en pareja. Los vacíos no salen. Los valores son texto, salvo los que se den ya como HTML. */
 export function facts(items: Array<[label: string, value: string | { html: string } | null | undefined]>): string {
-  const rows = items.filter(([, v]) => v !== null && v !== undefined && v !== '')
-    .map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${typeof v === 'string' ? esc(v) : (v as { html: string }).html}</dd></div>`);
+  const rows = items.map(([k, v]) => (v ? `<div><dt>${esc(k)}</dt><dd>${htmlOf(v)}</dd></div>` : '')).filter(Boolean);
   return rows.length ? `<dl class="facts">${rows.join('')}</dl>` : '';
 }
 
@@ -121,11 +122,10 @@ ${consents.map((c) => {
   }).join('')}</tbody></table>`;
 }
 
-/** Lote, caducidad y registro de un producto, en una frase. */
-export const productDetail = (p: Product): string => {
-  const s = [p.lot && `lote ${p.lot}`, p.expiry && `caduca ${fmtDate(p.expiry) || p.expiry}`, p.registration && `registro ${p.registration}`].filter(Boolean).join(', ');
-  return s.charAt(0).toUpperCase() + s.slice(1);
-};
+/** Lote, caducidad y registro de un producto, en una frase. Es HTML: cada dato se queda entero en su línea si cabe. */
+export const productDetail = (p: Product): string =>
+  [p.lot && `lote ${p.lot}`, p.expiry && `caduca ${fmtDate(p.expiry) || p.expiry}`, p.registration && `registro ${p.registration}`].filter(Boolean)
+    .map((x, i) => (i ? x : x.charAt(0).toUpperCase() + x.slice(1))).map((x) => (x.length > 28 ? esc(x) : `<span class="whole">${esc(x)}</span>`)).join(', ');
 
 // ── Hoy ─────────────────────────────────────────────────────────────────────
 

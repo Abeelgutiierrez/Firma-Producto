@@ -48,6 +48,14 @@ export const studioRecord = (s: Studio): SignedRecord['estudio'] => ({
   direccion: s.address, poblacion: s.city, telefono: s.phone, correo: s.email,
 });
 
+/** Líneas del membrete: titular, dirección, contacto y autorización. */
+export const letterhead = (studio: SignedRecord['estudio'], authorizationLabel: string): string[] => [
+  studio.nif ? `${studio.titular}, ${studio.nif}` : studio.titular,
+  [studio.direccion, studio.poblacion].filter(Boolean).join(', '),
+  [studio.telefono, studio.correo].filter(Boolean).join(', '),
+  studio.autorizacion ? `${authorizationLabel}: ${studio.autorizacion}` : '',
+];
+
 export const recordText = (record: SignedRecord): string => canonicalJson(record);
 export const hashOf = (text: string): string => sha256(text);
 

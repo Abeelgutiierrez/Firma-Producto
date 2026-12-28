@@ -118,4 +118,15 @@ describe('el formulario en papel (AF-39)', () => {
       }
     }
   });
+
+  it('un servicio solo para mayores no habla de menores', async () => {
+    const at = async (key: string): Promise<string> => {
+      const service = TEST_PROFILE.services.find((s) => s.key === key);
+      assert.ok(service, key);
+      return pdfText(await buildPaperForm(TEST_PROFILE, studio, service, 'es', LOOK));
+    };
+    assert.ok((await at('tatuaje')).includes('Solo si tienes menos de 18 años o tiene que firmar tu representante legal.'));
+    const adults = await at('laser');
+    assert.ok(adults.includes('Solo si tiene que firmar tu representante legal.') && !adults.includes('menos de 18'));
+  });
 });

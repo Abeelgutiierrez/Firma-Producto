@@ -108,12 +108,12 @@ export function settingsPage({ profile, studio: s }: PanelContext, { errors = {}
 <div class="pair even">${field('phone', 'Teléfono', input('type="tel" maxlength="30"', s.phone))}${field('email', 'Correo de contacto', input('type="email" maxlength="120"', s.email), { help: 'También para quien quiera ver o borrar sus datos.', error: errors.email })}</div></section>
 <section><h2>Quién trabaja</h2>${field('artists', 'Profesionales, uno por línea', textarea('rows="5"', s.artists.join('\n')), { help: 'Nombre y apellidos, como en su acreditación: salen en el consentimiento y en el justificante.' })}</section>
 <section data-field="services" class="${errors.services ? 'bad' : ''}"><h2>Servicios</h2>${profile.services.map((x) => checkbox('services[]', `<b>${esc(tr(x.label, 'es'))}</b> ${esc(tr(x.summary, 'es'))}`, { id: `service-${x.key}`, value: x.key, checked: s.services.includes(x.key) })).join('')}${errorLine('services', errors.services)}</section>
-<section><h2>Marca</h2><div class="pair">
+<section><h2>Marca</h2>
 <div class="field"><label for="color">Color</label><p class="help" id="color-help">Para la línea, los enlaces y los botones de los correos. En los textos se oscurece si hace falta para que se lea.</p><input type="color" id="color" name="color" value="${esc(s.color)}" aria-describedby="color-help"></div>
 <div class="field"><label for="logo-file">Logo</label><p class="help" id="logo-help">PNG o JPG, hasta 400 KB. Mejor con fondo transparente.</p>
 <div id="logo-preview">${s.logo ? `<img src="${esc(s.logo)}" alt="Logo actual">` : ''}</div>
 <input type="file" id="logo-file" accept="image/png,image/jpeg" aria-describedby="logo-help logo-error"><input type="hidden" name="logo" id="logo-data" value="${esc(s.logo ?? '')}">
-<button type="button" class="btn plain" id="logo-remove"${s.logo ? '' : ' hidden'}>Quitar el logo</button>${errorLine('logo', errors.logo)}</div></div></section>
+<button type="button" class="btn plain" id="logo-remove"${s.logo ? '' : ' hidden'}>Quitar el logo</button>${errorLine('logo', errors.logo)}</div></section>
 <div class="actions"><button class="btn">Guardar los ajustes</button></div></form>`,
   };
 }

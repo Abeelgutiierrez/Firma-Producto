@@ -5,7 +5,7 @@ import { offeredServices, signableTexts } from '../domain/texts.js';
 import type { TextSection } from '../domain/texts.js';
 import type { DocumentInfo, Studio } from '../domain/types.js';
 import { MIN_PASSWORD } from '../domain/users.js';
-import { esc, fmtLongDate } from '../domain/util.js';
+import { esc, fmtDateTime, fmtLongDate } from '../domain/util.js';
 import { dict } from '../i18n/index.js';
 import { tr } from '../profile/types.js';
 import type { BusinessProfile, HealthQuestion, Lang, ServiceDefinition } from '../profile/types.js';
@@ -33,10 +33,10 @@ function footer({ studio, lang }: StudioView): string {
 }
 
 /** Página corta de un estudio: la línea completa y un mensaje. */
-function studioPage(v: StudioView, title: string, main: string, o: { languages?: boolean; scripts?: string[]; head?: string } = {}): string {
+function studioPage(v: StudioView, title: string, main: string, o: { languages?: boolean; kiosk?: boolean; head?: string } = {}): string {
   return page({
-    profile: v.profile, lang: v.lang, title: studioTitle(title, v.studio), accent: v.studio.color, bodyClass: 'public', scripts: o.scripts ?? [], head: o.head ?? '',
-    body: `${masthead(v, o.languages)}${stroke(v.profile.brand.theme, 100)}<main class="sheet">${main}</main>${footer(v)}`,
+    profile: v.profile, lang: v.lang, title: studioTitle(title, v.studio), accent: v.studio.color, bodyClass: `public${o.kiosk ? ' kiosk' : ''}`, head: o.head ?? '',
+    body: `${masthead(v, o.languages)}${stroke(v.profile.brand.theme, 100)}<main class="sheet">${main}</main>${o.kiosk ? '' : footer(v)}`,
   });
 }
 
@@ -111,7 +111,7 @@ ${s.fields.map((f) => {
 function birthField(lang: Lang, o: { autocomplete?: boolean; error?: string } = {}): string {
   const w = dict(lang).form.who;
   const part = (name: string, label: string, token: string, len: number): string =>
-    `<span><label for="${name}">${esc(label)}</label><input id="${name}" name="${name}" inputmode="numeric" pattern="[0-9]*" maxlength="${len}" autocomplete="${o.autocomplete ? token : 'off'}" aria-describedby="birthDate-error"${o.error ? ' aria-invalid="true"' : ''}></span>`;
+    `<span><label for="${name}">${esc(label)}</label><input id="${name}" name="${name}" inputmode="numeric" pattern="[0-9]*" maxlength="${len}" autocomplete="${o.autocomplete ? token : 'off'}" aria-describedby="birthDate-error"${o.error ? ` aria-invalid="true"${name === 'birthDay' ? ' autofocus' : ''}` : ''}></span>`;
   return `<div class="field birth" role="group" aria-labelledby="birth-label" data-field="birthDate"><span class="label" id="birth-label">${esc(w.birth)}</span>
 <div class="birth-parts">${part('birthDay', w.day, 'bday-day', 2)}${part('birthMonth', w.month, 'bday-month', 2)}${part('birthYear', w.year, 'bday-year', 4)}</div>${errorLine('birthDate', o.error)}</div>`;
 }
@@ -235,7 +235,7 @@ export function thanksKiosk(v: StudioView): string {
 <p class="big">${esc(t.kiosk)}</p>
 <p>${esc(t.kioskCopy)}</p>
 <p class="help">${esc(t.kioskReset(KIOSK_RESET_SECONDS))}</p>
-<p><a class="btn" href="${esc(again)}">${esc(t.again)}</a></p>`, { head: `<meta http-equiv="refresh" content="${KIOSK_RESET_SECONDS};url=${esc(again)}">\n` });
+<p><a class="btn" href="${esc(again)}">${esc(t.again)}</a></p>`, { kiosk: true, head: `<meta http-equiv="refresh" content="${KIOSK_RESET_SECONDS};url=${esc(again)}">\n` });
 }
 
 export function documentsPage(v: StudioView, d: { signedAt: string; documents: DocumentInfo[]; url: string; expiresAt: string }): string {
@@ -244,10 +244,12 @@ export function documentsPage(v: StudioView, d: { signedAt: string; documents: D
     const name = doc.kind === 'justificante' ? t.receipt(doc.session ?? 1) : t.consent;
     return `<li><b>${esc(name)}</b> <a class="btn" href="${esc(d.url)}/${esc(doc.name)}">${esc(t.download)}<span class="sr">: ${esc(name)}</span></a></li>`;
   };
+  // El enlace de quien acaba de firmar vale una hora: decir el día no le serviría.
+  const soon = new Date(d.expiresAt).getTime() - Date.now() < 2 * 3600000;
   return studioPage(v, t.title, `<h1>${esc(t.title)}</h1>
 <p>${esc(t.lead(v.studio.name, fmtLongDate(d.signedAt, v.lang)))}</p>
 <ul class="documents">${d.documents.map(row).join('')}</ul>
-<p class="help">${esc(t.expires(fmtLongDate(d.expiresAt, v.lang)))}</p>`);
+<p class="help">${esc(soon ? t.expiresSoon(fmtDateTime(d.expiresAt).slice(-5)) : t.expires(fmtLongDate(d.expiresAt, v.lang)))}</p>`);
 }
 
 const contactOfStudio = (studio: Studio): string => [studio.phone, studio.email].filter(Boolean).join(', ');
