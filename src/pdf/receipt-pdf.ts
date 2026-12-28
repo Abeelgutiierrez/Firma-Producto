@@ -1,6 +1,6 @@
 // Justificante del servicio (AF-39): el documento acreditativo que exige el Decret 90/2008, art. 5.3, con los
 // productos y lotes del art. 10.3. Se entrega al terminar cada sesión. No lleva datos de salud.
-import { personName, reference } from '../domain/record.js';
+import { personName, reference, studioRecord } from '../domain/record.js';
 import type { SignedRecord } from '../domain/record.js';
 import type { Studio, WorkSession } from '../domain/types.js';
 import { fmtDate } from '../domain/util.js';
@@ -31,15 +31,11 @@ export async function buildReceiptPdf({ record, studio, session, products }: Rec
   const { servicio, persona } = record;
   const ref = receiptReference(record.id, session.session, session.version);
   const title = t.receiptTitle(servicio.nombre.toLocaleLowerCase(lang));
-  const now: SignedRecord['estudio'] = {
-    id: studio.id, nombre: studio.name, titular: studio.legalName || studio.name, nif: studio.cif, autorizacion: studio.authorization,
-    direccion: studio.address, poblacion: studio.city, telefono: studio.phone, correo: studio.email,
-  };
   const w = await Writer.create({
     title: `${title}. ${personName(record)}`, author: studio.name, lang, date: new Date(session.createdAt), keywords: [record.id, ref], accent: look.accent,
   });
   await w.header({
-    logo: look.logo, name: studio.name, lines: [...(look.logo ? [studio.name] : []), ...letterhead(now, t.authorization)],
+    logo: look.logo, name: studio.name, lines: [...(look.logo ? [studio.name] : []), ...letterhead(studioRecord(studio), t.authorization)],
     title, reference: `${t.reference}: ${ref}`,
   });
   w.soft(t.receiptLead, { gap: 1 });
@@ -69,7 +65,7 @@ export async function buildReceiptPdf({ record, studio, session, products }: Rec
 
   const care = record.informacion.find((s) => s.clave === 'cuidados');
   if (care) w.heading(t.receiptCare).section('', care.texto);
-  w.space(4).text(t.receiptKeep, { bold: true, size: 9 });
+  w.space(4).text(t.receiptKeep(session.products.length > 0), { bold: true, size: 9 });
 
   return w.finish(t.footerReceipt(studio.name, ref), t.page);
 }

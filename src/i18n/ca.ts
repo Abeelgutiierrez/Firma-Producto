@@ -1,4 +1,5 @@
 // Textos en catalán. Mismas claves que es.ts (lo comprueba el compilador).
+import { deCa } from '../profile/types.js';
 import type { Dict } from './es.js';
 
 export const ca: Dict = {
@@ -76,7 +77,7 @@ export const ca: Dict = {
       declarations: 'En signar dius que:',
       here: 'Signa amb el dit sobre la línia',
       yours: 'La teva signatura',
-      theirs: (name) => `Signatura de ${name || 'el teu representant'}`,
+      theirs: (name) => `Aquí signa ${name || 'el teu representant'}`,
       clear: 'Esborrar i repetir',
       paper: 'Si no pots signar a la pantalla, demana el formulari en paper.',
       submit: 'Signar el consentiment',
@@ -156,7 +157,7 @@ export const ca: Dict = {
     text: (studio) => `${studio} deixarà d’enviar-te promocions i felicitacions. Continuaràs rebent els documents que signis.`,
     button: 'Donar-me de baixa',
     doneTitle: 'Fet',
-    doneText: (studio) => `Ja no rebràs més promocions de ${studio}.`,
+    doneText: (studio) => `Ja no rebràs més promocions ${deCa(studio)}.`,
   },
 
   mail: {
@@ -165,7 +166,7 @@ export const ca: Dict = {
     copyText: (studio, service, date) => `Aquí tens la teva còpia del consentiment per a ${service} que vas signar a ${studio} el ${date}.`,
     copyButton: 'Veure la meva còpia',
     receiptSubject: (studio) => `El teu justificant i les cures: ${studio}`,
-    receiptText: (studio, service, date) => `Gràcies per venir. Aquest és el justificant de ${service} que et vam fer a ${studio} el ${date}, amb els productes utilitzats. Guarda’l: et servirà si algun dia tens una reacció.`,
+    receiptText: (studio, service, date) => `Gràcies per venir. Aquest és el justificant ${deCa(service)} que et vam fer a ${studio} el ${date}, amb els productes utilitzats. Guarda’l: et servirà si algun dia tens una reacció.`,
     receiptButton: 'Veure el meu justificant',
     careTitle: 'Com cuidar-ho',
     personal: (date, contact) => `L’enllaç és només teu: no el reenviïs. Val fins al ${date}; després, demana la còpia a l’estudi${contact ? ` (${contact})` : ''}.`,
@@ -174,7 +175,7 @@ export const ca: Dict = {
     gift: 'El teu regal',
     discount: (n) => `${n} % de descompte`,
     validUntil: (date) => `Vàlid fins al ${date}`,
-    whyMarketing: (studio) => `Reps aquest correu perquè vas acceptar rebre promocions de ${studio}.`,
+    whyMarketing: (studio) => `Reps aquest correu perquè vas acceptar rebre promocions ${deCa(studio)}.`,
     unsubscribe: 'Donar-me de baixa',
   },
 
@@ -223,7 +224,7 @@ export const ca: Dict = {
     footer: (studio, ref) => `${studio}. Consentiment ${ref}`,
     page: (n, total) => `Pàgina ${n} de ${total}`,
 
-    receiptTitle: (service) => `Justificant de ${service}`,
+    receiptTitle: (service) => `Justificant ${deCa(service)}`,
     receiptLead: 'Document acreditatiu del servei (Decret 90/2008, art. 5.3).',
     receiptClient: 'A qui s’ha fet',
     receiptDone: 'El servei',
@@ -235,8 +236,22 @@ export const ca: Dict = {
     receiptCare: 'Cures després',
     receiptConsent: (ref, date) => `Correspon al consentiment ${ref}, signat el ${date}.`,
     receiptVersion: (n) => `Versió ${n}: substitueix les anteriors.`,
-    receiptKeep: 'Guarda aquest justificant. Si tens una reacció, ensenya’l al centre sanitari: porta la marca, el lot i el registre dels productes.',
+    receiptKeep: (products) => `Guarda aquest justificant. Si tens una reacció, ensenya’l al centre sanitari${products ? ': porta la marca, el lot i el registre dels productes' : ''}.`,
     footerReceipt: (studio, ref) => `${studio}. Justificant ${ref}`,
+
+    paper: {
+      name: 'Formulari en paper',
+      lead: 'Escriu amb lletra clara, llegeix la informació i signa al final. Et demanarem el document abans de començar.',
+      optional: 'opcional',
+      guardian: 'Qui signa amb tu',
+      guardianLead: 'Només si tens menys de 18 anys o ha de signar el teu representant legal.',
+      maturity: 'Porta un escrit que acredita la maduresa de la persona menor (obligatori per sota de 16 anys)',
+      detail: 'Si has contestat que sí a alguna cosa, explica-ho aquí',
+      tick: 'Marca cada frase amb què estiguis d’acord. Sense les obligatòries no et podem fer el servei.',
+      required: 'obligatòria',
+      when: ['Data', 'Hora'],
+      footer: (studio, version) => `${studio}. Formulari en paper, textos ${version}`,
+    },
   },
 
   legal: {

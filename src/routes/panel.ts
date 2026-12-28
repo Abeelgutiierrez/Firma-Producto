@@ -1,5 +1,6 @@
 // Rutas del panel (con sesión). Cada una declara el permiso que exige: sin él, 403.
 import { baseUrl } from '../config.js';
+import { printLogo } from '../domain/brand.js';
 import { applyChange, isChange } from '../domain/changes.js';
 import { clientFiles, correctClient, eraseClient, erasePlan } from '../domain/clients.js';
 import { openDocument } from '../domain/consents.js';
@@ -13,7 +14,7 @@ import { reference } from '../domain/record.js';
 import type { SignedRecord } from '../domain/record.js';
 import { completeReview, postpone, reviewPlan } from '../domain/review.js';
 import { updateBirthday, updateStudio } from '../domain/settings.js';
-import { serviceLabel } from '../domain/texts.js';
+import { offeredServices, serviceLabel } from '../domain/texts.js';
 import { CONSENT_STATUSES } from '../domain/types.js';
 import type { AccessAction, Actor, Client, Consent, ConsentStatus, Studio, StudioUser, WorkSession } from '../domain/types.js';
 import { unsubscribe } from '../domain/unsubscribe.js';
@@ -28,7 +29,9 @@ import { withCsrf } from '../http/csrf.js';
 import type { FormBody } from '../http/http.js';
 import { html, redirect, send, sendPdf } from '../http/http.js';
 import { limitKey, RULES } from '../http/rate-limit.js';
+import { pickLang } from '../i18n/index.js';
 import { errorInfo } from '../ops/log.js';
+import { buildPaperForm } from '../pdf/paper-pdf.js';
 import { searchWords } from '../storage/pg-store.js';
 import type { ConsentFilter, RegisterFilter } from '../storage/store.js';
 import * as clientViews from '../views/panel-clients.js';
@@ -358,6 +361,15 @@ function qr(kit: Kit, c: PanelCall): void {
   render(kit, c, 'qr', studioViews.qrPage(context(kit, c), { url, svg: qrSvg(url, { size: 300 }), note }));
 }
 
+/** Formulario en papel de un servicio, para imprimirlo. */
+async function paper(kit: Kit, c: PanelCall): Promise<void> {
+  const service = offeredServices(kit.profile, c.studio).find((s) => s.key === c.params[0]);
+  if (!service) return missing(kit, c);
+  const lang = pickLang(kit.profile.languages, [c.url.searchParams.get('lang')]);
+  const pdf = await buildPaperForm(kit.profile, c.studio, service, lang, { accent: c.studio.color, logo: printLogo(kit.profile, c.studio, kit.config.brandDir) });
+  sendPdf(c.res, pdf, `formulario-${service.key}-${lang}.pdf`, false);
+}
+
 async function birthdays(kit: Kit, c: PanelCall): Promise<void> {
   const [clientList, sentThisYear, lastRun] = await Promise.all([
     kit.store.marketingClients(c.studio.id), kit.store.birthdaysSent(c.studio.id, madridDate().year), kit.store.lastJobRun(BIRTHDAY_JOB),
@@ -461,6 +473,7 @@ export const PANEL_ROUTES: PanelRoute[] = [
   ['GET', /^\/panel\/registro$/, 'registro', register],
   ['GET', /^\/panel\/registro\.csv$/, 'datos', registerCsv],
   ['GET', /^\/panel\/qr$/, 'qr', qr],
+  ['GET', /^\/panel\/papel\/([\w-]+)$/, 'qr', paper],
   ['GET', /^\/panel\/cumpleanos$/, 'cumpleanos', marketing(birthdays)],
   ['POST', /^\/panel\/cumpleanos$/, 'cumpleanos', marketing(saveBirthday)],
   ['GET', /^\/panel\/cumpleanos\/vista-previa$/, 'cumpleanos', marketing(previewBirthday)],

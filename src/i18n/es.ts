@@ -234,8 +234,22 @@ export const es = {
     receiptCare: 'Cuidados después',
     receiptConsent: (ref: string, date: string): string => `Corresponde al consentimiento ${ref}, firmado el ${date}.`,
     receiptVersion: (n: number): string => `Versión ${n}: sustituye a las anteriores.`,
-    receiptKeep: 'Guarda este justificante. Si tienes una reacción, enséñalo en el centro sanitario: lleva la marca, el lote y el registro de los productos.',
+    receiptKeep: (products: boolean): string => `Guarda este justificante. Si tienes una reacción, enséñalo en el centro sanitario${products ? ': lleva la marca, el lote y el registro de los productos' : ''}.`,
     footerReceipt: (studio: string, ref: string): string => `${studio}. Justificante ${ref}`,
+
+    paper: {
+      name: 'Formulario en papel',
+      lead: 'Escribe con letra clara, lee la información y firma al final. Te pediremos el documento antes de empezar.',
+      optional: 'opcional',
+      guardian: 'Quién firma contigo',
+      guardianLead: 'Solo si tienes menos de 18 años o tiene que firmar tu representante legal.',
+      maturity: 'Trae un escrito que acredita la madurez de la persona menor (obligatorio por debajo de 16 años)',
+      detail: 'Si has contestado que sí a algo, explícalo aquí',
+      tick: 'Marca cada frase con la que estés de acuerdo. Sin las obligatorias no podemos hacerte el servicio.',
+      required: 'obligatoria',
+      when: ['Fecha', 'Hora'],
+      footer: (studio: string, version: string): string => `${studio}. Formulario en papel, textos ${version}`,
+    },
   },
 
   legal: {

@@ -314,6 +314,116 @@ export class Writer {
     return this;
   }
 
+  // ── Para rellenar a mano ────────────────────────────────────────────────
+
+  private rule(x: number, y: number, width: number): void {
+    this.page.drawLine({ start: { x, y }, end: { x: x + width, y }, thickness: 0.6, color: SOFT });
+  }
+
+  private box(x: number, y: number): void {
+    this.page.drawRectangle({ x, y, width: 9, height: 9, borderColor: INK, borderWidth: 0.8 });
+  }
+
+  /** Huecos con su etiqueta encima. */
+  blanks(labels: string[], cols = 2): this {
+    const colW = WIDTH / cols;
+    for (let i = 0; i < labels.length; i += cols) {
+      const cells = labels.slice(i, i + cols).map((l) => this.wrap(l, this.regular, 8, colW - 14));
+      const h = Math.max(...cells.map((c) => c.length)) * 10.5 + 25;
+      this.ensure(h);
+      cells.forEach((c, j) => {
+        c.forEach((line, k) => this.draw(line, M + j * colW, this.y - 8 - k * 10.5, 8, this.regular, SOFT));
+        this.rule(M + j * colW, this.y - h + 5, colW - 14);
+      });
+      this.y -= h;
+    }
+    return this;
+  }
+
+  /** Una pregunta con líneas para contestar. */
+  lines(label: string, count: number): this {
+    this.ensure(16 + count * 21);
+    this.soft(label, { size: 8, gap: 0 });
+    for (let i = 0; i < count; i++) {
+      this.y -= 21;
+      this.rule(M, this.y, WIDTH);
+    }
+    this.y -= 9;
+    return this;
+  }
+
+  /** Pregunta a la izquierda y casillas a la derecha. */
+  ask(question: string, options: string[]): this {
+    const widths = options.map((o) => 14 + this.regular.widthOfTextAtSize(clean(o), 9) + 12);
+    const total = widths.reduce((a, b) => a + b, 0);
+    const lines = this.wrap(question, this.regular, 9, WIDTH - total - 10);
+    this.ensure(lines.length * 12.4 + 6);
+    let x = A4[0] - M - total + 12;
+    options.forEach((o, i) => {
+      this.box(x, this.y - 10);
+      this.draw(clean(o), x + 14, this.y - 9, 9);
+      x += widths[i] ?? 0;
+    });
+    for (const line of lines) { this.draw(line, M, this.y - 9, 9); this.y -= 12.4; }
+    this.y -= 3;
+    this.page.drawLine({ start: { x: M, y: this.y }, end: { x: A4[0] - M, y: this.y }, thickness: 0.4, color: LINE });
+    this.y -= 3;
+    return this;
+  }
+
+  /** Casillas para elegir, una debajo de otra. */
+  choose(label: string, options: string[]): this {
+    this.ensure(14 + options.length * 14);
+    this.soft(label, { size: 8, gap: 2 });
+    for (const o of options) this.tick(o);
+    this.y -= 4;
+    return this;
+  }
+
+  /** Casilla vacía con su texto. */
+  tick(label: string): this {
+    const lines = this.wrap(label, this.regular, 9, WIDTH - 18);
+    this.ensure(lines.length * 12.6 + 5);
+    this.box(M, this.y - 10);
+    for (const line of lines) { this.draw(line, M + 18, this.y - 9, 9); this.y -= 12.6; }
+    this.y -= 4;
+    return this;
+  }
+
+  /** Líneas para firmar, una al lado de otra, con lo que va debajo de cada una. */
+  signHere(notes: string[]): this {
+    const gap = 24;
+    const colW = (WIDTH - gap * (notes.length - 1)) / notes.length;
+    this.ensure(96);
+    notes.forEach((note, i) => {
+      const x = M + i * (colW + gap);
+      this.page.drawLine({ start: { x, y: this.y - 74 }, end: { x: x + colW, y: this.y - 74 }, thickness: 1.2, color: this.accent });
+      this.draw(clean(note), x, this.y - 86, 8, this.regular, SOFT);
+    });
+    this.y -= 96;
+    return this;
+  }
+
+  /** Tabla con filas en blanco. */
+  blankTable(columns: string[], rows: number): this {
+    const w = WIDTH / columns.length;
+    this.ensure(16 + rows * 22);
+    columns.forEach((c, i) => this.draw(this.wrap(c, this.regular, 8, w - 8)[0] ?? '', M + i * w, this.y - 8, 8, this.regular, SOFT));
+    this.y -= 12;
+    for (let r = 0; r < rows; r++) {
+      this.y -= 22;
+      columns.forEach((_, i) => this.rule(M + i * w, this.y, w - 8));
+    }
+    this.y -= 12;
+    return this;
+  }
+
+  /** Empieza página nueva, si la que hay no está vacía. */
+  breakPage(): this {
+    if (this.y < A4[1] - M) this.newPage();
+    return this;
+  }
+
   async finish(left: string, pageOf: (n: number, total: number) => string): Promise<Buffer> {
     this.pages.forEach((p, i) => {
       const right = clean(pageOf(i + 1, this.pages.length));

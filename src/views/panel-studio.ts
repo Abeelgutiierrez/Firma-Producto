@@ -1,5 +1,6 @@
 // Pantallas del panel sobre el propio estudio: cartel del QR, cumpleaños, correos, ajustes y cuentas.
 import { webLogo } from '../domain/brand.js';
+import { offeredServices } from '../domain/texts.js';
 import type { Mail, MailKind, Studio, StudioUser } from '../domain/types.js';
 import { MIN_PASSWORD } from '../domain/users.js';
 import { esc, fmtDate, fmtDateTime } from '../domain/util.js';
@@ -29,7 +30,10 @@ ${stroke(profile.brand.theme, 100)}${profile.languages.map((l, i) => (i ? `<p cl
 <p class="hash">${esc(d.url)}</p>${d.note ? `<p class="notice">${esc(d.note)}</p>` : ''}</section>
 <section><h2>En una tableta del estudio</h2><p>Abre el formulario en la tableta y déjalo abierto. Se borra solo entre una persona y la siguiente, y si nadie lo toca en ${plural(Math.round(profile.options.kioskIdleSeconds / 60), 'minuto', 'minutos')}.</p>
 <p><a class="btn line" href="/s/${esc(studio.slug)}?modo=mostrador" target="_blank" rel="noopener">Abrir en esta tableta</a></p>
-<p class="help">No dejes abierta la sesión del panel en esa tableta.</p></section></aside></div>`,
+<p class="help">No dejes abierta la sesión del panel en esa tableta.</p></section>
+<section><h2>En papel</h2><p>Para quien no pueda firmar en la pantalla y por si se va la luz o la conexión. Ten unas copias impresas.</p>
+<ul class="plain">${offeredServices(profile, studio).map((s) => `<li>${esc(tr(s.label, 'es'))}: ${profile.languages.map((l) => `<a href="/panel/papel/${esc(s.key)}?lang=${l}" target="_blank" rel="noopener">${LANG_NAMES[l]}</a>`).join(', ')}</li>`).join('')}</ul>
+<p class="help">Guarda los originales firmados al menos 3 años.</p></section></aside></div>`,
   };
 }
 

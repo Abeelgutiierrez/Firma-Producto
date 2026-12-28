@@ -1,7 +1,7 @@
 // Textos que lee y firma cada persona (AF-38). Salen del perfil del negocio con los datos del estudio ya puestos.
 // El formulario y la copia firmada usan esta misma función: lo que se enseña es lo que se firma.
 import { fill, tr } from '../profile/types.js';
-import type { BusinessProfile, InfoSection, Lang, ServiceDefinition } from '../profile/types.js';
+import type { BusinessProfile, InfoSection, Lang, ServiceDefinition, Text } from '../profile/types.js';
 import type { ServiceKey, Studio } from './types.js';
 import { canonicalJson, sha256 } from './util.js';
 
@@ -54,16 +54,17 @@ export function signableTexts(profile: BusinessProfile, studio: Studio, service:
     estudio: studio.name, servicio: tr(service.label, lang).toLocaleLowerCase(lang), titular: holderOf(studio),
     contacto: contactOf(studio), edad: String(service.minAge),
   };
-  const section = (s: InfoSection): TextSection => ({ clave: s.key, titulo: fill(tr(s.title, lang), vars), texto: fill(tr(s.body, lang), vars) });
+  const put = (text: Text): string => fill(tr(text, lang), vars, lang);
+  const section = (s: InfoSection): TextSection => ({ clave: s.key, titulo: put(s.title), texto: put(s.body) });
   const { consent } = profile;
   return {
     information: [...service.information, ...consent.sections].map(section),
     minors: section(consent.minors),
-    declarations: consent.declarations.map((d) => fill(tr(d, lang), vars)),
-    read: fill(tr(consent.read, lang), vars),
-    privacy: fill(tr(consent.privacy, lang), vars),
-    marketing: fill(tr(consent.marketing, lang), vars),
-    images: fill(tr(consent.images, lang), vars),
+    declarations: consent.declarations.map(put),
+    read: put(consent.read),
+    privacy: put(consent.privacy),
+    marketing: put(consent.marketing),
+    images: put(consent.images),
   };
 }
 

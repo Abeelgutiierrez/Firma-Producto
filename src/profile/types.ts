@@ -9,9 +9,13 @@ export type Text = { es: string } & Partial<Record<Lang, string>>;
 
 export const tr = (text: Text, lang: Lang): string => text[lang] ?? text.es;
 
+/** En catalán, «de» se apostrofa ante vocal o hache: «de Rosa», «d’Anna». */
+export const deCa = (name: string): string => (/^h?[aeiouàèéíïòóúü]/i.test(name) ? `d’${name}` : `de ${name}`);
+
 /** Sustituye {estudio}, {servicio}… en un texto. Lo que no esté en `vars` se deja como está. */
-export function fill(text: string, vars: Record<string, string>): string {
-  return text.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
+export function fill(text: string, vars: Record<string, string>, lang: Lang = 'es'): string {
+  const t = lang === 'ca' ? text.replace(/\bde \{(\w+)\}/g, (m, k: string) => (vars[k] ? deCa(vars[k]) : m)) : text;
+  return t.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
 }
 
 /** Apartado del documento informativo. En `body`, los párrafos se separan con una línea en blanco y las listas empiezan por «- ». */

@@ -8,7 +8,7 @@ import type { PdfStorage, Store } from '../storage/store.js';
 import { printLogo } from './brand.js';
 import { cleanDocument, documentType } from './identity.js';
 import { hasForeignLetters } from './latin.js';
-import { hashOf, recordText } from './record.js';
+import { hashOf, recordText, studioRecord } from './record.js';
 import type { SignedRecord } from './record.js';
 import { normalizeSignature, signatureProblem } from './signature.js';
 import { offeredServices, signableTexts, textsVersion } from './texts.js';
@@ -190,10 +190,7 @@ export function buildRecord(profile: BusinessProfile, studio: Studio, form: Cons
     id: consentId,
     idioma: lang,
     version_textos: textsVersion(profile),
-    estudio: {
-      id: studio.id, nombre: studio.name, titular: studio.legalName || studio.name, nif: studio.cif, autorizacion: studio.authorization,
-      direccion: studio.address, poblacion: studio.city, telefono: studio.phone, correo: studio.email,
-    },
+    estudio: studioRecord(studio),
     servicio: {
       clave: service.key, nombre: tr(service.label, lang), profesional: form.artist,
       zona: { pregunta: tr(service.zone.label, lang), respuesta: form.zone },

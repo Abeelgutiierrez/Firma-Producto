@@ -3,7 +3,7 @@
 // el PDF: cualquiera puede comprobarla con «sha256sum datos-firmados.json». Las claves van en castellano porque este
 // fichero se entrega tal cual a un auditor o a un perito.
 import type { Lang } from '../profile/types.js';
-import type { DocumentType, Signature } from './types.js';
+import type { DocumentType, Signature, Studio } from './types.js';
 import { canonicalJson, sha256 } from './util.js';
 import type { TextSection } from './texts.js';
 
@@ -41,6 +41,12 @@ export interface SignedRecord {
     lugar: 'movil' | 'mostrador';
   };
 }
+
+/** Datos del estudio, tal como salen en los documentos. */
+export const studioRecord = (s: Studio): SignedRecord['estudio'] => ({
+  id: s.id, nombre: s.name, titular: s.legalName || s.name, nif: s.cif, autorizacion: s.authorization,
+  direccion: s.address, poblacion: s.city, telefono: s.phone, correo: s.email,
+});
 
 export const recordText = (record: SignedRecord): string => canonicalJson(record);
 export const hashOf = (text: string): string => sha256(text);
