@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { customize, laser, tattoo } from '../../src/catalogue/index.js';
+import { draftReason, LEGAL_UPDATED } from '../../src/catalogue/legal.js';
+import { textsVersion } from '../../src/domain/texts.js';
 import { assertProfile, checkProfile } from '../../src/profile/check.js';
 import { contrast, inkFor, readable } from '../../src/profile/color.js';
 import { themeCss } from '../../src/profile/theme.js';
@@ -40,6 +42,17 @@ describe('la revisión del perfil', () => {
     assert.deepEqual(checkProfile({ ...withChange(withService({ label: { es: 'Tatuaje' } })), languages: ['es'] }, brandDir).errors, [], 'si solo hay castellano, basta');
     assert.match(errors(withService({ summary: { es: 'Precio {precio}', ca: 'Preu {precio}' } })).join(), /«\{precio\}» no se puede rellenar/);
     assert.throws(() => assertProfile(withChange(withService({ label: { es: '', ca: '' } })), brandDir), /tiene 2 error\(es\)/);
+  });
+
+  it('los textos son un borrador hasta que el asesor da por buenos justo esos (AF-23)', () => {
+    const version = textsVersion(TEST_PROFILE);
+    const reviewed = (c: Change): string | null => draftReason(withChange({ textsReview: { version, date: LEGAL_UPDATED }, ...c }));
+    assert.match(draftReason(TEST_PROFILE) ?? '', /son un borrador/);
+    assert.equal(reviewed({}), null);
+    assert.equal(reviewed({ brand: { name: 'Otro nombre' }, textsReview: { version, date: '2099-01-01' } }), null, 'la marca no cambia lo que se firma');
+    assert.match(reviewed(withService({ minAge: 17 })) ?? '', /han cambiado desde que los revisó/);
+    assert.match(reviewed({ textsReview: { version, date: '2020-01-31' } }) ?? '', /avisos legales han cambiado.*31\/01\/2020/);
+    assert.match(errors({ textsReview: { version, date: 'ayer' } }).join(), /textsReview/);
   });
 
   it('exige lo que obliga a informar el Decret 90/2008', () => {

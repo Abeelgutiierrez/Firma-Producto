@@ -100,5 +100,6 @@ export const TEST_PROFILE: BusinessProfile = {
     minors: { key: 'menores', title: t('Si tienes menos de 18 años', 'Si tens menys de 18 anys'), body: t('Tiene que firmar también quien te represente.', 'També ha de signar qui et representi.') },
   },
   options: { askAddress: false, marketing: true, images: true, supportedAdults: true, copyLinkDays: 30, kioskIdleSeconds: 180 },
+  textsReview: null,
   singleStudio: null,
 };

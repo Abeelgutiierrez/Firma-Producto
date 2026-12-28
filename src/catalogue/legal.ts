@@ -1,12 +1,22 @@
 // Aviso de privacidad y aviso legal (AF-26) de cada estudio y de la plataforma. Los datos del estudio salen de Ajustes
 // y los de la empresa que presta el servicio, de las variables OPERATOR_*. PENDIENTES DE REVISIÓN por el asesor (AF-23).
 import type { TextSection } from '../domain/texts.js';
-import { contactOf, holderOf } from '../domain/texts.js';
+import { contactOf, holderOf, textsVersion } from '../domain/texts.js';
 import type { Studio } from '../domain/types.js';
+import { fmtDate } from '../domain/util.js';
 import type { BusinessProfile, Lang } from '../profile/types.js';
 
 /** Fecha de la última versión de estos textos. Cambiarla al tocar cualquiera de ellos. */
 export const LEGAL_UPDATED = '2026-12-28';
+
+/** Por qué los textos de este negocio son todavía un borrador. null: el asesor dio por buenos justo estos (AF-23). */
+export function draftReason(profile: BusinessProfile): string | null {
+  const review = profile.textsReview;
+  if (!review) return 'Los textos que se firman son un borrador: el asesor todavía no los ha dado por buenos.';
+  if (review.version !== textsVersion(profile)) return `Los textos que se firman han cambiado desde que los revisó el asesor, el ${fmtDate(review.date)}.`;
+  if (review.date < LEGAL_UPDATED) return `Los avisos legales han cambiado desde que los revisó el asesor, el ${fmtDate(review.date)}.`;
+  return null;
+}
 
 /** Empresa que presta el programa: encargada del tratamiento para los estudios y titular de la plataforma. */
 export interface Operator {

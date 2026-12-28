@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { perfil } from '../negocio/perfil.js';
-import { hasOperator, LEGAL_UPDATED, studioNotice, studioPrivacy } from '../src/catalogue/legal.js';
+import { draftReason, hasOperator, LEGAL_UPDATED, studioNotice, studioPrivacy } from '../src/catalogue/legal.js';
 import { loadEnvFile, readConfig } from '../src/config.js';
 import type { Config } from '../src/config.js';
 import { printLogo } from '../src/domain/brand.js';
@@ -14,7 +14,7 @@ import { buildRecord, validateConsent } from '../src/domain/consents.js';
 import { hashOf, recordText } from '../src/domain/record.js';
 import { signableTexts, textsVersion } from '../src/domain/texts.js';
 import type { Product } from '../src/domain/types.js';
-import { todayIso } from '../src/domain/util.js';
+import { fmtDate, todayIso } from '../src/domain/util.js';
 import { buildConsentPdf } from '../src/pdf/consent-pdf.js';
 import { buildPaperForm } from '../src/pdf/paper-pdf.js';
 import { buildReceiptPdf } from '../src/pdf/receipt-pdf.js';
@@ -27,6 +27,8 @@ const LANG_NAMES: Record<Lang, string> = { es: 'castellano', ca: 'catalán' };
 
 function summary(profile: BusinessProfile, brandDir: string): boolean {
   const { errors, warnings } = checkProfile(profile, brandDir);
+  const draft = errors.length ? null : draftReason(profile);
+  if (draft) warnings.push(draft);
   console.log(`\n  ${profile.brand.name} (perfil «${profile.id}»)`);
   console.log(`  Idiomas: ${profile.languages.map((l) => LANG_NAMES[l]).join(' y ')}. ${profile.singleStudio ? `Un solo estudio: /s/${profile.singleStudio}` : 'Varios estudios.'}`);
   for (const s of profile.services) {
@@ -47,8 +49,13 @@ function legalReview(profile: BusinessProfile, config: Config, lang: Lang): stri
   });
   const operator = hasOperator(config.operator) ? config.operator : { name: '[empresa del programa]', nif: '[NIF]', address: '[dirección]', email: '[correo]' };
   const sections = (list: Array<{ titulo: string; texto: string }>, level = '####'): string => list.map((s) => `${level} ${s.titulo}\n\n${s.texto}\n`).join('\n');
+  const version = textsVersion(profile);
+  const draft = draftReason(profile);
   const out = [`# Textos para revisar: ${profile.brand.name}, en ${LANG_NAMES[lang]}`,
-    `Versión de los textos: ${textsVersion(profile)}. Generado el ${todayIso()} con \`npm run negocio -- textos\`. Avisos legales con fecha ${LEGAL_UPDATED}.`,
+    draft
+      ? `**Borrador.** ${draft} Es una propuesta basada en la norma, no un dictamen, y no se usará con clientes reales hasta tener el visto bueno. Para darlo, basta con contestar que la versión \`${version}\` está bien.`
+      : `Revisado por el asesor el ${fmtDate(profile.textsReview?.date)}.`,
+    `Versión de los textos: ${version}. Generado el ${todayIso()} con \`npm run negocio -- textos\`. Avisos legales con fecha ${LEGAL_UPDATED}.`,
     'Entre corchetes, los datos que cada estudio pone en Ajustes. Para corregir un texto, indica el servicio y el título del apartado.'];
   for (const [i, s] of profile.services.entries()) {
     const t = signableTexts(profile, studio, s, lang);

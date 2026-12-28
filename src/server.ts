@@ -5,7 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
-import { hasOperator } from './catalogue/legal.js';
+import { draftReason, hasOperator } from './catalogue/legal.js';
 import { baseUrl, lanAddresses, loadEnvFile, readConfig } from './config.js';
 import type { Config } from './config.js';
 import { demoStudiosPresent } from './domain/demo.js';
@@ -23,9 +23,10 @@ import { openStore } from './storage/open-store.js';
 import { hasRetention, runRetentionJob } from './storage/retention.js';
 
 /** Lo que falta por configurar en producción. No impide arrancar, pero se dice cada vez. */
-export function configWarnings(config: Config, live: { mail: boolean; alerts: boolean }): string[] {
+export function configWarnings(config: Config, live: { mail: boolean; alerts: boolean; draft: string | null }): string[] {
   if (!config.production || config.demo) return [];
   const checks: Array<[missing: boolean, text: string]> = [
+    [live.draft !== null, `${live.draft ?? ''} No los uses con clientes reales (ver negocio/LEEME.md, AF-23).`],
     [!config.publicUrl, 'Falta PUBLIC_URL: el QR y los enlaces de los correos usarían la IP local.'],
     [!live.mail, 'Correos en modo simulado: falta BREVO_API_KEY o MAIL_FROM. Ningún correo saldrá de verdad.'],
     [!live.alerts, 'Sin ALERT_EMAIL ni ALERT_WEBHOOK_URL: los avisos de errores solo quedarán en el registro.'],
@@ -46,7 +47,7 @@ async function main(): Promise<void> {
   const mailer = mailerFor(config);
   const log = jsonLogger();
   const alerts = new AlertHub({ email: config.alertEmail, webhookUrl: config.alertWebhookUrl, environment: config.environment }, mailer, log);
-  for (const text of configWarnings(config, { mail: mailer.live, alerts: alerts.configured })) console.warn(`  ⚠ ${text}`);
+  for (const text of configWarnings(config, { mail: mailer.live, alerts: alerts.configured, draft: draftReason(profile) })) console.warn(`  ⚠ ${text}`);
   // Un fallo que nadie captura queda registrado y avisa, en vez de perderse.
   process.on('unhandledRejection', (err) => {
     log({ level: 'error', event: 'promesa_sin_capturar', ...errorInfo(err) });

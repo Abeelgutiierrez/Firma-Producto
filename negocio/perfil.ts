@@ -39,5 +39,8 @@ export const perfil: BusinessProfile = {
     kioskIdleSeconds: 180,
   },
 
+  // El visto bueno del asesor: { version: 'la que dice npm run negocio', date: '2027-01-31' }.
+  textsReview: null,
+
   singleStudio: null,
 };

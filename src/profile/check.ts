@@ -4,6 +4,7 @@ import path from 'node:path';
 import { contrast, HEX_RE } from './color.js';
 import { LANGS, PRODUCT_COLUMNS } from './types.js';
 import type { BusinessProfile, Field, InfoSection, ServiceDefinition, Text } from './types.js';
+import { parseDay } from '../domain/util.js';
 
 export interface ProfileReport {
   errors: string[];
@@ -24,7 +25,7 @@ const PLACEHOLDERS = new Set(['estudio', 'servicio', 'titular', 'contacto', 'eda
 export function checkProfile(profile: BusinessProfile, brandDir: string): ProfileReport {
   const errors: string[] = [];
   const warnings: string[] = [];
-  const { brand, languages, services, consent, options } = profile;
+  const { brand, languages, services, consent, options, textsReview } = profile;
 
   if (!KEY_RE.test(profile.id)) errors.push(`id: «${profile.id}» solo admite minúsculas, números y guiones.`);
   if (!languages.length) errors.push('languages: hace falta al menos un idioma.');
@@ -143,7 +144,8 @@ export function checkProfile(profile: BusinessProfile, brandDir: string): Profil
   }
   for (const f of new Set([fonts.text, fonts.display])) for (const x of f.files) if (!x.src.startsWith('/static/')) file(`theme › fonts › ${f.name}`, x.src, ['.woff2'], 120);
 
-  // --- Opciones
+  // --- Visto bueno del asesor y opciones
+  if (textsReview && !(textsReview.version && parseDay(textsReview.date))) errors.push('textsReview: hacen falta la versión revisada y la fecha, como 2027-01-31.');
   if (!(options.copyLinkDays >= 1 && options.copyLinkDays <= 90)) errors.push('options › copyLinkDays: entre 1 y 90 días.');
   if (!(options.kioskIdleSeconds >= 60 && options.kioskIdleSeconds <= 1800)) errors.push('options › kioskIdleSeconds: entre 60 y 1800 segundos.');
   if (profile.singleStudio !== null && !SLUG_RE.test(profile.singleStudio)) errors.push(`singleStudio: «${profile.singleStudio}» solo admite minúsculas, números y guiones.`);

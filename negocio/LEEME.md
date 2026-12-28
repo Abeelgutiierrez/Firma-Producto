@@ -74,7 +74,15 @@ Después, míralo con tus ojos: `npm run dev` con `DEMO_DATA=true`, en el móvil
 
 ### 5. Textos con el asesor
 
-Los textos de la plantilla son un borrador fundado en la norma, no un dictamen. Manda al asesor del negocio lo que genera `-- textos`, pasa sus cambios a `perfil.ts` y guarda su visto bueno (AF-23).
+Los textos de la plantilla son un borrador fundado en la norma, no un dictamen. Manda al asesor del negocio lo que genera `-- textos` y pasa sus cambios a `perfil.ts` (AF-23).
+
+Cuando los dé por buenos, guarda su respuesta fuera del repositorio y anota en `perfil.ts` qué versión revisó y cuándo:
+
+```ts
+textsReview: { version: 'plantilla-0123456789ab', date: '2027-01-31' },
+```
+
+Mientras no esté, `npm run negocio` y el arranque del servidor avisan de que los textos son un borrador. También avisan si después cambia una palabra, por ejemplo al traer mejoras de la plantilla: entonces, que vea los cambios.
 
 ### 6. Dar de alta el estudio
 
@@ -93,7 +101,7 @@ Solo puede haber conflictos en `negocio/perfil.ts`: quédate con lo del negocio 
 ## Antes de entregarlo
 
 - [ ] `npm run negocio` sin errores, y los avisos entendidos.
-- [ ] El asesor ha dado el visto bueno a los textos, a la edad mínima de cada servicio y a los plazos.
+- [ ] El asesor ha dado el visto bueno a los textos, a la edad mínima de cada servicio y a los plazos, y está anotado en `textsReview`.
 - [ ] Hay permiso para usar el logo, las fotos y las tipografías.
 - [ ] En «Ajustes» están el titular, el NIF, la dirección, el n.º de autorización y el equipo, con lo que hace cada uno (el panel avisa si falta algo).
 - [ ] El láser, solo si la Administración ha contestado que puede hacerlo ([laser.md](../docs/laser.md)).

@@ -124,7 +124,7 @@ La app se niega a arrancar fuera del modo demo si encuentra en la base los estud
 | ☐ | Avisos probados y vigilancia externa de `/health` | Alejandro |
 | ☐ | Autoridad de sellado decidida y `sello.js probar` en verde | Abel |
 | ☐ | Datos de ANAX en `OPERATOR_*` | Abel |
-| ☐ | Textos, plazos (`RETENTION`) y contrato de encargado revisados | Asesor |
+| ☐ | Textos revisados y anotados en `textsReview` ([negocio/LEEME.md](../negocio/LEEME.md#5-textos-con-el-asesor)); plazos (`RETENTION`) y contrato de encargado, también | Asesor |
 | ☐ | Contrato firmado y anotado en el alta | Estudio y ANAX |
 | ☐ | Titular, NIF, autorización sanitaria, equipo y servicios completos en «Ajustes» | Estudio |
 | ☐ | Si ofrece láser, resuelto quién puede hacerlo ([laser.md](laser.md)) | Estudio |
