@@ -26,6 +26,15 @@ jobs:
           --health-cmd "pg_isready -U firma" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # AF-37: así las mejoras de la plantilla llegan a cada negocio sin conflictos. Si main todavía no tiene la plantilla, no hay con qué comparar.
+      - name: La rama de un negocio solo cambia negocio/
+        if: startsWith(github.head_ref || github.ref_name, 'estudio/')
+        run: |
+          git cat-file -e origin/main:negocio/perfil.ts || exit 0
+          fuera=$(git diff --name-only origin/main...HEAD -- . ':!negocio')
+          test -z "$fuera" || { printf 'Hay cambios fuera de negocio/. Van en la plantilla (main) y llegan aquí con git merge main:\n%s\n' "$fuera"; exit 1; }
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -53,12 +62,13 @@ jobs:
       - name: Construir la imagen
         run: docker build -t anax-firma:ci .
       # Con los datos ficticios de la demo, para tener consentimientos que copiar. Las claves solo existen en esta ejecución.
+      # En ese almacén S3 cada carpeta es un contenedor: «copias».
       - name: Arrancar y comprobar /health
         run: |
           docker network create firma
           docker run -d --name db --network firma -e POSTGRES_USER=firma -e POSTGRES_PASSWORD=firma-ci -e POSTGRES_DB=firma postgres:16-alpine
-          docker run -d --name s3 --network firma -p 7070:7070 -e ROOT_ACCESS_KEY_ID=clave-ci -e ROOT_SECRET_ACCESS_KEY=secreto-del-ci -e VGW_REGION=eu-1 \
-            --entrypoint sh versity/versitygw:v1.12.0 -c 'mkdir -p /datos && exec versitygw --port :7070 posix /datos'
+          docker run -d --name s3 --network firma -e ROOT_ACCESS_KEY_ID=clave-ci -e ROOT_SECRET_ACCESS_KEY=secreto-del-ci -e VGW_REGION=eu-1 \
+            --entrypoint sh versity/versitygw:v1.12.0 -c 'mkdir -p /datos/copias && exec versitygw --port :7070 posix /datos'
           for i in $(seq 1 30); do docker exec db pg_isready -U firma && break; sleep 1; done
           docker run -d --name firma --network firma -p 3000:3000 -v firma-datos:/app/data -e DEMO_DATA=true \
             -e DATABASE_URL=postgres://firma:firma-ci@db:5432/firma -e DATA_KEYS="ci:$(openssl rand -base64 32)" -e BACKUP_KEYS="copias:$(openssl rand -base64 32)" \
@@ -73,9 +83,8 @@ jobs:
       # AF-30: una copia va al almacén externo, se pierde la del servidor, se trae y se carga en una base nueva.
       - name: Ensayo de restauración
         run: |
-          curl -fsS --retry 10 --retry-connrefused -X PUT --aws-sigv4 aws:amz:eu-1:s3 --user clave-ci:secreto-del-ci http://localhost:7070/copias || { docker logs s3; exit 1; }
           copia() { docker exec firma node dist/scripts/copia.js "$@"; }
-          copia crear
+          copia crear || { docker logs s3; exit 1; }
           nombre=$(copia listar | sed -n '/Fuera del servidor/,$p' | grep -o 'firma-[^ ]*\.copia' | head -n 1)
           test -n "$nombre"
           docker exec firma sh -c 'rm /app/data/copias/*'

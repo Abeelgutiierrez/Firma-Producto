@@ -23,7 +23,7 @@ import { can, createEmployee } from '../domain/users.js';
 import type { Permission } from '../domain/users.js';
 import { daysToBirthday, fmtDate, madridDate, norm, parseDay, todayIso } from '../domain/util.js';
 import { verifyConsent } from '../domain/verify.js';
-import { draftFor, recordSession, WORK_STATUSES } from '../domain/work.js';
+import { draftFor, oddRegistration, recordSession, REGISTRATION_NOTICE, WORK_STATUSES } from '../domain/work.js';
 import { zip } from '../domain/zip.js';
 import type { ZipEntry } from '../domain/zip.js';
 import { withCsrf } from '../http/csrf.js';
@@ -63,6 +63,8 @@ const FLASH: Record<string, Flash> = {
   aplazado: { type: 'ok', text: 'Aplazado. Cuando vuelva, se puede comprobar otra vez.' },
   sesion: { type: 'ok', text: 'Sesión guardada. Imprime el justificante y dáselo: no ha dado su correo.' },
   sesion_correo: { type: 'ok', text: 'Sesión guardada. Le enviamos el justificante por correo.' },
+  sesion_registro: { type: 'ok', text: `Sesión guardada. Imprime el justificante y dáselo: no ha dado su correo. ${REGISTRATION_NOTICE} Si está mal, corrige la sesión.` },
+  sesion_correo_registro: { type: 'ok', text: `Sesión guardada. Le enviamos el justificante por correo. ${REGISTRATION_NOTICE} Si está mal, corrige la sesión.` },
   anotado: { type: 'ok', text: 'Guardado en el historial.' },
   conflicto: { type: 'bad', text: 'No se ha guardado: alguien ha cambiado este consentimiento mientras lo tenías abierto. Revísalo y repite.' },
   copia_ok: { type: 'ok', text: 'Enviado con un enlace nuevo. Los enlaces anteriores ya no sirven.' },
@@ -226,7 +228,7 @@ const work = withRecord(async (kit, c, { consent, client, record }) => {
   if ('errors' in result) return render(kit, c, 'consentimientos', await page({ errors: result.errors, values: c.form }), REVIEW_FORM, 422);
   await audit(kit, c, 'registrar_sesion', consent.id);
   if (client.email) sendLater(kit, c, consent, record, client, result.session);
-  return redirect(c.res, `${consentUrl(consent)}?msg=${client.email ? 'sesion_correo' : 'sesion'}`);
+  return redirect(c.res, `${consentUrl(consent)}?msg=${client.email ? 'sesion_correo' : 'sesion'}${oddRegistration(result.session.products) ? '_registro' : ''}`);
 });
 
 const change = withOpenConsent(async (kit, c, own) => {

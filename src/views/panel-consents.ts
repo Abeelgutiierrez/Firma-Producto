@@ -14,6 +14,7 @@ import type { AccessAction, AccessRecord, Client, Consent, ConsentEvent, Consent
 import { can } from '../domain/users.js';
 import { esc, fmtDate, fmtDateTime, todayIso } from '../domain/util.js';
 import type { IntegrityReport } from '../domain/verify.js';
+import { REGISTRATION_FORMAT, REGISTRATION_NOTICE } from '../domain/work.js';
 import type { SessionDraft } from '../domain/work.js';
 import { PRODUCT_COLUMNS, tr } from '../profile/types.js';
 import type { Page } from '../storage/store.js';
@@ -314,7 +315,7 @@ export function sessionPage(ctx: PanelContext, d: { consent: Consent; client: Cl
     table = `<section data-field="products" class="${errors.products ? 'bad' : ''}"><h2>${esc(tr(products.title, 'es'))}</h2>
 <table class="table products"><thead><tr>${cols.map((k) => `<th scope="col">${esc(tr(products.columns[k] ?? { es: k }, 'es'))}</th>`).join('')}</tr></thead><tbody>
 ${rows.map((p) => `<tr>${cols.map((k) => `<td data-label="${esc(tr(products.columns[k] ?? { es: k }, 'es'))}"><input name="${k}[]" ${k === 'expiry' ? 'type="date"' : 'maxlength="80" autocomplete="off"'} value="${esc(p[k])}" aria-label="${esc(tr(products.columns[k] ?? { es: k }, 'es'))}"></td>`).join('')}</tr>`).join('')}
-</tbody></table>${errorLine('products', errors.products)}
+</tbody></table>${errorLine('products', errors.products)}${products.columns.registration ? `<p class="help" role="status" data-registration="${esc(REGISTRATION_FORMAT)}" data-notice="${esc(REGISTRATION_NOTICE)}"></p>` : ''}
 <p><button type="button" class="btn line" data-add-product>Añadir otra fila</button></p>
 ${recent.length ? `<div class="recent"><p>Usados hace poco. Pulsa para añadir, y comprueba el lote en el envase:</p>${recent.map((p) => `<button type="button" class="btn line" data-product="${esc(JSON.stringify(p))}">${esc([p.brand, p.name].filter(Boolean).join(' '))}<small>${esc(p.lot)}</small></button>`).join('')}</div>` : ''}</section>`;
   }

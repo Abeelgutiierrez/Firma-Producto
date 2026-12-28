@@ -9,7 +9,7 @@ Todo lo que cambia de un cliente a otro está en esta carpeta. El resto del cód
 | Titular, NIF, dirección, autorización, equipo, servicios activos | Panel, «Ajustes». **Nunca en el repositorio** |
 | Claves, correos, sello, copias, plazos | Variables del servidor ([.env.example](../.env.example)) |
 
-Si para un negocio hace falta tocar algo fuera de `negocio/`, es que le falta una opción a la plantilla: añádela en `main` y luego úsala en la rama.
+Si para un negocio hace falta tocar algo fuera de `negocio/`, es que le falta una opción a la plantilla: añádela en `main` y luego úsala en la rama. El CI lo vigila: en una rama `estudio/…` falla si hay cambios fuera de esta carpeta.
 
 ## Paso a paso
 

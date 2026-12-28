@@ -127,6 +127,19 @@ describe('registrar y corregir sesiones', () => {
     assert.equal((await app.deps.store.sessionsOf(c.id)).length, 0);
   });
 
+  it('avisa si el n.º de registro no parece de la AEMPS, y lo guarda igual', async () => {
+    const c = await ready();
+    assert.match(await app.text(`${at(c)}/sesion`), /role="status" data-registration="\^/);
+    const saved = await app.post(`${at(c)}/sesion`, sessionForm({ registration: ['REG 77'] }));
+    assert.equal(saved.headers.get('location'), `${at(c)}?msg=sesion_correo_registro`);
+    const page = await app.text(saved.headers.get('location') ?? '');
+    assert.ok(page.includes('suele ser un número y «-PE»') && page.includes('REG 77'));
+    for (const good of ['901-PE', '901 PE', '12345-pe']) {
+      const other = await ready();
+      assert.equal((await app.post(`${at(other)}/sesion`, sessionForm({ registration: [good] }))).headers.get('location'), `${at(other)}?msg=sesion_correo`, good);
+    }
+  });
+
   it('corregir: sale relleno, exige el motivo y quedan las dos versiones', async () => {
     const c = await done({}, { lot: ['LOTE-VIEJO'] });
     const page = await app.text(`${at(c)}/sesion?n=1`);

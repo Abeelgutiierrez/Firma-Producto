@@ -32,6 +32,11 @@ export function draftFor(sessions: WorkSession[], wanted: number | null): Sessio
   return { session: Math.max(0, ...sessions.map((s) => s.session)) + 1, version: 1, previous: null };
 }
 
+/** El n.º de registro de la AEMPS es un número y «-PE». No impide guardar otra cosa: manda lo que ponga la etiqueta. */
+export const REGISTRATION_FORMAT = '^\\d{1,6}\\s?-?\\s?PE$';
+export const REGISTRATION_NOTICE = 'El n.º de registro de la AEMPS suele ser un número y «-PE», como 901-PE. Compruébalo en la etiqueta.';
+export const oddRegistration = (products: Product[]): boolean => products.some((p) => p.registration && !new RegExp(REGISTRATION_FORMAT, 'i').test(p.registration));
+
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined ? [] : [v]);
 
 function readProducts(body: Record<string, unknown>, service: ServiceDefinition | null, date: string, errors: FormErrors): Product[] {

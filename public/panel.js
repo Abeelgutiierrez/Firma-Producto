@@ -27,6 +27,16 @@
       rows.append(row);
       return row;
     };
+    // Un n.º de registro que no parece de la AEMPS se avisa al escribirlo, sin impedir guardar.
+    const notice = document.querySelector('[data-registration]');
+    const check = () => {
+      if (!notice) return;
+      const format = new RegExp(notice.dataset.registration, 'i');
+      const odd = [...rows.querySelectorAll('[name="registration[]"]')].some((i) => i.value.trim() && !format.test(i.value.trim()));
+      notice.textContent = odd ? notice.dataset.notice : '';
+    };
+    rows.addEventListener('change', check);
+    check();
     const empty = () => [...rows.children].find((r) => [...r.querySelectorAll('input')].every((i) => !i.value));
     document.querySelector('[data-add-product]').addEventListener('click', () => add().querySelector('input').focus());
     for (const b of document.querySelectorAll('[data-product]')) {
@@ -35,6 +45,7 @@
         const row = empty() ?? add();
         for (const i of row.querySelectorAll('input')) i.value = product[i.name.replace('[]', '')] ?? '';
         b.hidden = true;
+        check();
         row.querySelector('input').focus();
       });
     }
