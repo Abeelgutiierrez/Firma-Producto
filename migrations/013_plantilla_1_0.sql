@@ -108,7 +108,8 @@ CREATE INDEX work_sessions_studio_idx ON work_sessions (studio_id, done_on DESC)
 -- Los anexos de tintas pasan a ser las versiones de la primera sesión. data se queda en claro hasta que la app lo
 -- cifra al arrancar (encryptPlainData). consent_annexes se conserva, sin uso, hasta comprobar la migración en producción.
 INSERT INTO work_sessions (consent_id, session, version, studio_id, done_on, applicator, products, data, document, created_at, created_by)
-SELECT a.consent_id, 1, row_number() OVER (PARTITION BY a.consent_id ORDER BY a.pdf_version), a.studio_id, c.signed_at::date, a.applicator,
+SELECT a.consent_id, 1, row_number() OVER (PARTITION BY a.consent_id ORDER BY a.pdf_version), a.studio_id,
+       (c.signed_at AT TIME ZONE 'Europe/Madrid')::date, a.applicator,
        COALESCE((SELECT jsonb_agg(jsonb_build_object('brand', i->>'brand', 'name', i->>'color', 'lot', i->>'lot',
                                                      'expiry', i->>'expiry', 'registration', i->>'aemps'))
                    FROM jsonb_array_elements(a.inks) i), '[]'::jsonb),
