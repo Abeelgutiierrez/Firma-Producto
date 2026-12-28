@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { applyChange } from '../../src/domain/changes.js';
-import { dossierFiles } from '../../src/domain/dossier.js';
+import { buildDossier } from '../../src/domain/dossier.js';
 import type { Consent, Studio } from '../../src/domain/types.js';
 import { sha256 } from '../../src/domain/util.js';
 import { statusAfter, verifyConsent } from '../../src/domain/verify.js';
@@ -119,7 +119,7 @@ describe('verificar un consentimiento', () => {
 
 describe('el expediente', () => {
   it('lleva todo, con las huellas que permiten comprobarlo sin la aplicación', async () => {
-    const files = new Map((await dossierFiles(deps, await current(deps, consent))).map((f) => [f.name, Buffer.from(f.data)]));
+    const files = new Map((await buildDossier(deps, await current(deps, consent))).files.map((f) => [f.name, Buffer.from(f.data)]));
     assert.deepEqual([...files.keys()], ['LEEME.txt', `${consent.id}.pdf`, `${consent.id}-justificante-1.pdf`, 'datos-firmados.json', 'historial.json', 'sesiones.json', 'verificacion.txt']);
     const readme = files.get('LEEME.txt')!.toString();
     assert.equal(sha256(files.get('datos-firmados.json')!), consent.signHash);

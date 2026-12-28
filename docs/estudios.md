@@ -90,7 +90,7 @@ Lo que tiene que saber quien atiende:
    ```sh
    npm run estudio -- exportar --slug estudio-ejemplo --carpeta ./entrega-estudio-ejemplo
    ```
-   La carpeta lleva `clientes.csv`, `consentimientos.csv` y, en `consentimientos/<id>/`, el expediente de cada uno: PDF, copia exacta, sesiones, historial y su comprobación. **Va sin cifrar y tiene datos de salud**: se entrega por
+   La carpeta lleva `clientes.csv`, `consentimientos.csv`, `accesos.csv` (quién ha consultado qué) y, en `consentimientos/<id>/`, el expediente de cada uno: PDF, copia exacta, sesiones, historial y su comprobación. Si a alguno le falta un documento o no cuadra, el comando lo dice. **Va sin cifrar y tiene datos de salud**: se entrega por
    un canal seguro y se borra en cuanto el estudio confirme que la tiene. Desde entonces, conservarla el tiempo que exige la ley es cosa suya.
 3. **Borrar**, pasado el plazo del contrato:
    ```sh

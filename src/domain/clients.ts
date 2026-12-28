@@ -3,7 +3,7 @@
 import { cleanDocument, documentType } from './identity.js';
 import { EMAIL_RE, obj } from './consents.js';
 import type { Deps, FormErrors } from './consents.js';
-import { dossierFiles } from './dossier.js';
+import { buildDossier } from './dossier.js';
 import type { Client, Consent } from './types.js';
 import { ageOn, fmtDate, str } from './util.js';
 import type { ZipEntry } from './zip.js';
@@ -91,6 +91,6 @@ export async function clientFiles(deps: Pick<Deps, 'store' | 'pdfs'>, client: Cl
     },
     { name: 'datos.json', data: `${JSON.stringify(data, null, 2)}\n` },
   ];
-  for (const c of consents) files.push(...await dossierFiles(deps, c, `consentimientos/${c.id}/`));
+  for (const c of consents) files.push(...(await buildDossier(deps, c, `consentimientos/${c.id}/`)).files);
   return files;
 }

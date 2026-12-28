@@ -80,6 +80,12 @@ describe('felicitación de cumpleaños', () => {
     assert.equal(mail.validUntil, '2027-01-01');
   });
 
+  it('todos sus colores son los del negocio', () => {
+    const { html } = birthdayEmail(look(testStudio({ color: '#aa3300' })), { firstName: 'Ana', lang: 'es' }, 'https://firma.example/baja/x', NEW_YEAR);
+    const { ink, soft, paper } = TEST_PROFILE.brand.theme.colors;
+    assert.deepEqual([...new Set(html.match(/#[0-9a-f]{6}\b/gi))].sort(), ['#aa3300', ink, soft, paper].sort());
+  });
+
   it('va en el idioma del cliente y, si el estudio no lo ha traducido, entero en castellano', () => {
     const ca = birthdayEmail(look(), { firstName: 'Ona', lang: 'ca' }, 'https://firma.example/baja/x', NEW_YEAR);
     assert.match(ca.subject, /^Per molts anys, Ona/);

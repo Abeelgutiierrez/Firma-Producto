@@ -9,7 +9,7 @@ import { KeyRing } from '../../src/crypto/keys.js';
 import { migrate } from '../../src/db/db.js';
 import type { Db } from '../../src/db/db.js';
 import { clientDocuments, copyLinkExpired, hashCopyToken } from '../../src/domain/copy.js';
-import { dossierFiles } from '../../src/domain/dossier.js';
+import { buildDossier } from '../../src/domain/dossier.js';
 import type { Consent } from '../../src/domain/types.js';
 import { DEFAULT_BIRTHDAY } from '../../src/domain/studios.js';
 import { sha256 } from '../../src/domain/util.js';
@@ -167,7 +167,7 @@ describe('actualizar desde la versión publicada', () => {
   });
 
   it('el expediente avisa de que la copia es reconstruida', async () => {
-    const files = new Map((await dossierFiles(deps, await get(PIERCING))).map((f) => [f.name, String(f.data)]));
+    const files = new Map((await buildDossier(deps, await get(PIERCING))).files.map((f) => [f.name, String(f.data)]));
     assert.ok(files.has('datos-reconstruidos.json') && !files.has('datos-firmados.json'));
     assert.match(files.get('LEEME.txt') ?? '', /No se puede volver a calcular/);
   });

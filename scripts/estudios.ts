@@ -93,6 +93,7 @@ async function main(): Promise<void> {
       if (!v.carpeta) fail('Indica la carpeta de destino con --carpeta.');
       const r = await exportStudio({ store, pdfs }, studio, v.carpeta);
       console.log(`✔ Exportados ${r.clients} clientes y ${r.consents} consentimientos (${r.files} ficheros) en ${v.carpeta}.`);
+      if (r.problems.length) console.log(`⚠ ${r.problems.length} no cuadran o les falta un documento. Mira su verificacion.txt antes de entregar nada:\n  ${r.problems.join('\n  ')}`);
       console.log('  Contiene datos de salud: entrégalo por un canal seguro y borra la carpeta después.');
     } else if (cmd === 'borrar') {
       const studio = await studioOf();

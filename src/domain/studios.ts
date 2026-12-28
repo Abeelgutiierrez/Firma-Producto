@@ -9,7 +9,7 @@ import type { BusinessProfile } from '../profile/types.js';
 import type { Store } from '../storage/store.js';
 import type { Deps } from './consents.js';
 import { csv } from './csv.js';
-import { dossierFiles } from './dossier.js';
+import { buildDossier } from './dossier.js';
 import { brandedEmail, mailButton, mailButtonStored, mailSmall, mailText, mailTitle } from './email-layout.js';
 import { deliver } from './mailer.js';
 import type { MailDeps } from './mailer.js';
@@ -93,14 +93,15 @@ export async function validateNewStudio(store: Store, profile: BusinessProfile, 
 function inviteEmail(deps: Pick<MailDeps, 'profile' | 'baseUrl'>, studio: Studio, user: StudioUser, url: string): { subject: string; html: string; storedHtml: string } {
   const subject = `Crea tu contraseña del panel de ${studio.name}`;
   const label = 'Crear mi contraseña';
-  const body = (button: string): string => brandedEmail({ profile: deps.profile, studio, baseUrl: deps.baseUrl, lang: 'es' }, subject, [
+  const look = { profile: deps.profile, studio, baseUrl: deps.baseUrl, lang: 'es' as const };
+  const body = (button: string): string => brandedEmail(look, subject, [
     mailTitle(`Hola, ${user.name}`),
     mailText(`<p style="margin:0 0 14px">Ya tienes cuenta en el panel de ${esc(studio.name)}. Para entrar, crea tu contraseña.</p>
 <p style="margin:0">Después revisa en Ajustes los datos del estudio (titular, NIF, dirección y número de autorización): salen en los documentos que firma cada cliente.</p>`),
     button,
-    mailSmall(`El enlace vale ${INVITE_DAYS} días y solo se puede usar una vez. Si caduca, usa «He olvidado la contraseña» en la pantalla de acceso.<br><br>El formulario para tus clientes se activará cuando quede registrado el contrato de encargado del tratamiento.`),
+    mailSmall(look, `El enlace vale ${INVITE_DAYS} días y solo se puede usar una vez. Si caduca, usa «He olvidado la contraseña» en la pantalla de acceso.<br><br>El formulario para tus clientes se activará cuando quede registrado el contrato de encargado del tratamiento.`),
   ].join('\n'));
-  return { subject, html: body(mailButton(studio, label, url)), storedHtml: body(mailButtonStored(label)) };
+  return { subject, html: body(mailButton(look, label, url)), storedHtml: body(mailButtonStored(look, label)) };
 }
 
 /** Invitación (o reenvío) para que el dueño cree su contraseña. Crea un enlace nuevo de INVITE_DAYS días. */
@@ -175,11 +176,12 @@ export async function closeStudio(store: Store, studio: Studio, endSessions: (us
 }
 
 /**
- * Copia para devolver al estudio: sus clientes y consentimientos en CSV (separados por «;», se abren en Excel) y una
- * carpeta por consentimiento con todo lo que hay de él, descifrado. Contiene datos personales y de salud: se entrega
- * al estudio por un canal seguro y se borra después.
+ * Copia para devolver al estudio: sus clientes, sus consentimientos y quién los ha consultado, en CSV (separados por
+ * «;», se abren en Excel), y una carpeta por consentimiento con todo lo que hay de él, descifrado. Contiene datos
+ * personales y de salud: se entrega al estudio por un canal seguro y se borra después.
+ * `problems`: consentimientos a los que les falta un documento o que no cuadran.
  */
-export async function exportStudio(deps: Pick<Deps, 'store' | 'pdfs'>, studio: Studio, dir: string): Promise<{ clients: number; consents: number; files: number }> {
+export async function exportStudio(deps: Pick<Deps, 'store' | 'pdfs'>, studio: Studio, dir: string): Promise<{ clients: number; consents: number; files: number; problems: string[] }> {
   const { store } = deps;
   fs.mkdirSync(dir, { recursive: true });
   const clients = await store.clientsOf(studio.id);
@@ -192,16 +194,23 @@ export async function exportStudio(deps: Pick<Deps, 'store' | 'pdfs'>, studio: S
     ['id', 'cliente', 'firmado', 'estado', 'servicio', 'zona', 'profesional', 'firmante', 'documento', 'edad', 'version_textos', 'huella_sha256', 'carpeta'],
     ...consents.map((c) => [c.id, c.clientId, c.signedAt, c.status, c.service, c.zone, c.artist, c.signerName, c.signerDocument, c.ageAtSigning, c.textsVersion, c.signHash, `consentimientos/${c.id}`]),
   ]));
+  fs.writeFileSync(path.join(dir, 'accesos.csv'), csv([
+    ['momento', 'persona', 'accion', 'sobre', 'ip'],
+    ...(await store.accessLogOf(studio.id)).map((a) => [a.at, a.userName, a.action, a.target, a.ip]),
+  ]));
   let files = 0;
+  const problems: string[] = [];
   for (const c of consents) {
     const folder = path.join(dir, 'consentimientos', c.id);
     fs.mkdirSync(folder, { recursive: true });
-    for (const f of await dossierFiles(deps, c)) {
+    const all = await buildDossier(deps, c);
+    if (!all.ok) problems.push(c.id);
+    for (const f of all.files) {
       fs.writeFileSync(path.join(folder, path.basename(f.name)), f.data);
       files++;
     }
   }
-  return { clients: clients.length, consents: consents.length, files };
+  return { clients: clients.length, consents: consents.length, files, problems };
 }
 
 /** Borrado definitivo. Solo de un estudio de baja y escribiendo su dirección para confirmar. */

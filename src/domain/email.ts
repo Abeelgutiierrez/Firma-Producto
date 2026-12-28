@@ -5,7 +5,7 @@ import type { KeyRing } from '../crypto/keys.js';
 import { dict } from '../i18n/index.js';
 import type { Lang } from '../profile/types.js';
 import { isBlocked } from './blocking.js';
-import { brandColor, brandedEmail, mailSmall, mailText, mailTitle } from './email-layout.js';
+import { brandedEmail, mailColors, mailSmall, mailText, mailTitle } from './email-layout.js';
 import type { EmailLook } from './email-layout.js';
 import { deliver } from './mailer.js';
 import type { MailDeps } from './mailer.js';
@@ -39,14 +39,15 @@ export function birthdayEmail(look: Omit<EmailLook, 'lang'>, client: Pick<Client
   const vars = { nombre: client.firstName, estudio: studio.name, descuento: `${cfg.discount} %`, codigo: code, caducidad: fmtLongDate(until, text.lang) };
   const subject = fill(text.subject, vars);
   const paragraphs = fill(text.body, vars).split(/\n\s*\n/).map((p) => `<p style="margin:0 0 14px">${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+  const c = mailColors(look);
   const html = brandedEmail({ ...look, lang: text.lang }, subject, [
     mailTitle(t.birthdayTitle(client.firstName)), mailText(paragraphs),
-    `<tr><td style="padding:6px 0 10px"><div style="border-left:3px solid ${brandColor(studio)};padding:4px 0 4px 18px">
-<div style="font-size:14px;color:#585d66">${esc(t.gift)}</div>
+    `<tr><td style="padding:6px 0 10px"><div style="border-left:3px solid ${c.brand};padding:4px 0 4px 18px">
+<div style="font-size:14px;color:${c.soft}">${esc(t.gift)}</div>
 <div style="font-size:28px;font-weight:700;line-height:1.3">${esc(t.discount(cfg.discount))}</div>
 <div style="font-size:18px;font-weight:700;padding-top:4px">${esc(code)}</div>
-<div style="font-size:14px;color:#585d66;padding-top:4px">${esc(t.validUntil(vars.caducidad))}</div></div></td></tr>`,
-    mailSmall(`${esc(t.whyMarketing(studio.name))} <a href="${esc(unsubUrl)}" style="color:#1b1d22">${esc(t.unsubscribe)}</a>`),
+<div style="font-size:14px;color:${c.soft};padding-top:4px">${esc(t.validUntil(vars.caducidad))}</div></div></td></tr>`,
+    mailSmall(look, `${esc(t.whyMarketing(studio.name))} <a href="${esc(unsubUrl)}" style="color:${c.ink}">${esc(t.unsubscribe)}</a>`),
   ].join('\n'));
   return { subject, html, code, validUntil: until };
 }

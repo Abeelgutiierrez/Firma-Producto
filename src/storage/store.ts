@@ -203,6 +203,8 @@ export interface Store {
   logAccess(entry: AccessEntry): Promise<void>;
   /** Historial de accesos a un consentimiento, cliente o correo de un estudio, del más reciente al más antiguo. */
   accessLogFor(studioId: string, target: string, limit?: number): Promise<AccessRecord[]>;
+  /** Todos los accesos de un estudio, del más antiguo al más reciente. Para devolverle sus datos. */
+  accessLogOf(studioId: string): Promise<AccessRecord[]>;
 
   /** Comprueba que la base responde (/health). */
   ping(): Promise<void>;

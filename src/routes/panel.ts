@@ -7,7 +7,7 @@ import { clientFiles, correctClient, eraseClient, erasePlan } from '../domain/cl
 import { openDocument } from '../domain/consents.js';
 import { sendDocuments } from '../domain/copy.js';
 import { csv } from '../domain/csv.js';
-import { dossierFiles } from '../domain/dossier.js';
+import { buildDossier } from '../domain/dossier.js';
 import { BIRTHDAY_JOB, birthdayEmail, sendBirthday } from '../domain/email.js';
 import { changePassword } from '../domain/passwords.js';
 import { qrSvg } from '../domain/qr.js';
@@ -263,7 +263,7 @@ const document = withConsent(async (kit, c, { consent }) => {
 
 const dossier = withConsent(async (kit, c, { consent }) => {
   await audit(kit, c, 'descargar_expediente', consent.id);
-  sendZip(c, `expediente-${reference(consent.id).toLowerCase()}.zip`, await dossierFiles(kit, consent));
+  sendZip(c, `expediente-${reference(consent.id).toLowerCase()}.zip`, (await buildDossier(kit, consent)).files);
 });
 
 // ── Clientes ────────────────────────────────────────────────────────────────

@@ -48,13 +48,14 @@ export function changePassword(user: StudioUser, body: Record<string, unknown>):
 export function resetEmail(deps: Pick<MailDeps, 'profile' | 'baseUrl'>, studio: Studio, user: StudioUser, url: string): { subject: string; html: string; storedHtml: string } {
   const subject = `Contraseña nueva para el panel de ${studio.name}`;
   const label = 'Crear contraseña nueva';
-  const body = (button: string): string => brandedEmail({ profile: deps.profile, studio, baseUrl: deps.baseUrl, lang: 'es' }, subject, [
+  const look = { profile: deps.profile, studio, baseUrl: deps.baseUrl, lang: 'es' as const };
+  const body = (button: string): string => brandedEmail(look, subject, [
     mailTitle(`Hola, ${user.name}`),
     mailText(`Alguien ha pedido una contraseña nueva para tu cuenta del panel de ${esc(studio.name)}. Si has sido tú, pulsa el botón.`),
     button,
-    mailSmall('El enlace vale una hora y solo se puede usar una vez.<br><br>Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.'),
+    mailSmall(look, 'El enlace vale una hora y solo se puede usar una vez.<br><br>Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.'),
   ].join('\n'));
-  return { subject, html: body(mailButton(studio, label, url)), storedHtml: body(mailButtonStored(label)) };
+  return { subject, html: body(mailButton(look, label, url)), storedHtml: body(mailButtonStored(look, label)) };
 }
 
 /**

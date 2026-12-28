@@ -82,9 +82,9 @@ export function documentsEmail(look: EmailLook, client: Pick<Client, 'firstName'
   const body = (button: string): string => brandedEmail(look, subject, [
     mailTitle(t.greeting(client.firstName)), mailText(esc(text)), button,
     care ? mailText(`<div style="font-weight:700;padding-top:8px">${esc(t.careTitle)}</div>${bodyHtml(care.texto)}`) : '',
-    mailSmall(`${esc(t.personal(fmtLongDate(todayIso(expiresAt), lang), contact))}<br><br>${esc(t.whyCopy(studio.name))}`),
+    mailSmall(look, `${esc(t.personal(fmtLongDate(todayIso(expiresAt), lang), contact))}<br><br>${esc(t.whyCopy(studio.name))}`),
   ].join('\n'));
-  return { subject, html: body(mailButton(studio, label, url)), storedHtml: body(mailButtonStored(label)) };
+  return { subject, html: body(mailButton(look, label, url)), storedHtml: body(mailButtonStored(look, label)) };
 }
 
 export interface SendDocumentsInput {

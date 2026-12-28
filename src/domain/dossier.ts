@@ -60,8 +60,8 @@ ${files.map((f) => `  ${f.hash}  ${f.name}`).join('\n')}
 `;
 }
 
-/** Ficheros del expediente. `prefix`: carpeta dentro del ZIP. */
-export async function dossierFiles(deps: Pick<Deps, 'store' | 'pdfs'>, consent: Consent, prefix = ''): Promise<ZipEntry[]> {
+/** El expediente. `prefix`: carpeta dentro del ZIP. `ok`: está todo y nada ha cambiado desde que se firmó. */
+export async function buildDossier(deps: Pick<Deps, 'store' | 'pdfs'>, consent: Consent, prefix = ''): Promise<{ files: ZipEntry[]; ok: boolean }> {
   const { store, pdfs } = deps;
   const [signed, events, sessions, docs, report] = await Promise.all([
     store.signedRecord(consent), store.eventsOf(consent.id), store.sessionsOf(consent.id), pdfs.list(consent.id), verifyConsent(deps, consent),
@@ -77,5 +77,5 @@ export async function dossierFiles(deps: Pick<Deps, 'store' | 'pdfs'>, consent: 
   const mark = { bien: 'CORRECTO', mal: 'NO CUADRA', no_consta: 'SIN DATOS' };
   files.push({ name: 'verificacion.txt', data: `${report.ok ? 'Todo cuadra.' : 'HAY COMPROBACIONES QUE NO CUADRAN.'}\n\n${report.checks.map((c) => `[${mark[c.result]}] ${c.name}\n    ${c.detail}`).join('\n')}\n` });
   const info = readme(consent, files.map((f) => ({ name: f.name, hash: sha256(f.data) })), docs.some((d) => d.kind === 'sellado'));
-  return [{ name: 'LEEME.txt', data: info }, ...files].map((f) => ({ ...f, name: prefix + f.name }));
+  return { files: [{ name: 'LEEME.txt', data: info }, ...files].map((f) => ({ ...f, name: prefix + f.name })), ok: report.ok };
 }

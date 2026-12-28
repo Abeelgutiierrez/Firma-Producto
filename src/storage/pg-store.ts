@@ -37,6 +37,13 @@ function toStudio(r: Row): Studio {
   };
 }
 
+function toAccess(r: Row): AccessRecord {
+  return {
+    studioId: s(r.studio_id), userId: orNull(r.user_id), action: r.action as AccessRecord['action'],
+    target: s(r.target), ip: orNull(r.ip), at: iso(r.at), userName: orNull(r.user_name),
+  };
+}
+
 function toUser(r: Row): StudioUser {
   return {
     id: s(r.id), studioId: s(r.studio_id), email: s(r.email), name: s(r.name), role: r.role as Role,
@@ -174,11 +181,12 @@ export class PgStore implements Store {
       [e.studioId, e.userId, e.action, e.target, e.ip, new Date().toISOString()]);
   }
   async accessLogFor(studioId: string, target: string, limit = 100): Promise<AccessRecord[]> {
-    return this.many((r) => ({
-      studioId: s(r.studio_id), userId: orNull(r.user_id), action: r.action as AccessRecord['action'],
-      target: s(r.target), ip: orNull(r.ip), at: iso(r.at), userName: orNull(r.user_name),
-    }), `SELECT l.*, u.name AS user_name FROM access_log l LEFT JOIN studio_users u ON u.id = l.user_id
+    return this.many(toAccess, `SELECT l.*, u.name AS user_name FROM access_log l LEFT JOIN studio_users u ON u.id = l.user_id
          WHERE l.studio_id = $1 AND l.target = $2 ORDER BY l.at DESC, l.id DESC LIMIT $3`, [studioId, target, limit]);
+  }
+  async accessLogOf(studioId: string): Promise<AccessRecord[]> {
+    return this.many(toAccess, `SELECT l.*, u.name AS user_name FROM access_log l LEFT JOIN studio_users u ON u.id = l.user_id
+         WHERE l.studio_id = $1 ORDER BY l.at, l.id`, [studioId]);
   }
 
   // ── Usuarios del estudio ──────────────────────────────────────────────────

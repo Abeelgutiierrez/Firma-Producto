@@ -115,7 +115,10 @@ describe('alta y baja de estudios (AF-32)', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'export-estudio-'));
     try {
       const { id } = signed.consent;
+      await app.deps.store.logAccess({ studioId: studio.id, userId: null, action: 'descarga_cliente', target: id, ip: '192.0.2.9' });
       const r = await exportStudio(app.deps, studio, dir);
+      assert.deepEqual(r.problems, []);
+      assert.match(fs.readFileSync(path.join(dir, 'accesos.csv'), 'utf8'), new RegExp(`descarga_cliente;${id};192\\.0\\.2\\.9`));
       assert.equal(r.clients, 1);
       assert.equal(r.consents, 1);
       const clients = fs.readFileSync(path.join(dir, 'clientes.csv'), 'utf8');
@@ -127,6 +130,8 @@ describe('alta y baja de estudios (AF-32)', () => {
       const read = (name: string): Buffer => fs.readFileSync(path.join(dir, 'consentimientos', id, name));
       assert.equal(read(`${id}.pdf`).subarray(0, 5).toString(), '%PDF-', 'PDF descifrado');
       assert.ok(read('datos-firmados.json').toString('utf8').includes('Nota de salud ficticia'));
+      const lost = Object.create(app.deps.pdfs, { get: { value: () => Promise.resolve(null) } }) as typeof app.deps.pdfs;
+      assert.deepEqual((await exportStudio({ store: app.deps.store, pdfs: lost }, studio, path.join(dir, 'otra'))).problems, [id], 'avisa si falta un documento');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
