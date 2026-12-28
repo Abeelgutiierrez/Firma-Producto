@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { baseUrl, lanAddresses, loadEnvFile, readConfig } from './config.js';
+import { demoStudiosPresent } from './domain/demo.js';
 import { runBirthdayJob } from './domain/email.js';
 import { mailerFor } from './domain/mailer.js';
 import { AlertHub } from './ops/alerts.js';
@@ -37,14 +38,18 @@ async function main(): Promise<void> {
     console.warn('  ⚠ Correos en modo simulado: falta BREVO_API_KEY o MAIL_FROM. Ningún correo saldrá de verdad.');
   }
 
-  const { seed, demoStudiosPresent, demoEmails } = await import('../scripts/seed.js');
-  if (!config.demo) {
+  let demoAccounts: string[] = [];
+  if (config.demo) {
+    // Los datos de la demo solo se cargan en memoria en modo demo: en producción ni se leen.
+    const { seed, demoEmails } = await import('../scripts/seed.js');
+    if (!(await store.listStudios()).length) {
+      console.log('Base de datos vacía y DEMO_DATA=true: cargando los datos de demostración…');
+      await seed(store, pdfs);
+    }
+    demoAccounts = await demoEmails(store);
+  } else {
     const demo = await demoStudiosPresent(store);
     if (demo.length) throw new Error(`Hay estudios de la demo fuera del modo demo (${demo.join(', ')}): esta base no puede ser la de producción.`);
-  }
-  if (config.demo && !(await store.listStudios()).length) {
-    console.log('Base de datos vacía y DEMO_DATA=true: cargando los datos de demostración…');
-    await seed(store, pdfs);
   }
 
   const sessions = new DbSessions(db, { secure: config.production });
@@ -56,7 +61,7 @@ async function main(): Promise<void> {
   purge();
   setInterval(purge, 3600000).unref();
   const commercial = { store, mailer, keys, baseUrl: baseUrl(config), alerts };
-  const handler = createApp({ config, store, pdfs, keys, mailer, log, alerts, sessions, limiter, demoEmails: config.demo ? await demoEmails(store) : [] });
+  const handler = createApp({ config, store, pdfs, keys, mailer, log, alerts, sessions, limiter, demoEmails: demoAccounts });
   const server = http.createServer((req, res) => { void handler(req, res); });
 
   server.on('error', (err: NodeJS.ErrnoException) => {

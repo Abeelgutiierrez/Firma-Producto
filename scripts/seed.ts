@@ -9,13 +9,13 @@ import { fileURLToPath } from 'node:url';
 import { loadEnvFile, readConfig } from '../src/config.js';
 import type { Config } from '../src/config.js';
 import { createConsent, updateAnnex } from '../src/domain/consents.js';
-import type { BirthdayConfig, HealthAnswers, MinorData, ServiceKey, Signature, Studio } from '../src/domain/types.js';
+import { DEMO_SLUGS } from '../src/domain/demo.js';
+import { DEFAULT_BIRTHDAY } from '../src/domain/studios.js';
+import type { HealthAnswers, MinorData, ServiceKey, Signature, Studio } from '../src/domain/types.js';
 import { newUser } from '../src/domain/users.js';
 import { id, madridDate } from '../src/domain/util.js';
 import { openStore } from '../src/storage/open-store.js';
 import type { PdfStorage, Store } from '../src/storage/store.js';
-
-export const DEMO_SLUGS = ['aguja-fina', 'lumiere-estetica'];
 
 /**
  * Contraseña de las cuentas de la demo: la de DEMO_PASSWORD o, si no hay, una aleatoria que se muestra
@@ -35,25 +35,12 @@ export async function assertSeedAllowed(config: Pick<Config, 'demo'>, store: Sto
   if (real.length) throw new Error(`La base tiene ${real.length} estudio(s) que no son de la demo: no se borra nada.`);
 }
 
-/** Estudios de la demo presentes. Fuera del modo demo, la app no arranca si hay alguno. */
-export async function demoStudiosPresent(store: Store): Promise<string[]> {
-  return (await store.listStudios()).filter((s) => DEMO_SLUGS.includes(s.slug)).map((s) => s.slug);
-}
-
 /** Correos de las cuentas de la demo (para la pista de la pantalla de acceso). */
 export async function demoEmails(store: Store): Promise<string[]> {
   const out: string[] = [];
   for (const s of await store.listStudios()) if (DEMO_SLUGS.includes(s.slug)) out.push(...(await store.usersOf(s.id)).map((u) => u.email));
   return out;
 }
-
-export const DEFAULT_BIRTHDAY: BirthdayConfig = {
-  enabled: true,
-  discount: 10,
-  validDays: 365,
-  subject: '¡Feliz cumpleaños, {nombre}! Tienes un {descuento} de regalo 🎁',
-  body: 'Hoy es tu día y en {estudio} queremos celebrarlo contigo.\n\nTe regalamos un {descuento} de descuento en tu próxima sesión. Solo tienes que enseñar el código al reservar.\n\n¡Te esperamos!',
-};
 
 type StudioInput = Pick<Studio, 'slug' | 'name' | 'color' | 'services' | 'artists' | 'city' | 'address' | 'cif' | 'phone' | 'email'>;
 

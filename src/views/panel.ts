@@ -385,7 +385,7 @@ export function birthdays(studio: Studio, { upcoming, sentThisYear, lastCheck }:
     <form class="card" method="post" action="/panel/cumpleanos">
       <h2>Felicitación automática</h2>
       <p class="muted" style="font-size:.9rem">El día del cumpleaños se envía un correo con un código de descuento a quien haya aceptado recibir promociones al firmar el consentimiento.</p>
-      <label class="check"><input type="checkbox" name="enabled" ${b.enabled ? 'checked' : ''}><div><b>Activar felicitaciones automáticas</b><br><small class="muted">Se revisa cada hora mientras el servidor está encendido.</small></div></label>
+      <label class="check"><input type="checkbox" name="enabled" ${b.enabled ? 'checked' : ''}><div><b>Activar felicitaciones automáticas</b><br><small class="muted">Se revisa cada 15 minutos mientras el servidor está encendido.</small></div></label>
       <div class="row">
         <label class="field"><span>Descuento (%)</span><input type="number" name="discount" min="1" max="100" value="${esc(b.discount)}"></label>
         <label class="field"><span>Validez del código (días)</span><input type="number" name="validDays" min="1" max="730" value="${esc(b.validDays)}"></label>

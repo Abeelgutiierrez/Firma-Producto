@@ -4,7 +4,7 @@ import { birthIn } from '../../scripts/seed.js';
 import { SimulatedMailer, birthdayEmail, runBirthdayJob, sendBirthday } from '../../src/domain/email.js';
 import { qrSvg } from '../../src/domain/qr.js';
 import type { Client } from '../../src/domain/types.js';
-import { ageOn, daysToBirthday, esc, fmtDate } from '../../src/domain/util.js';
+import { ageOn, daysToBirthday, esc, fmtDate, fmtDateTime, fmtInstant, fmtLongDate, parseDay, todayIso } from '../../src/domain/util.js';
 import { testDeps, testStudio } from '../helpers.js';
 
 describe('utilidades', () => {
@@ -14,7 +14,7 @@ describe('utilidades', () => {
   });
 
   it('calcula la edad y los días al próximo cumpleaños', () => {
-    const ref = new Date(2026, 11, 22);
+    const ref = new Date('2026-12-22T12:00:00Z');
     assert.equal(ageOn('2010-12-22', ref), 16);
     assert.equal(ageOn('2010-12-23', ref), 15);
     assert.equal(ageOn('no-es-fecha', ref), null);
@@ -22,6 +22,31 @@ describe('utilidades', () => {
     assert.equal(daysToBirthday('1990-12-24', ref), 2);
     assert.equal(daysToBirthday('1990-12-21', ref), 364);
     assert.equal(fmtDate('2026-01-05'), '05/01/2026');
+  });
+
+  it('el día y la hora son los de España aunque el servidor esté en UTC (AF-42)', () => {
+    // 23:30 UTC del 30 de junio: en España ya es 1 de julio (UTC+2). En invierno, UTC+1.
+    assert.equal(todayIso(new Date('2026-06-30T23:30:00Z')), '2026-07-01');
+    assert.equal(todayIso(new Date('2026-12-31T22:59:59Z')), '2026-12-31');
+    assert.equal(fmtDateTime('2026-06-30T23:30:00Z'), '01/07/2026 01:30');
+    assert.equal(fmtDate('2026-12-31T23:30:00Z'), '01/01/2027');
+    assert.equal(fmtInstant('2026-06-30T23:30:05Z'), '01/07/2026 01:30:05 (UTC+02:00)');
+    assert.equal(fmtInstant('2026-12-28T16:51:03.900Z'), '28/12/2026 17:51:03 (UTC+01:00)');
+    assert.equal(ageOn('2010-07-01', new Date('2026-06-30T23:30:00Z')), 16, 'cumple 16 en España aunque en UTC sea la víspera');
+    assert.equal(ageOn('2010-07-01', new Date('2026-06-30T21:30:00Z')), 15);
+  });
+
+  it('las fechas que no existen no son válidas', () => {
+    assert.equal(parseDay('2026-02-31'), null);
+    assert.equal(ageOn('2026-13-01'), null);
+    assert.equal(fmtDate('2026-02-31'), '');
+    assert.equal(daysToBirthday('1996-02-29', new Date('2027-02-28T12:00:00Z')), 1, 'sin 29 de febrero, el 1 de marzo');
+  });
+
+  it('escribe la fecha larga en castellano y en catalán', () => {
+    assert.equal(fmtLongDate('2026-12-28'), '28 de diciembre de 2026');
+    assert.equal(fmtLongDate('2026-12-28', 'ca'), '28 de desembre de 2026');
+    assert.equal(fmtLongDate('2026-04-01', 'ca'), "1 d'abril de 2026");
   });
 
   it('genera un QR en SVG', () => {

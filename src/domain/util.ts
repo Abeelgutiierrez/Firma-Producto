@@ -42,64 +42,106 @@ export function checkPassword(password: string, salt: string, hash: string): boo
   return stored.length === candidate.length && crypto.timingSafeEqual(stored, candidate);
 }
 
-export function ageOn(birthDate: string, ref = new Date()): number | null {
-  const b = new Date(birthDate + 'T00:00:00');
-  if (Number.isNaN(b.getTime())) return null;
-  let age = ref.getFullYear() - b.getFullYear();
-  const m = ref.getMonth() - b.getMonth();
-  if (m < 0 || (m === 0 && ref.getDate() < b.getDate())) age--;
-  return age;
+/** Zona horaria de los estudios (AF-15, AF-42): el día y la hora son los de España, esté donde esté el servidor. */
+export const APP_TZ = 'Europe/Madrid';
+const MADRID = new Intl.DateTimeFormat('en-CA', {
+  timeZone: APP_TZ, hourCycle: 'h23',
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
+
+const pad = (n: number): string => String(n).padStart(2, '0');
+
+interface Day { year: number; month: number; day: number }
+interface Moment extends Day { hour: number; minute: number; second: number }
+
+function madridMoment(d: Date): Moment {
+  const p = Object.fromEntries(MADRID.formatToParts(d).map((x) => [x.type, Number(x.value)]));
+  return { year: p.year ?? 0, month: p.month ?? 0, day: p.day ?? 0, hour: p.hour ?? 0, minute: p.minute ?? 0, second: p.second ?? 0 };
 }
 
-/** Días que faltan para el próximo cumpleaños (0 = hoy). */
-/** Zona horaria de los estudios (AF-15): el día de hoy es el de España, esté donde esté el servidor. */
-export const APP_TZ = 'Europe/Madrid';
-const MADRID_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: APP_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
-
 /** Fecha de hoy (o de ese instante) en España. */
-export function madridDate(d = new Date()): { year: number; month: number; day: number; iso: string } {
-  const parts = Object.fromEntries(MADRID_DAY.formatToParts(d).map((p) => [p.type, p.value]));
-  const year = Number(parts.year), month = Number(parts.month), day = Number(parts.day);
+export function madridDate(d = new Date()): Day & { iso: string } {
+  const { year, month, day } = madridMoment(d);
   return { year, month, day, iso: `${year}-${pad(month)}-${pad(day)}` };
+}
+
+/** Lee una fecha sin hora «AAAA-MM-DD». null si no lo es o si ese día no existe (31 de febrero). */
+export function parseDay(value: string): Day | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return null;
+  const year = Number(m[1]), month = Number(m[2]), day = Number(m[3]);
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day ? { year, month, day } : null;
+}
+
+/** Años cumplidos en España en ese instante. null si la fecha de nacimiento no es válida. */
+export function ageOn(birthDate: string, ref = new Date()): number | null {
+  const b = parseDay(birthDate);
+  if (!b) return null;
+  const t = madridDate(ref);
+  const before = t.month < b.month || (t.month === b.month && t.day < b.day);
+  return t.year - b.year - (before ? 1 : 0);
 }
 
 /** Días hasta el próximo cumpleaños, contados desde el día de hoy en España. 0: es hoy. */
 export function daysToBirthday(birthDate: string, ref = new Date()): number | null {
-  const b = new Date(birthDate + 'T00:00:00');
-  if (Number.isNaN(b.getTime())) return null;
-  const m = madridDate(ref);
-  const today = new Date(m.year, m.month - 1, m.day);
-  let next = new Date(today.getFullYear(), b.getMonth(), b.getDate());
-  if (next < today) next = new Date(today.getFullYear() + 1, b.getMonth(), b.getDate());
-  return Math.round((next.getTime() - today.getTime()) / 86400000);
+  const b = parseDay(birthDate);
+  if (!b) return null;
+  const t = madridDate(ref);
+  const today = Date.UTC(t.year, t.month - 1, t.day);
+  // En años no bisiestos, el 29 de febrero se celebra el 1 de marzo.
+  let next = Date.UTC(t.year, b.month - 1, b.day);
+  if (next < today) next = Date.UTC(t.year + 1, b.month - 1, b.day);
+  return Math.round((next - today) / 86400000);
 }
 
-export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const MONTHS = {
+  es: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'],
+  ca: ['gener', 'febrer', 'març', 'abril', 'maig', 'juny', 'juliol', 'agost', 'setembre', 'octubre', 'novembre', 'desembre'],
+} as const;
 
-const toDate = (value: string): Date => new Date(value.length === 10 ? value + 'T00:00:00' : value);
-const pad = (n: number): string => String(n).padStart(2, '0');
+/** Día de una fecha sin hora, o día en España de un instante. */
+function dayOf(value: string): Day | null {
+  if (value.length === 10) return parseDay(value);
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : madridDate(d);
+}
 
 export function fmtDate(value: string | null | undefined): string {
-  if (!value) return '';
-  const d = toDate(value);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
+  const d = value ? dayOf(value) : null;
+  return d ? `${pad(d.day)}/${pad(d.month)}/${d.year}` : '';
 }
 
+/** Fecha y hora de España: «28/12/2026 17:51». */
 export function fmtDateTime(value: string | null | undefined): string {
   if (!value) return '';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '';
-  return `${fmtDate(value)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const m = madridMoment(d);
+  return `${pad(m.day)}/${pad(m.month)}/${m.year} ${pad(m.hour)}:${pad(m.minute)}`;
 }
 
-export function fmtLongDate(value: string): string {
-  const d = toDate(value);
-  return `${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`;
+/** Fecha y hora con segundos y diferencia con UTC, para las evidencias: «28/12/2026 17:51:03 (UTC+01:00)». */
+export function fmtInstant(value: string): string {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  const m = madridMoment(d);
+  const offset = Math.round((Date.UTC(m.year, m.month - 1, m.day, m.hour, m.minute, m.second) - Math.floor(d.getTime() / 1000) * 1000) / 60000);
+  return `${pad(m.day)}/${pad(m.month)}/${m.year} ${pad(m.hour)}:${pad(m.minute)}:${pad(m.second)} (UTC+${pad(Math.floor(offset / 60))}:${pad(offset % 60)})`;
 }
 
+/** «28 de diciembre de 2026»; en catalán, «28 de desembre de 2026» y «1 d'abril de 2026». */
+export function fmtLongDate(value: string, lang: 'es' | 'ca' = 'es'): string {
+  const d = dayOf(value);
+  if (!d) return '';
+  const month = MONTHS[lang][d.month - 1] ?? '';
+  const de = lang === 'ca' && /^[aeiou]/.test(month) ? "d'" : 'de ';
+  return `${d.day} ${de}${month} de ${d.year}`;
+}
+
+/** Día en España de ese instante: «AAAA-MM-DD». */
 export function todayIso(d = new Date()): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return madridDate(d).iso;
 }
 
 /** Texto normalizado para búsquedas: sin acentos y en minúsculas. */

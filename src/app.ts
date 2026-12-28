@@ -19,7 +19,7 @@ import type { AccessAction, Client, Studio, StudioUser } from './domain/types.js
 import { authenticate, can, createEmployee, LOGIN_ERROR } from './domain/users.js';
 import type { Permission } from './domain/users.js';
 import { daysToBirthday, madridDate, norm, str, todayIso } from './domain/util.js';
-import { HSTS, HttpError, clientIp, html, json, parseCookies, readForm, redirect, send, sendPdf, serveStatic } from './http/http.js';
+import { HSTS, HttpError, clientIp, html, json, parseCookies, readForm, redirect, requestUrl, send, sendPdf, serveStatic } from './http/http.js';
 import type { FormBody } from './http/http.js';
 import { csrfToken, CSRF_FIELD, sameOrigin, validCsrf, withCsrf } from './http/csrf.js';
 import { limitKey, RULES } from './http/rate-limit.js';
@@ -88,6 +88,9 @@ export function permissionFor(path: string): Permission | null {
 
 type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void>;
 
+/** Páginas públicas que admiten HEAD. Las copias y el panel no: dejan constancia de cada acceso. */
+const HEAD_PATHS = /^\/(health|static\/.+|s\/[\w-]+)?$/;
+
 export function createApp(deps: AppDeps): Handler {
   const { config, store, sessions, limiter } = deps;
   const ipOf = (req: IncomingMessage): string => clientIp(req, config.trustProxy);
@@ -101,13 +104,14 @@ export function createApp(deps: AppDeps): Handler {
   const mailDeps = { store, mailer: deps.mailer, baseUrl: baseUrl(config), keys: deps.keys, alerts };
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const url = new URL(req.url ?? '/', 'http://local');
+    const url = requestUrl(req);
     const p = url.pathname.replace(/\/+$/, '') || '/';
-    const method = req.method ?? 'GET';
+    // HEAD responde como GET pero sin cuerpo (Node lo omite solo): lo usan los vigilantes externos.
+    const method = req.method === 'HEAD' && HEAD_PATHS.test(p) ? 'GET' : req.method ?? 'GET';
     let r: RegExpExecArray | null;
     if (config.production) res.setHeader('Strict-Transport-Security', HSTS);
 
-    if (method === 'GET' && p.startsWith('/static/')) return serveStatic(res, config.publicDir, p.slice(8));
+    if (method === 'GET' && p.startsWith('/static/')) return serveStatic(req, res, config.publicDir, p.slice(8));
     if (method === 'GET' && p === '/health') {
       // Para la vigilancia externa (AF-31): 200 si la app y la base responden; 503 si la base no.
       try {
@@ -544,7 +548,7 @@ export function createApp(deps: AppDeps): Handler {
     } catch (err) {
       // El detalle del error va al registro del servidor (sin datos personales); nunca a la respuesta.
       const status = err instanceof PdfIntegrityError ? 409 : err instanceof HttpError ? err.status : 500;
-      const ctx = { method: req.method ?? 'GET', path: safePath(new URL(req.url ?? '/', 'http://local').pathname), status };
+      const ctx = { method: req.method ?? 'GET', path: safePath((req.url ?? '/').split('?')[0] ?? '/'), status };
       log({ level: status >= 500 || status === 409 ? 'error' : 'warn', event: 'error_peticion', ...ctx, ...errorInfo(err) });
       if (status >= 500 || status === 409) {
         const info = errorInfo(err);

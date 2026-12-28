@@ -1,4 +1,5 @@
 // Utilidades HTTP sin dependencias: respuestas, ficheros estáticos, cookies y lectura del cuerpo.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
@@ -48,20 +49,37 @@ const MIME: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
 };
 
-export function serveStatic(res: ServerResponse, publicDir: string, rel: string): void {
+/** Contenido fijo con ETag: el navegador lo guarda y solo pregunta si ha cambiado (304). */
+export function sendCached(req: IncomingMessage, res: ServerResponse, body: string | Buffer, type: string): void {
+  const etag = `"${crypto.createHash('sha256').update(body).digest('base64url').slice(0, 22)}"`;
+  const headers = { ETag: etag, 'Cache-Control': 'no-cache', ...SECURITY_HEADERS };
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, headers);
+    res.end();
+    return;
+  }
+  res.writeHead(200, { 'Content-Type': type, 'Content-Length': Buffer.byteLength(body), ...headers });
+  res.end(body);
+}
+
+/** Fichero de una carpeta pública. Nada fuera de ella ni de un tipo que no esté en la lista. */
+export function serveStatic(req: IncomingMessage, res: ServerResponse, publicDir: string, rel: string): void {
   const root = path.resolve(publicDir);
   const file = path.normalize(path.join(root, rel));
-  const type = MIME[path.extname(file)];
-  if (!file.startsWith(root + path.sep) || !type || !fs.existsSync(file)) {
+  const type = MIME[path.extname(file).toLowerCase()];
+  if (!file.startsWith(root + path.sep) || !type || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
     send(res, 404, 'No encontrado', 'text/plain; charset=utf-8');
     return;
   }
-  res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache', ...SECURITY_HEADERS });
-  fs.createReadStream(file).pipe(res);
+  sendCached(req, res, fs.readFileSync(file), type);
 }
 
 export function sendPdf(res: ServerResponse, bytes: Buffer, filename: string, download: boolean): void {
@@ -88,6 +106,17 @@ export class HttpError extends Error {
   constructor(readonly status: number, message: string) {
     super(message);
   }
+}
+
+/**
+ * Dirección pedida. Una ruta como «//» no es una URL relativa válida para `new URL(ruta, base)`, así que se
+ * añade el origen por delante; lo que ni así se pueda leer es una petición mal formada (400).
+ */
+export function requestUrl(req: IncomingMessage): URL {
+  const raw = req.url ?? '/';
+  const url = raw.startsWith('/') ? URL.parse(`http://local${raw}`) : null;
+  if (!url) throw new HttpError(400, 'Dirección no válida');
+  return url;
 }
 
 export function readBody(req: IncomingMessage, limit = 4 * 1024 * 1024): Promise<string> {

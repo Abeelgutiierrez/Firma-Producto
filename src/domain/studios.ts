@@ -5,16 +5,24 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_BIRTHDAY } from '../../scripts/seed.js';
 import type { Store, PdfStorage } from '../storage/store.js';
 import { isServiceKey } from './content.js';
 import { brandColor, brandedEmail } from './email-layout.js';
 import { deliver } from './mailer.js';
 import type { MailDeps } from './mailer.js';
 import { hashResetToken } from './passwords.js';
-import type { ServiceKey, Studio, StudioUser } from './types.js';
+import type { BirthdayConfig, ServiceKey, Studio, StudioUser } from './types.js';
 import { newUser } from './users.js';
 import { esc, id } from './util.js';
+
+/** Felicitación con la que empieza un estudio nuevo; la cambia en «Cumpleaños». */
+export const DEFAULT_BIRTHDAY: BirthdayConfig = {
+  enabled: true,
+  discount: 10,
+  validDays: 365,
+  subject: '¡Feliz cumpleaños, {nombre}! Tienes un {descuento} de regalo 🎁',
+  body: 'Hoy es tu día y en {estudio} queremos celebrarlo contigo.\n\nTe regalamos un {descuento} de descuento en tu próxima sesión. Solo tienes que enseñar el código al reservar.\n\n¡Te esperamos!',
+};
 
 /** La invitación del primer dueño vale una semana (la recuperación normal, una hora). */
 export const INVITE_DAYS = 7;
