@@ -217,6 +217,17 @@ describe('la copia de cada día', () => {
     assert.equal(left.length, 3);
     assert.ok(left.includes('firma-20260620T030000Z-bbbb.copia') && left.includes('firma-notas.txt'));
   });
+
+  it('si después de la copia alguien pide que se borren sus datos, se hace otra', async () => {
+    assert.ok(await job(config(), new Date(Date.now() - 1000)));
+    assert.equal(await job(config(), new Date()), null, 'la de hoy ya está');
+    const studio = (await deps.store.listStudios())[0];
+    assert.ok(studio);
+    await deps.store.logAccess({ studioId: studio.id, userId: null, action: 'suprimir_cliente', target: 'cl_borrado', ip: null });
+    assert.ok(await job(config(), new Date(Date.now() + 1000)), 'la de hoy todavía llevaba a esa persona');
+    assert.equal(await job(config(), new Date(Date.now() + 2000)), null, 'y con una basta');
+    assert.equal(localBackups(dir).length, 2);
+  });
 });
 
 describe('fuera del servidor (S3)', () => {

@@ -180,6 +180,8 @@ export interface Store {
   startJobRun(job: string, now: Date): Promise<number>;
   finishJobRun(id: number, r: { status: JobRun['status']; sent: number; errors: number; error?: string | null }, now: Date): Promise<void>;
   lastJobRun(job: string): Promise<JobRun | null>;
+  /** Cuándo se borró o se bloqueó por última vez una ficha a petición de la persona. */
+  lastErasure(): Promise<string | null>;
   purgeJobRuns(before: Date): Promise<void>;
 
   /** Correos ligados a un consentimiento (copias y justificantes), del más reciente al más antiguo. */

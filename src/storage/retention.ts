@@ -39,6 +39,7 @@ export function parseRetention(text: string | undefined): RetentionPolicy {
     if (!rawKey || !(rawKey in policy)) throw new Error(`RETENTION: tipo desconocido «${rawKey ?? ''}». Válidos: ${Object.keys(NO_RETENTION).join(', ')}.`);
     const months = Number(rawValue);
     if (!Number.isInteger(months) || months < 1 || months > 600) throw new Error(`RETENTION: «${rawKey}» necesita un número entero de meses (1–600).`);
+    if (rawKey === 'consentimientos' && months < LEGAL_MONTHS) throw new Error(`RETENTION: los consentimientos se guardan al menos ${LEGAL_MONTHS} meses (Decret 90/2008, arts. 7 y 10.3).`);
     policy[rawKey as keyof RetentionPolicy] = months;
   }
   return policy;

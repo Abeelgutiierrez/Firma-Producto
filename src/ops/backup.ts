@@ -268,13 +268,17 @@ const STUCK_MS = 2 * 3600000;
 
 export interface BackupJobDeps { db: Db; store: Store; config: BackupConfig; alerts: Alerter; log: Logger }
 
-/** Una copia al día (hora de España). Se llama cada hora: si falla, avisa y lo vuelve a intentar en la siguiente. */
+/**
+ * Una copia al día (hora de España). Se llama cada hora: si falla, avisa y lo vuelve a intentar en la siguiente.
+ * Si alguien ha pedido que se borren sus datos después de la última, se hace otra: al restaurarla no pueden volver.
+ */
 export async function runBackupJob({ db, store, config, alerts, log }: BackupJobDeps, now = new Date()): Promise<BackupDone | null> {
   const last = await store.lastJobRun(BACKUP_JOB);
   if (last) {
     const started = new Date(last.startedAt);
     if (last.status === 'en_curso' && now.getTime() - started.getTime() < STUCK_MS) return null;
-    if (last.status === 'correcta' && todayIso(started) === todayIso(now)) return null;
+    const erased = await store.lastErasure();
+    if (last.status === 'correcta' && todayIso(started) === todayIso(now) && !(erased && erased > last.startedAt)) return null;
   }
   const run = await store.startJobRun(BACKUP_JOB, now);
   try {

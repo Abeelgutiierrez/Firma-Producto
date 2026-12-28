@@ -41,6 +41,8 @@ describe('plazos de conservación (AF-25)', () => {
     assert.throws(() => parseRetention('salud=12'), /tipo desconocido/);
     assert.throws(() => parseRetention('consentimientos=0'), /entero de meses/);
     assert.throws(() => parseRetention('consentimientos=cinco'), /entero de meses/);
+    assert.throws(() => parseRetention('consentimientos=35'), /al menos 36 meses/, 'la ley no deja borrarlos antes');
+    assert.equal(parseRetention('consentimientos=36').consentimientos, LEGAL_MONTHS);
     assert.equal(cutoff(NOW, 60).toISOString(), '2027-03-01T10:00:00.000Z');
   });
 

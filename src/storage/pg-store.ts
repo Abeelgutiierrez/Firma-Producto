@@ -570,6 +570,10 @@ export class PgStore implements Store {
       status: r.status as JobRun['status'], sent: Number(r.sent), errors: Number(r.errors), error: orNull(r.error),
     }), 'SELECT * FROM job_runs WHERE job = $1 ORDER BY started_at DESC, id DESC LIMIT 1', [job]);
   }
+  async lastErasure(): Promise<string | null> {
+    const [r] = await this.db.query<Row>("SELECT max(at) AS at FROM access_log WHERE action IN ('suprimir_cliente', 'bloquear_cliente')");
+    return isoOrNull(r?.at);
+  }
   async purgeJobRuns(before: Date): Promise<void> {
     await this.db.query('DELETE FROM job_runs WHERE started_at < $1', [before.toISOString()]);
   }
