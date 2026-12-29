@@ -8,6 +8,7 @@ import { HSTS, HttpError, clientIp, html, parseCookies, readForm, redirect, requ
 import { errorInfo, safePath } from './ops/log.js';
 import { callLang, makeKit } from './routes/kit.js';
 import type { AppDeps, Call, Kit } from './routes/kit.js';
+import { handleAnax } from './routes/anax.js';
 import { PANEL_ROUTES } from './routes/panel.js';
 import { csrfFailed, OPEN_ROUTES, PUBLIC_ROUTES } from './routes/public.js';
 import type { PublicRoute } from './routes/public.js';
@@ -47,6 +48,7 @@ export function createApp(deps: AppDeps): Handler {
     if (method === 'POST' && !sameOrigin(req)) return html(res, pub.notice(profile, 'Petición rechazada', 'Este formulario solo se puede enviar desde la propia web.'), 403);
     if (await run(PUBLIC_ROUTES)) return;
     if (path === '/panel' || path.startsWith('/panel/')) return handlePanel(kit, call, method);
+    if (path === '/anax' || path.startsWith('/anax/')) return handleAnax(kit, call, method);
     return html(res, pub.notFound(profile, callLang(kit, call)), 404);
   }
 
@@ -58,6 +60,8 @@ export function createApp(deps: AppDeps): Handler {
     const user = who ? await store.userById(who.studioId, who.userId) : null;
     const studio = user?.active ? await store.studioById(user.studioId) : null;
     if (!sid || !user || !studio) return redirect(res, '/panel/login');
+    // Con la contraseña provisional que le han dado, primero tiene que poner la suya.
+    if (user.passwordUntil && !/^\/panel\/cuenta(\/|$)/.test(path)) return redirect(res, '/panel/cuenta');
     for (const [m, re, permission, handler] of PANEL_ROUTES) {
       const found = m === method ? re.exec(path) : null;
       if (!found) continue;

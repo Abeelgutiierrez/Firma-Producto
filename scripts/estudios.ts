@@ -2,9 +2,9 @@
 //   npm run estudio -- lista
 //   npm run estudio -- alta --nombre "…" --slug … --responsable "…" --correo-responsable … [--color #…] [--logo fichero.png]
 //                          [--servicios tatuaje,piercing] [--artistas "A,B"] [--titular "…"] [--cif …] [--autorizacion …]
-//                          [--ciudad …] [--direccion …] [--telefono …] [--correo-estudio …]
+//                          [--ciudad …] [--direccion …] [--telefono …] [--correo-estudio …] [--solo-mayores]
 //   npm run estudio -- invitar --slug …                       (reenvía la invitación del dueño)
-//   npm run estudio -- activar --slug … --contrato-version … --aceptado-por "…" [--fecha AAAA-MM-DD]
+//   npm run estudio -- activar --slug … --contrato-version … --aceptado-por "…" [--fecha AAAA-MM-DD] [--textos <versión aprobada>]
 //   npm run estudio -- qr --slug … --salida qr.svg            (QR imprimible del formulario)
 //   npm run estudio -- baja --slug …
 //   npm run estudio -- exportar --slug … --carpeta …
@@ -27,7 +27,7 @@ const OPTIONS = {
   titular: { type: 'string' }, autorizacion: { type: 'string' },
   ciudad: { type: 'string' }, direccion: { type: 'string' }, cif: { type: 'string' }, telefono: { type: 'string' },
   'correo-estudio': { type: 'string' }, 'contrato-version': { type: 'string' }, 'aceptado-por': { type: 'string' },
-  fecha: { type: 'string' }, salida: { type: 'string' }, carpeta: { type: 'string' }, confirmar: { type: 'string' },
+  fecha: { type: 'string' }, textos: { type: 'string' }, 'solo-mayores': { type: 'boolean' }, salida: { type: 'string' }, carpeta: { type: 'string' }, confirmar: { type: 'string' },
 } as const;
 
 const list = (v: string | undefined): string[] | undefined => v?.split(',').map((x) => x.trim()).filter(Boolean);
@@ -57,7 +57,7 @@ async function main(): Promise<void> {
         name: v.nombre ?? '', slug: v.slug ?? '', ownerName: v.responsable ?? '', ownerEmail: v['correo-responsable'] ?? '',
         ...(v.color ? { color: v.color } : {}), ...(v.logo ? { logoFile: v.logo } : {}),
         ...(v.servicios ? { services: list(v.servicios) ?? [] } : {}), ...(v.artistas ? { artists: list(v.artistas) ?? [] } : {}),
-        legalName: v.titular ?? '', authorization: v.autorizacion ?? '',
+        adultsOnly: v['solo-mayores'] ?? false, legalName: v.titular ?? '', authorization: v.autorizacion ?? '',
         city: v.ciudad ?? '', address: v.direccion ?? '', cif: v.cif ?? '', phone: v.telefono ?? '', email: v['correo-estudio'] ?? '',
       });
       if ('errors' in r) fail(Object.values(r.errors).join('\n  '));
@@ -76,7 +76,7 @@ async function main(): Promise<void> {
       const studio = await studioOf();
       const acceptedAt = v.fecha ? new Date(`${v.fecha}T12:00:00Z`) : new Date();
       if (Number.isNaN(acceptedAt.getTime())) fail('La fecha debe ser AAAA-MM-DD.');
-      const s = await activateStudio(store, studio, { version: v['contrato-version'] ?? '', acceptedBy: v['aceptado-por'] ?? '', acceptedAt });
+      const s = await activateStudio(store, studio, { version: v['contrato-version'] ?? '', acceptedBy: v['aceptado-por'] ?? '', acceptedAt, ...(v.textos ? { texts: v.textos } : {}) });
       console.log(`✔ «${s.name}» activo. Contrato ${s.dpa?.version} aceptado por ${s.dpa?.acceptedBy} el ${s.dpa?.acceptedAt.slice(0, 10)}.`);
     } else if (cmd === 'qr') {
       const studio = await studioOf();

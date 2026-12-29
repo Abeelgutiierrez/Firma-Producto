@@ -1,7 +1,7 @@
 // Pantallas del panel sobre el propio estudio: cartel del QR, cumpleaños, correos, ajustes y cuentas.
 import { headerLogo } from '../domain/brand.js';
 import { artistsFor, offeredServices } from '../domain/texts.js';
-import type { Mail, MailKind, Studio, StudioUser } from '../domain/types.js';
+import type { AnaxUser, Mail, MailKind, Studio, StudioUser } from '../domain/types.js';
 import { MIN_PASSWORD } from '../domain/users.js';
 import { esc, fmtDate, fmtDateTime } from '../domain/util.js';
 import { tr } from '../profile/types.js';
@@ -120,7 +120,8 @@ export function settingsPage(ctx: PanelContext, { errors = {} }: { errors?: Form
 <div class="pair even">${field('cif', 'NIF', input('maxlength="20"', s.cif))}${field('authorization', 'Número de autorización', input('maxlength="60"', s.authorization), { help: 'El de la autorización municipal o sanitaria. Es obligatorio en el justificante.' })}</div>
 <div class="pair even">${field('address', 'Dirección', input('maxlength="120"', s.address))}${field('city', 'Código postal y población', input('maxlength="60"', s.city))}</div>
 <div class="pair even">${field('phone', 'Teléfono', input('type="tel" maxlength="30"', s.phone))}${field('email', 'Correo de contacto', input('type="email" maxlength="120"', s.email), { help: 'También para quien quiera ver o borrar sus datos.', error: errors.email })}</div></section>
-<section data-field="services" class="${errors.services ? 'bad' : ''}"><h2>Servicios</h2>${profile.services.map((x) => checkbox('services[]', `<b>${esc(tr(x.label, 'es'))}</b> ${esc(tr(x.summary, 'es'))}`, { id: `service-${x.key}`, value: x.key, checked: s.services.includes(x.key) })).join('')}${errorLine('services', errors.services)}</section>
+<section data-field="services" class="${errors.services ? 'bad' : ''}"><h2>Servicios</h2>${profile.services.map((x) => checkbox('services[]', `<b>${esc(tr(x.label, 'es'))}</b> ${esc(tr(x.summary, 'es'))}`, { id: `service-${x.key}`, value: x.key, checked: s.services.includes(x.key) })).join('')}${errorLine('services', errors.services)}
+${checkbox('adultsOnly', '<b>Solo mayores de 18 años</b>', { checked: s.adultsOnly, help: 'El formulario no deja firmar a nadie más joven, tampoco con su madre, su padre o su tutor.' })}</section>
 ${team(ctx, errors.artists)}
 <section><h2>Marca</h2>
 <div class="field"><label for="color">Color</label><p class="help" id="color-help">Para la cabecera del formulario, los botones, los correos y los documentos.</p><input type="color" id="color" name="color" value="${esc(s.color)}" aria-describedby="color-help"></div>
@@ -152,10 +153,15 @@ ${field('password', 'Contraseña para la primera vez', input(`type="password" mi
 export function accountPage({ user }: PanelContext, { errors = {} }: { errors?: FormErrors } = {}): PanelView {
   return {
     title: 'Mi cuenta', sub: `${user.name}, ${user.email}`,
-    content: `<form method="post" action="/panel/cuenta/contrasena" class="card narrow"><h2>Cambiar la contraseña</h2><p>Se cerrará la sesión en los demás dispositivos.</p>
+    content: passwordForm('/panel/cuenta/contrasena', user, errors),
+  };
+}
+
+/** Cambio de contraseña, también para el equipo de ANAX. Con una provisional, lo primero que se ve al entrar. */
+export function passwordForm(action: string, user: AnaxUser, errors: FormErrors): string {
+  return `${user.passwordUntil ? '<p class="notice"><b>Cambia la contraseña para empezar.</b> La que te hemos dado es provisional. Elige una que solo sepas tú.</p>' : ''}<form method="post" action="${action}" class="card narrow"><h2>Cambiar la contraseña</h2><p>Se cerrará la sesión en los demás dispositivos.</p>
 ${field('current', 'Contraseña actual', input('type="password" autocomplete="current-password" required'), { error: errors.current })}
 ${field('password', 'Contraseña nueva', input(`type="password" autocomplete="new-password" minlength="${MIN_PASSWORD}" required`), { error: errors.password, help: `Al menos ${MIN_PASSWORD} caracteres.` })}
 ${field('repeat', 'Repite la nueva', input('type="password" autocomplete="new-password" required'), { error: errors.repeat })}
-<button class="btn">Cambiar la contraseña</button></form>`,
-  };
+<button class="btn">Cambiar la contraseña</button></form>`;
 }

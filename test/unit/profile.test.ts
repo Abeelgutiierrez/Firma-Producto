@@ -56,10 +56,10 @@ describe('la revisión del perfil', () => {
     assert.match(reviewed(withService({ minAge: 17 })) ?? '', /han cambiado desde que se dieron por buenos/);
     assert.match(reviewed({ textsReview: { by: 'asesor', version, date: '2020-01-31' } }) ?? '', /avisos legales han cambiado.*31\/01\/2020/);
     assert.match(errors({ textsReview: { by: 'asesor', version, date: 'ayer' } }).join(), /textsReview/);
-    assert.equal(reviewed({ textsReview: { by: 'negocio', version, date: '2099-01-01' } }), null, 'también vale el visto bueno del negocio');
-    assert.match(errors({ textsReview: { by: 'nadie' as 'negocio', version, date: '2099-01-01' } }).join(), /textsReview › by/);
+    assert.equal(reviewed({ textsReview: { by: 'anax', version, date: '2099-01-01' } }), null, 'también vale el visto bueno de ANAX');
+    assert.match(errors({ textsReview: { by: 'nadie' as 'anax', version, date: '2099-01-01' } }).join(), /textsReview › by/);
     assert.equal(approvalNote({ by: 'asesor', version, date: '2027-01-31' }), 'revisados por el asesor, el 31/01/2027');
-    assert.equal(approvalNote({ by: 'negocio', version, date: '2027-01-31' }), 'aprobados por el estudio y ANAX, sin revisión de un asesor, el 31/01/2027');
+    assert.equal(approvalNote({ by: 'anax', version, date: '2027-01-31' }), 'aprobados por ANAX, sin revisión de un asesor, el 31/01/2027');
   });
 
   it('exige lo que obliga a informar el Decret 90/2008', () => {

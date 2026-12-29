@@ -36,7 +36,7 @@ export function updateStudio(profile: BusinessProfile, studio: Studio, rawBody: 
     name: str(b.name, 80), legalName: str(b.legalName, 120), cif: str(b.cif, 20).toUpperCase(), authorization: str(b.authorization, 60),
     address: str(b.address, 120), city: str(b.city, 60), phone: str(b.phone, 30), email: str(b.email, 120).toLowerCase(),
     color: HEX_RE.test(color) ? color : studio.color,
-    services: keys.filter((k) => chosen.includes(k)),
+    services: keys.filter((k) => chosen.includes(k)), adultsOnly: b.adultsOnly === 'on',
     logo: !logo ? null : goodLogo ? logo : studio.logo,
   };
   if (!next.name) errors.name = 'Escribe el nombre del estudio';

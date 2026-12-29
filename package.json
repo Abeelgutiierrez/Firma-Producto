@@ -17,6 +17,7 @@
     "keys:new": "tsx scripts/keys.ts new",
     "keys:rotate": "tsx scripts/keys.ts rotate",
     "estudio": "tsx scripts/estudios.ts",
+    "anax": "tsx scripts/anax.ts",
     "negocio": "tsx scripts/negocio.ts",
     "alerta": "tsx scripts/alerta.ts",
     "conservacion": "tsx scripts/conservacion.ts",

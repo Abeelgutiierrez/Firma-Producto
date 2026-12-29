@@ -43,7 +43,7 @@
   /** Por qué firma otra persona con ella: es menor de edad, necesita apoyos o nada. */
   function reason() {
     const a = age();
-    return a !== null && a >= 0 && a < 18 ? 'menor' : on('supported') ? 'apoyo' : null;
+    return !CFG.adultsOnly && a !== null && a >= 0 && a < 18 ? 'menor' : on('supported') ? 'apoyo' : null;
   }
   const fullName = () => `${val('firstName')} ${val('lastName')}`.trim();
 
@@ -64,6 +64,7 @@
       err.document = documentError(val('documentType'), val('document'));
       const a = age();
       if (a === null || a < 0 || a > 115) err.birthDate = E.birthDate;
+      else if (CFG.adultsOnly && a < 18) err.birthDate = E.adultsOnly;
       if (val('phone').replace(/\D/g, '').length < 9) err.phone = E.phone;
       if (val('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val('email'))) err.email = E.email;
       const why = reason();

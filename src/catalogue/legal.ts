@@ -12,7 +12,7 @@ export const LEGAL_UPDATED = '2026-12-28';
 /** Por qué los textos de este negocio son todavía un borrador. null: alguien ha dado por buenos justo estos (AF-23). */
 export function draftReason(profile: BusinessProfile): string | null {
   const review = profile.textsReview;
-  if (!review) return 'Los textos que se firman son un borrador: todavía no los ha dado por buenos ni un asesor ni el negocio.';
+  if (!review) return 'Los textos que se firman son un borrador: todavía no los ha dado por buenos ni un asesor ni ANAX.';
   if (review.version !== textsVersion(profile)) return `Los textos que se firman han cambiado desde que se dieron por buenos, el ${fmtDate(review.date)}.`;
   if (review.date < LEGAL_UPDATED) return `Los avisos legales han cambiado desde que se dieron por buenos, el ${fmtDate(review.date)}.`;
   return null;
@@ -20,7 +20,7 @@ export function draftReason(profile: BusinessProfile): string | null {
 
 /** Quién ha dado por buenos los textos y cuándo. Si no los ha visto un asesor, lo dice. */
 export function approvalNote(review: NonNullable<BusinessProfile['textsReview']>): string {
-  const who = review.by === 'asesor' ? 'revisados por el asesor' : 'aprobados por el estudio y ANAX, sin revisión de un asesor';
+  const who = review.by === 'asesor' ? 'revisados por el asesor' : 'aprobados por ANAX, sin revisión de un asesor';
   return `${who}, el ${fmtDate(review.date)}`;
 }
 

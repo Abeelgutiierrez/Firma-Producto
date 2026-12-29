@@ -24,7 +24,7 @@ import { S3Store } from './s3.js';
 const MAGIC = 'ANAX-FIRMA-COPIA 1';
 const TAG_BYTES = 16;
 /** No se copian: al restaurar, nadie debe seguir con la sesión abierta. */
-const SKIPPED = new Set(['sessions', 'rate_limits', 'schema_migrations']);
+const SKIPPED = new Set(['sessions', 'anax_sessions', 'rate_limits', 'schema_migrations']);
 /** Nombre de una copia: se ordena por fecha y solo se borra lo que lo cumple. */
 const NAME_RE = /^firma-(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z-[0-9a-f]{4}\.copia$/;
 /** Con un almacén externo, en el servidor solo se quedan las últimas, por si hay que restaurar deprisa. */

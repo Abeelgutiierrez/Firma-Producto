@@ -71,6 +71,7 @@ async function studios(config: Config): Promise<string> {
     const list = await store.listStudios();
     need(list.length, 'la base responde, pero no hay ningún estudio dado de alta (docs/estudios.md).');
     const gaps = list.map((s) => ({ name: s.name, gaps: studioGaps(s) })).filter((x) => x.gaps.length);
+    need((await store.anaxUsers()).some((u) => u.active), 'no hay ninguna cuenta de ANAX para entrar en /anax: node dist/scripts/anax.js alta (docs/estudios.md).');
     need(!gaps.length, `faltan datos en Ajustes. ${gaps.map((g) => `${g.name}: ${g.gaps.join(', ')}`).join('. ')}.`);
     return `${list.map((s) => s.name).join(', ')}, con todos sus datos.`;
   } finally {

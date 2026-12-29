@@ -47,8 +47,12 @@ export interface Studio {
   status: StudioStatus;
   /** Aceptación del contrato de encargado del tratamiento (AF-24): versión, cuándo y quién. */
   dpa: DpaAcceptance | null;
+  /** Versión de los textos que ha aprobado el estudio (AF-23). null: no consta. */
+  textsApproved: string | null;
   /** Cuándo se dio de baja. */
   closedAt: string | null;
+  /** No atiende a menores de 18 años en ningún servicio. */
+  adultsOnly: boolean;
 }
 
 export type StudioStatus = 'pendiente' | 'activo' | 'baja';
@@ -70,8 +74,21 @@ export interface StudioUser {
   role: Role;
   salt: string;
   passwordHash: string;
+  /** Contraseña provisional, que ha dado ANAX: hasta cuándo vale. Al entrar hay que cambiarla. null: es la suya. */
+  passwordUntil: string | null;
   active: boolean;
   createdAt: string;
+}
+
+/** Persona de ANAX: da de alta estudios y sus accesos (AF-45). No pertenece a ninguno ni ve los datos de sus clientes. */
+export type AnaxUser = Omit<StudioUser, 'studioId' | 'role'>;
+
+export type AnaxAction = 'alta' | 'acceso' | 'contrato';
+
+export interface AnaxRecord {
+  action: AnaxAction;
+  userName: string;
+  at: string;
 }
 
 /** Quién hace algo. userId null: el propio cliente o un proceso automático. */

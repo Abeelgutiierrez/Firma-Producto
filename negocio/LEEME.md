@@ -1,6 +1,10 @@
-# Personalizar la plantilla para un negocio (AF-37)
+# El perfil de la plantilla, y un negocio con el suyo (AF-37)
 
-Todo lo que cambia de un cliente a otro está en esta carpeta. El resto del código es igual para todos: así, una mejora de la plantilla llega a cada negocio con un `git merge`.
+> **Para la mayoría de negocios no hace falta nada de esto.** Todos usan la misma web: se dan de alta en `/anax` ([guía](../docs/estudios.md)) y ponen su nombre, color, logo, equipo y servicios en «Ajustes». `negocio/perfil.ts` de `main` es lo común a todos.
+>
+> Solo si uno necesita **textos, preguntas o servicios distintos** se le hace una rama, y entonces también un servidor propio. Es lo que explica esta guía.
+
+Todo lo que cambia en una instalación propia está en esta carpeta. El resto del código es igual para todos: así, una mejora de la plantilla llega a cada negocio con un `git merge`.
 
 | Qué | Dónde |
 | --- | --- |
@@ -83,7 +87,9 @@ Después, míralo con tus ojos: `npm run dev` con `DEMO_DATA=true`, en el móvil
 Los textos de la plantilla son un borrador fundado en la norma, no un dictamen. Alguien tiene que leer lo que genera `-- textos` y darlos por buenos (AF-23):
 
 - **Un asesor.** Es lo recomendable. Pasa sus cambios a `perfil.ts` y anota `by: 'asesor'`.
-- **El negocio y ANAX**, si no hay asesor. Los leen, asumen la decisión y firman la [aprobación](../docs/legal/aprobacion-textos.md). Se anota `by: 'negocio'`, y la app dice siempre que no los ha revisado un asesor.
+- **ANAX**, si no hay asesor. Los lee, asume la decisión y anota `by: 'anax'`. La app dice siempre que no los ha revisado un asesor.
+
+Además, **cada negocio** los lee y firma su [aprobación](../docs/legal/aprobacion-textos.md) antes de empezar. Se registra en su ficha de `/anax`.
 
 Guarda la respuesta o el documento firmado fuera del repositorio y anota en `perfil.ts` quién, qué versión y cuándo:
 
@@ -110,7 +116,7 @@ Solo puede haber conflictos en `negocio/perfil.ts`: quédate con lo del negocio 
 ## Antes de entregarlo
 
 - [ ] `npm run negocio` sin errores, y los avisos entendidos.
-- [ ] Un asesor, o el negocio con ANAX, ha dado el visto bueno a los textos, a la edad mínima de cada servicio y a los plazos, y está anotado en `textsReview`.
+- [ ] Un asesor o ANAX ha dado el visto bueno a los textos, a la edad mínima de cada servicio y a los plazos, y está anotado en `textsReview`.
 - [ ] Hay permiso para usar el logo, las fotos y las tipografías.
 - [ ] En «Ajustes» están el titular, el NIF, la dirección, el n.º de autorización y el equipo, con lo que hace cada uno (el panel avisa si falta algo).
 - [ ] El láser, solo si la Administración ha contestado que puede hacerlo ([laser.md](../docs/laser.md)).

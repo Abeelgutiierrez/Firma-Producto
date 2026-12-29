@@ -15,7 +15,7 @@ import { deliver } from './mailer.js';
 import type { MailDeps } from './mailer.js';
 import { hashResetToken } from './passwords.js';
 import type { BirthdayConfig, Studio, StudioUser } from './types.js';
-import { newUser } from './users.js';
+import { EMAIL_RE, newUser, temporaryPassword, withPassword } from './users.js';
 import { esc, id } from './util.js';
 
 /** Felicitación con la que empieza un estudio nuevo; la cambia en «Cumpleaños». */
@@ -36,7 +36,6 @@ export const DEFAULT_BIRTHDAY: BirthdayConfig = {
 /** La invitación del primer dueño vale una semana (la recuperación normal, una hora). */
 export const INVITE_DAYS = 7;
 export const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LOGO_MAX_BYTES = 400 * 1024;
 
 export interface NewStudioInput {
@@ -58,6 +57,8 @@ export interface NewStudioInput {
   email?: string;
   /** Ruta de un PNG o JPG con el logo. */
   logoFile?: string;
+  /** No atiende a menores de 18 años. */
+  adultsOnly?: boolean;
 }
 
 export type StudioErrors = Record<string, string>;
@@ -121,11 +122,11 @@ export async function sendInvite(deps: MailDeps, studio: Studio, user: StudioUse
 }
 
 /**
- * Alta: crea el estudio pendiente de contrato y su primer dueño, sin contraseña utilizable, y le envía la
- * invitación. Devuelve los errores de validación sin crear nada.
+ * Alta: crea el estudio pendiente de contrato y su primer dueño, sin contraseña utilizable. Para que entre hace falta
+ * una invitación (sendInvite) o una contraseña provisional (giveAccess). Con errores de validación no crea nada.
  */
-export async function createStudio(deps: MailDeps, input: NewStudioInput, now = new Date()):
-  Promise<{ errors: StudioErrors } | { studio: Studio; owner: StudioUser; invite: { status: string; url: string } }> {
+export async function registerStudio(deps: Pick<MailDeps, 'store' | 'profile'>, input: NewStudioInput, now = new Date()):
+  Promise<{ errors: StudioErrors } | { studio: Studio; owner: StudioUser }> {
   const { profile } = deps;
   const errors = await validateNewStudio(deps.store, profile, input);
   if (Object.keys(errors).length) return { errors };
@@ -138,23 +139,48 @@ export async function createStudio(deps: MailDeps, input: NewStudioInput, now = 
     phone: input.phone?.trim() ?? '', email: input.email?.trim().toLowerCase() ?? '',
     logo: input.logoFile ? logoFromFile(input.logoFile) : null,
     birthday: { ...DEFAULT_BIRTHDAY }, createdAt: now.toISOString(),
-    status: 'pendiente', dpa: null, closedAt: null,
+    status: 'pendiente', dpa: null, textsApproved: null, closedAt: null, adultsOnly: input.adultsOnly ?? false,
   };
-  // Contraseña aleatoria que nadie conoce: el dueño crea la suya con la invitación.
+  // Contraseña aleatoria que nadie conoce.
   const owner = newUser({ studioId: studio.id, email: input.ownerEmail, name: input.ownerName, role: 'dueño', password: crypto.randomBytes(32).toString('base64url') });
   await deps.store.saveStudio(studio);
   await deps.store.saveUser(owner);
-  const invite = await sendInvite(deps, studio, owner, now);
-  return { studio, owner, invite };
+  return { studio, owner };
 }
 
-/** Activa el estudio al registrar la aceptación del contrato de encargado (AF-24): versión, quién y cuándo. */
-export async function activateStudio(store: Store, studio: Studio, dpa: { version: string; acceptedBy: string; acceptedAt?: Date }): Promise<Studio> {
+/** Alta con la invitación por correo, para que el dueño cree su contraseña. */
+export async function createStudio(deps: MailDeps, input: NewStudioInput, now = new Date()):
+  Promise<{ errors: StudioErrors } | { studio: Studio; owner: StudioUser; invite: { status: string; url: string } }> {
+  const made = await registerStudio(deps, input, now);
+  return 'errors' in made ? made : { ...made, invite: await sendInvite(deps, made.studio, made.owner, now) };
+}
+
+/** Quien lleva el estudio: su primer dueño activo. */
+export const ownerOf = async (store: Store, studio: Studio): Promise<StudioUser | null> => (await store.usersOf(studio.id)).find((u) => u.role === 'dueño' && u.active) ?? null;
+
+/**
+ * Contraseña provisional para dar en mano: la anterior y los enlaces pendientes dejan de valer. Solo se puede ver ahora.
+ * `email`: para corregir el correo con el que entra. Quien llama cierra sus sesiones.
+ */
+export async function giveAccess(store: Store, user: StudioUser, email = user.email, now = new Date()): Promise<{ error: string } | { user: StudioUser; password: string }> {
+  const address = email.trim().toLowerCase();
+  if (!EMAIL_RE.test(address)) return { error: 'Revisa el correo: tiene que ser como nombre@dominio.com' };
+  const taken = await store.userByEmail(address);
+  if (taken && taken.id !== user.id) return { error: 'Ya hay una cuenta con ese correo' };
+  const { password, until } = temporaryPassword(now);
+  const next = withPassword({ ...user, email: address }, password, until);
+  await store.saveUser(next);
+  await store.usePasswordResets(user.id, now);
+  return { user: next, password };
+}
+
+/** Activa el estudio al registrar la aceptación del contrato de encargado (AF-24): versión, quién, cuándo y qué textos ha aprobado. */
+export async function activateStudio(store: Store, studio: Studio, dpa: { version: string; acceptedBy: string; acceptedAt?: Date; texts?: string }): Promise<Studio> {
   if (studio.status === 'baja') throw new Error('El estudio está de baja: no se puede activar.');
   if (!dpa.version.trim()) throw new Error('Falta la versión del contrato de encargado.');
   if (!dpa.acceptedBy.trim()) throw new Error('Falta quién firmó o aceptó el contrato.');
   const updated: Studio = {
-    ...studio, status: 'activo',
+    ...studio, status: 'activo', textsApproved: dpa.texts ?? studio.textsApproved,
     dpa: { version: dpa.version.trim(), acceptedBy: dpa.acceptedBy.trim(), acceptedAt: (dpa.acceptedAt ?? new Date()).toISOString() },
   };
   await store.saveStudio(updated);

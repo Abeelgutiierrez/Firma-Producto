@@ -6,7 +6,7 @@ import type { Db, Queryable } from '../db/db.js';
 import { legacyRecord } from '../domain/legacy.js';
 import type { SignedRecord } from '../domain/record.js';
 import type {
-  AccessEntry, AccessRecord, BirthdayConfig, Client, Consent, ConsentEvent, ConsentStatus, CopyLink, EventKind, JobRun, Mail,
+  AccessEntry, AccessRecord, AnaxAction, AnaxRecord, AnaxUser, BirthdayConfig, Client, Consent, ConsentEvent, ConsentStatus, CopyLink, EventKind, JobRun, Mail,
   PasswordReset, Product, Role, ServiceKey, Signature, StampState, Studio, StudioUser, WorkSession,
 } from '../domain/types.js';
 import { CONSENT_STATUSES } from '../domain/types.js';
@@ -33,7 +33,7 @@ function toStudio(r: Row): Studio {
     city: s(r.city), address: s(r.address), phone: s(r.phone), email: s(r.email), logo: orNull(r.logo),
     birthday: r.birthday as BirthdayConfig, createdAt: iso(r.created_at), status: r.status as Studio['status'],
     dpa: r.dpa_version ? { version: s(r.dpa_version), acceptedAt: iso(r.dpa_accepted_at), acceptedBy: s(r.dpa_accepted_by) } : null,
-    closedAt: isoOrNull(r.closed_at),
+    textsApproved: orNull(r.texts_approved), closedAt: isoOrNull(r.closed_at), adultsOnly: r.adults_only === true,
   };
 }
 
@@ -44,12 +44,14 @@ function toAccess(r: Row): AccessRecord {
   };
 }
 
-function toUser(r: Row): StudioUser {
+function toAnaxUser(r: Row): AnaxUser {
   return {
-    id: s(r.id), studioId: s(r.studio_id), email: s(r.email), name: s(r.name), role: r.role as Role,
-    salt: s(r.salt), passwordHash: s(r.password_hash), active: r.active === true, createdAt: iso(r.created_at),
+    id: s(r.id), email: s(r.email), name: s(r.name), salt: s(r.salt), passwordHash: s(r.password_hash), passwordUntil: isoOrNull(r.password_until),
+    active: r.active === true, createdAt: iso(r.created_at),
   };
 }
+
+const toUser = (r: Row): StudioUser => ({ ...toAnaxUser(r), studioId: s(r.studio_id), role: r.role as Role });
 
 function toClient(r: Row): Client {
   return {
@@ -156,14 +158,15 @@ export class PgStore implements Store {
   async saveStudio(st: Studio): Promise<void> {
     await this.db.query(
       `INSERT INTO studios (id, slug, name, color, services, artists, city, address, cif, phone, email, logo, birthday, created_at,
-         status, dpa_version, dpa_accepted_at, dpa_accepted_by, closed_at, legal_name, authorization_no, artist_services)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+         status, dpa_version, dpa_accepted_at, dpa_accepted_by, closed_at, legal_name, authorization_no, artist_services, adults_only, texts_approved)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
        ON CONFLICT (id) DO UPDATE SET slug = $2, name = $3, color = $4, services = $5, artists = $6, city = $7, address = $8,
          cif = $9, phone = $10, email = $11, logo = $12, birthday = $13, status = $15, dpa_version = $16,
-         dpa_accepted_at = $17, dpa_accepted_by = $18, closed_at = $19, legal_name = $20, authorization_no = $21, artist_services = $22`,
+         dpa_accepted_at = $17, dpa_accepted_by = $18, closed_at = $19, legal_name = $20, authorization_no = $21, artist_services = $22,
+         adults_only = $23, texts_approved = $24`,
       [st.id, st.slug, st.name, st.color, st.services, st.artists, st.city, st.address, st.cif, st.phone, st.email,
         st.logo, json(st.birthday), st.createdAt, st.status, st.dpa?.version ?? null, st.dpa?.acceptedAt ?? null,
-        st.dpa?.acceptedBy ?? null, st.closedAt, st.legalName, st.authorization, json(st.artistServices)],
+        st.dpa?.acceptedBy ?? null, st.closedAt, st.legalName, st.authorization, json(st.artistServices), st.adultsOnly, st.textsApproved],
     );
   }
 
@@ -201,12 +204,36 @@ export class PgStore implements Store {
   }
   async saveUser(u: StudioUser): Promise<void> {
     await this.db.query(
-      `INSERT INTO studio_users (id, studio_id, email, name, role, salt, password_hash, active, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-       ON CONFLICT (id) DO UPDATE SET email = $3, name = $4, role = $5, salt = $6, password_hash = $7, active = $8
+      `INSERT INTO studio_users (id, studio_id, email, name, role, salt, password_hash, active, created_at, password_until)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       ON CONFLICT (id) DO UPDATE SET email = $3, name = $4, role = $5, salt = $6, password_hash = $7, active = $8, password_until = $10
        WHERE studio_users.studio_id = $2`,
-      [u.id, u.studioId, u.email.trim().toLowerCase(), u.name, u.role, u.salt, u.passwordHash, u.active, u.createdAt],
+      [u.id, u.studioId, u.email.trim().toLowerCase(), u.name, u.role, u.salt, u.passwordHash, u.active, u.createdAt, u.passwordUntil],
     );
+  }
+
+  // ── Personas de ANAX ──────────────────────────────────────────────────────
+  async anaxUserByEmail(email: string): Promise<AnaxUser | null> {
+    return this.one(toAnaxUser, 'SELECT * FROM anax_users WHERE lower(email) = lower($1)', [email.trim()]);
+  }
+  async anaxUserById(id: string): Promise<AnaxUser | null> {
+    return this.one(toAnaxUser, 'SELECT * FROM anax_users WHERE id = $1', [id]);
+  }
+  async anaxUsers(): Promise<AnaxUser[]> {
+    return this.many(toAnaxUser, 'SELECT * FROM anax_users ORDER BY created_at', []);
+  }
+  async saveAnaxUser(u: AnaxUser): Promise<void> {
+    await this.db.query(
+      `INSERT INTO anax_users (id, email, name, salt, password_hash, password_until, active, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       ON CONFLICT (id) DO UPDATE SET email = $2, name = $3, salt = $4, password_hash = $5, password_until = $6, active = $7`,
+      [u.id, u.email.trim().toLowerCase(), u.name, u.salt, u.passwordHash, u.passwordUntil, u.active, u.createdAt]);
+  }
+  async logAnax(e: { studioId: string; userId: string; action: AnaxAction; ip: string | null }): Promise<void> {
+    await this.db.query('INSERT INTO anax_log (studio_id, user_id, action, ip, at) VALUES ($1,$2,$3,$4,$5)', [e.studioId, e.userId, e.action, e.ip, new Date().toISOString()]);
+  }
+  async anaxLogOf(studioId: string): Promise<AnaxRecord[]> {
+    return this.many((r) => ({ action: r.action as AnaxAction, userName: s(r.user_name), at: iso(r.at) }),
+      'SELECT l.action, l.at, u.name AS user_name FROM anax_log l JOIN anax_users u ON u.id = l.user_id WHERE l.studio_id = $1 ORDER BY l.at DESC, l.id DESC LIMIT 50', [studioId]);
   }
 
   // ── Clientes ──────────────────────────────────────────────────────────────
@@ -598,7 +625,7 @@ export class PgStore implements Store {
     await this.db.query('SELECT 1');
   }
   async reset(): Promise<void> {
-    await this.db.exec('TRUNCATE studios, job_runs CASCADE');
+    await this.db.exec('TRUNCATE studios, job_runs, anax_users CASCADE');
   }
 }
 

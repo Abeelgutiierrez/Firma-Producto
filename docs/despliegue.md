@@ -1,6 +1,6 @@
 # Despliegue en Easypanel (AF-28)
 
-Cada negocio tiene lo suyo: **su proyecto de Easypanel, su base, sus claves y su rama** (`estudio/<negocio>`, bifurcada de `main`). La demo va en otro proyecto.
+**Un solo servidor para todos los negocios**, desplegado desde `main`: un proyecto de Easypanel, una base y unas claves. La demo va en otro proyecto. Un negocio solo tiene servidor propio si necesita textos o servicios distintos ([negocio/LEEME.md](../negocio/LEEME.md)).
 
 La app se despliega con el `Dockerfile` del repositorio y necesita una base Postgres. Las migraciones se aplican solas al arrancar.
 
@@ -29,7 +29,7 @@ Guarda cada una en el gestor de contraseñas, en entradas separadas, **antes** d
 
 **+ Service → App**, nombre `firma`.
 
-1. **Source → GitHub:** este repositorio, la rama del negocio, ruta `/`. Con el repositorio privado, Easypanel necesita un token de GitHub de solo lectura.
+1. **Source → GitHub:** este repositorio, la rama `main`, ruta `/`. Con el repositorio privado, Easypanel necesita un token de GitHub de solo lectura.
 2. **Build → Dockerfile**, archivo `Dockerfile`.
 3. **Storage → Add Volume:** ruta `/app/data`. Ahí quedan las copias de los últimos días. Tiene que ser *Volume*, no *Bind*.
 4. **Environment:** lo del cuadro siguiente. No definas `NODE_ENV`, `PORT` ni `DATA_DIR`: vienen en la imagen.
@@ -78,11 +78,17 @@ node dist/scripts/sello.js probar         # pide un sello de prueba
 node dist/scripts/alerta.js prueba        # manda un aviso de prueba
 ```
 
-Después, el alta del estudio ([estudios.md](estudios.md)) y una firma de prueba.
+Después, crea tu cuenta de ANAX. Con ella das de alta a cada negocio en `/anax` ([estudios.md](estudios.md)):
+
+```sh
+node dist/scripts/anax.js alta --nombre "Nombre Apellido" --correo nombre@dominio.com
+```
+
+Para acabar, una firma de prueba.
 
 ## Actualizar
 
-1. Mejoras de la plantilla: `git merge main` en la rama del negocio, con el CI en verde ([negocio/LEEME.md](../negocio/LEEME.md)).
+1. Fusiona en `main`, con el CI en verde. La mejora llega a todos los negocios a la vez.
 2. **Deploy.** Si la versión cambia la estructura de la base, la app hace antes una copia de seguridad. Si esa copia falla, no toca nada y no arranca.
 3. Mira los registros y `/health`.
 
@@ -90,7 +96,7 @@ Basta **una** instancia. Si en un despliegue coinciden dos, no se pisan: una mig
 
 ### De una versión anterior a la 1.0
 
-La 1.0 añade tres migraciones. La `013` reorganiza lo guardado y no se puede deshacer; la `014` solo añade qué servicios hace cada profesional, y la `015`, el correo de prueba.
+La 1.0 añade cuatro migraciones. La `013` reorganiza lo guardado y no se puede deshacer; la `014` solo añade qué servicios hace cada profesional, la `015`, el correo de prueba, y la `016`, el área de ANAX.
 
 Si Easypanel despliega `main` solo, desactívalo antes de fusionar: estos pasos van primero.
 
@@ -99,6 +105,7 @@ Si Easypanel despliega `main` solo, desactívalo antes de fusionar: estos pasos 
 3. Despliega. En los registros tienen que salir «Copia de seguridad antes de actualizar la base» y «Migraciones aplicadas».
 4. Entra, abre un consentimiento antiguo y pulsa «Comprobar que no se ha cambiado». En lo firmado antes de la 1.0, la copia exacta «no consta»: entonces no se guardaba.
 5. En «Ajustes», revisa titular, NIF, autorización sanitaria, servicios activos y qué hace cada profesional: son datos nuevos. Hasta que lo marques, todos salen en todos los servicios.
+6. Crea tu cuenta de ANAX (`node dist/scripts/anax.js alta …`). En `/anax` salen los estudios que ya había, cada uno con lo que le falta.
 
 ## Volver atrás
 
@@ -132,8 +139,9 @@ La app se niega a arrancar fuera del modo demo si encuentra en la base los estud
 | ☐ | Avisos probados y vigilancia externa de `/health` | Alejandro |
 | ☐ | Autoridad de sellado decidida y `sello.js probar` en verde | Abel |
 | ☐ | Datos de ANAX en `OPERATOR_*` | Abel |
-| ☐ | Textos revisados, o aprobados por el estudio y ANAX, y anotados en `textsReview` ([negocio/LEEME.md](../negocio/LEEME.md#5-visto-bueno-a-los-textos)); plazos (`RETENTION`) y contrato de encargado, también | Asesor, o estudio y ANAX |
-| ☐ | Contrato firmado y anotado en el alta | Estudio y ANAX |
+| ☐ | Textos revisados por un asesor o aprobados por ANAX, y anotados en `textsReview` ([negocio/LEEME.md](../negocio/LEEME.md#5-visto-bueno-a-los-textos)); plazos (`RETENTION`) y contrato de encargado, también | Asesor o ANAX |
+| ☐ | Cuenta de ANAX creada, y con su contraseña propia | Abel |
+| ☐ | De cada negocio: contrato y aprobación de los textos firmados, y registrados en `/anax` | Estudio y ANAX |
 | ☐ | Titular, NIF, autorización sanitaria, equipo y servicios completos en «Ajustes» | Estudio |
 | ☐ | Si ofrece láser, resuelto quién puede hacerlo ([laser.md](laser.md)) | Estudio |
 | ☐ | Una cuenta por persona, bloqueo de pantalla en móviles y tableta, y todos saben usar el panel | Estudio |

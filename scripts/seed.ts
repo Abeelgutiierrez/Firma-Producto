@@ -13,13 +13,13 @@ import { applyChange } from '../src/domain/changes.js';
 import { createConsent } from '../src/domain/consents.js';
 import type { Deps } from '../src/domain/consents.js';
 import { sendDocuments } from '../src/domain/copy.js';
-import { DEMO_ID, isDemoStudio } from '../src/domain/demo.js';
+import { DEMO_ANAX, DEMO_ID, isDemoStudio } from '../src/domain/demo.js';
 import { SimulatedMailer } from '../src/domain/mailer.js';
 import { completeReview, postpone, reviewPlan } from '../src/domain/review.js';
 import { DEFAULT_BIRTHDAY } from '../src/domain/studios.js';
 import { artistsFor } from '../src/domain/texts.js';
 import type { Actor, Consent, ConsentStatus, Signature, Studio } from '../src/domain/types.js';
-import { newUser } from '../src/domain/users.js';
+import { newAnaxUser, newUser } from '../src/domain/users.js';
 import { id, madridDate, todayIso } from '../src/domain/util.js';
 import { draftFor, recordSession } from '../src/domain/work.js';
 import { activeProfile } from '../src/profile/active.js';
@@ -59,7 +59,7 @@ export function demoStudio(input: StudioInput): Studio {
   return {
     id: id(DEMO_ID), artistServices: {}, ...input, logo: null,
     birthday: { ...DEFAULT_BIRTHDAY }, createdAt: new Date().toISOString(),
-    status: 'activo', dpa: null, closedAt: null,
+    status: 'activo', dpa: null, textsApproved: null, closedAt: null, adultsOnly: false,
   };
 }
 
@@ -288,6 +288,7 @@ export async function seed(deps: SeedDeps, password = demoPassword()): Promise<s
   await store.reset();
   let n = 0;
   const totals = { clients: 0, consents: 0 };
+  if (!profile.singleStudio) await store.saveAnaxUser(newAnaxUser({ email: DEMO_ANAX, name: 'Equipo ANAX', password, until: null }));
   const studios = demoStudios(profile);
   for (const [i, studio] of studios.entries()) {
     await store.saveStudio(studio);
@@ -302,7 +303,7 @@ export async function seed(deps: SeedDeps, password = demoPassword()): Promise<s
     totals.consents += (await store.consentsOf(studio.id)).length;
   }
   console.log(`  Demo cargada: ${studios.length} estudio(s), ${totals.clients} clientes, ${totals.consents} consentimientos.`);
-  console.log(`  Cuentas de la demo: ${(await demoEmails(store)).join(', ')} · contraseña: ${password}`);
+  console.log(`  Cuentas de la demo: ${[...await demoEmails(store), ...(await store.anaxUsers()).map((u) => `${u.email} (en /anax)`)].join(', ')} · contraseña: ${password}`);
   return password;
 }
 

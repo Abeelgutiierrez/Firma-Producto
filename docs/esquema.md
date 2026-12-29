@@ -14,6 +14,8 @@ En desarrollo y en las pruebas se usa PGlite (Postgres en WebAssembly) con las m
 | `studios` | Marca, datos legales (`legal_name`, `cif`, `authorization_no`, dirección), servicios activos, equipo y qué hace cada uno (`artist_services`; quien no aparece los hace todos), promociones de cumpleaños, estado y contrato de encargado | `id`; `slug` único |
 | `studio_users` | Quién entra al panel, con su rol | `id`; correo único en todo el sistema |
 | `sessions` | Sesiones abiertas. Solo el SHA-256 del identificador | `id_hash` |
+| `anax_users`, `anax_sessions` | Equipo de ANAX que entra en `/anax`, y sus sesiones. No son de ningún estudio | `id`; `id_hash` |
+| `anax_log` | Qué ha hecho ANAX con cada estudio: `alta`, `acceso`, `contrato` | `id` |
 | `password_resets` | Enlaces para crear o recuperar la contraseña. Solo el SHA-256 del token | `token_hash` |
 
 ### Las personas y lo que firman

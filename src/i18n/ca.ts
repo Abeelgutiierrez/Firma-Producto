@@ -103,6 +103,7 @@ export const ca: Dict = {
     documentDni: 'La lletra no correspon a aquest número. Revisa’l o tria «Passaport o un altre»',
     documentOther: 'Escriu el número del document, sense espais',
     birthDate: 'Escriu una data que existeixi, per exemple 14 3 1990',
+    adultsOnly: 'Aquí només atenem majors de 18 anys',
     minAge: (service, age) => `${service}: només a partir de ${age} anys`,
     phone: 'Escriu un telèfon amb almenys 9 xifres',
     email: 'Revisa el correu: ha de ser com nom@domini.com',

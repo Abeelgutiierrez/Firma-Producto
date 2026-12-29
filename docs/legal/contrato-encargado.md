@@ -95,7 +95,8 @@ Las que el programa aplica en su versión 1.0. Cada una tiene pruebas automátic
 | --- | --- |
 | Que alguien lea los datos en el servidor | Cifrado AES-256-GCM de la salud, la copia de lo firmado, los hechos, los datos de cada sesión y los PDF. La clave no está en la base de datos. Conexión cifrada (HTTPS) siempre |
 | Que alguien entre en el panel | Una cuenta por persona, contraseña de 10 caracteres o más guardada con *scrypt*, bloqueo tras 5 fallos, sesiones de 12 horas y permisos distintos para dueño y empleado |
-| Que un estudio vea datos de otro | Todas las consultas filtran por estudio, comprobado con pruebas |
+| Que un estudio vea datos de otro | Todos usan la misma web, y cada consulta filtra por estudio, comprobado con pruebas |
+| Que ANAX entre en los datos sin que se sepa | Su área no enseña datos de clientes. Puede dar una contraseña nueva al dueño si la pide: queda anotado y el dueño lo ve en su registro de accesos |
 | Que se cambie lo firmado | Huella SHA-256, historial encadenado, base que rechaza cambios y borrados, y sello de tiempo de una autoridad externa |
 | Que no se sepa quién ha visto qué | Registro de accesos que no se puede modificar, a la vista del dueño |
 | Que se pierdan los datos | Copia diaria cifrada con otra clave, fuera del servidor, que se comprueba al hacerla, y restauración ensayada |
@@ -123,7 +124,7 @@ La autoridad de sellado de tiempo no es subencargada: solo recibe una huella de 
 
 1. Se rellenan los corchetes y los anexos en una copia **fuera del repositorio**.
 2. Lo firman las dos partes, con certificado digital (AutoFirma) o a mano. Cada una guarda su ejemplar.
-3. ANAX lo registra en la app, y solo entonces se abre el formulario del estudio:
+3. ANAX lo registra en la ficha del estudio, en `/anax`, y solo entonces se abre su formulario. También se puede con un comando:
    ```sh
    npm run estudio -- activar --slug <estudio> --contrato-version DPA-2027-01 --aceptado-por "Nombre Apellido" --fecha AAAA-MM-DD
    ```

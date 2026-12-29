@@ -101,6 +101,7 @@ export const es = {
     documentDni: 'La letra no corresponde a ese número. Revísalo o elige «Pasaporte u otro»',
     documentOther: 'Escribe el número del documento, sin espacios',
     birthDate: 'Escribe una fecha que exista, por ejemplo 14 3 1990',
+    adultsOnly: 'Aquí solo atendemos a mayores de 18 años',
     minAge: (service: string, age: number): string => `${service}: solo a partir de ${age} años`,
     phone: 'Escribe un teléfono con al menos 9 cifras',
     email: 'Revisa el correo: tiene que ser como nombre@dominio.com',

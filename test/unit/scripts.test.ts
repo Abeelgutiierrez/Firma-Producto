@@ -96,3 +96,19 @@ describe('npm run listo y npm run correo', () => {
     assert.ok(usage.code === 1 && usage.out.includes('Uso: npm run correo'));
   });
 });
+
+describe('npm run anax', () => {
+  it('crea la primera cuenta, da otra contraseña y la retira', async () => {
+    const env = { DATA_DIR: path.join(dir, 'anax') };
+    const made = await run('anax', ['alta', '--nombre', 'Persona Ficticia', '--correo', 'Persona@Anax.example'], env);
+    assert.equal(made.code, 0, made.out);
+    const password = /provisional: (\S+)/.exec(made.out)?.[1];
+    assert.match(password ?? '', /^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/);
+    assert.match((await run('anax', ['alta', '--nombre', 'X', '--correo', 'persona@anax.example'], env)).out, /Ya hay una cuenta/);
+    const next = await run('anax', ['contrasena', '--correo', 'persona@anax.example'], env);
+    assert.ok(next.code === 0 && !next.out.includes(password ?? '-'));
+    assert.equal((await run('anax', ['baja', '--correo', 'persona@anax.example'], env)).code, 0);
+    assert.match((await run('anax', ['lista'], env)).out, /persona@anax\.example +de baja/);
+    assert.equal((await run('anax', ['otra'], env)).code, 1);
+  });
+});

@@ -7,7 +7,7 @@
 | --- | --- | --- | --- |
 | Textos del consentimiento, por servicio e idioma | Lo que lee y firma cada persona | Cada negocio | Borrador. Se generan con `npm run negocio -- textos` |
 | Avisos de privacidad y legal | Las páginas `/privacidad` y `/aviso-legal` | Cada negocio y ANAX | Borrador, publicado en la app con su fecha |
-| [Aprobación de los textos](aprobacion-textos.md) | Dejar escrito quién los da por buenos si no los revisa un asesor | Los dos lo firman | Listo para rellenar |
+| [Aprobación de los textos](aprobacion-textos.md) | Que cada estudio ha leído los textos comunes y los da por buenos, y si los ha revisado un asesor | Los dos lo firman | Listo para rellenar |
 | [Contrato de encargado](contrato-encargado.md) | Lo que ANAX puede hacer con los datos del estudio (RGPD, art. 28) | Los dos lo firman | Borrador `DPA-2027-01` |
 | [Registro de actividades](registro-tratamientos.md) | Qué datos se tratan, para qué y cuánto tiempo (RGPD, art. 30) | Uno el estudio y otro ANAX | Borrador |
 | [Evaluación de impacto](evaluacion-impacto.md) | Riesgos para las personas y cómo se reducen (RGPD, art. 35) | El estudio, con ayuda de ANAX | Borrador |
