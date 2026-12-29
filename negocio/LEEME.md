@@ -27,7 +27,7 @@ git switch -c estudio/nombre-del-negocio
 ### 2. Rellenar `perfil.ts`
 
 - **`id`**: nombre corto, sin espacios. Sale en la versión de los textos firmados: no se cambia después.
-- **`brand.name`** y **`brand.welcome`**: el nombre y la frase de la portada. Un `\n` en el titular lo parte justo ahí.
+- **`brand.name`** y **`brand.welcome`**: el nombre y la frase de la portada. El resto de la portada (papeles, móvil y pasos) está en `src/views/landing.ts`. Un `\n` en el titular lo parte justo ahí.
 - **`brand.logo`** (`.svg` o `.png`, para la web) y **`brand.logoImage`** (`.png` o `.jpg`, para el PDF y los correos, que no admiten SVG). Sin logo se escribe el nombre.
 - **`brand.theme`**: el aspecto es siempre el de ANAX, y cada negocio pone sus detalles encima. Normalmente basta con uno o dos colores:
   ```ts
