@@ -96,7 +96,7 @@ export function mailPage(_ctx: PanelContext, m: Mail): PanelView {
 
 /** Datos que salen en los documentos y todavía faltan. */
 export function studioGaps(s: Studio): string[] {
-  const needed: Array<[string, string]> = [['NIF', s.cif], ['número de autorización', s.authorization], ['dirección', s.address], ['población', s.city], ['correo de contacto', s.email]];
+  const needed: Array<[string, string]> = [['titular', s.legalName], ['NIF', s.cif], ['número de autorización', s.authorization], ['dirección', s.address], ['población', s.city], ['correo de contacto', s.email]];
   return needed.filter(([, v]) => !v).map(([k]) => k);
 }
 
