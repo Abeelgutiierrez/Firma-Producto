@@ -1,5 +1,5 @@
 // Consentimientos en el panel: lista, ficha completa, comprobación previa y registro de la sesión.
-import { artistsFor, serviceLabel, serviceOf } from '../domain/texts.js';
+import { artistsFor, serviceLabel, serviceOf, workAnswers } from '../domain/texts.js';
 import type { TextSection } from '../domain/texts.js';
 import { isBlocked, isBlockedConsent } from '../domain/blocking.js';
 import { bodyHtml } from '../domain/body.js';
@@ -17,6 +17,7 @@ import type { IntegrityReport } from '../domain/verify.js';
 import { REGISTRATION_FORMAT, REGISTRATION_NOTICE } from '../domain/work.js';
 import type { SessionDraft } from '../domain/work.js';
 import { PRODUCT_COLUMNS, tr } from '../profile/types.js';
+import type { BusinessProfile } from '../profile/types.js';
 import type { Page } from '../storage/store.js';
 import { checkbox, errorLine, field, input, refText, select, STATUS_LABELS, statusLine, stroke, textarea } from './layout.js';
 import { consentTable, facts, fullName, pager, plural, productDetail, searchBox, value, when } from './panel.js';
@@ -155,12 +156,12 @@ ${stamp}${send}
 ${can(user, 'datos') ? `<p><a class="btn line" href="${at}/expediente">Descargar el expediente</a></p><p class="help">Todo lo que hay de este consentimiento en un ZIP, para una inspección o una reclamación.</p>` : ''}</section>`;
 }
 
-export function sessionFacts(w: WorkSession): string {
+function sessionFacts(profile: BusinessProfile, service: string, w: WorkSession): string {
   const products = w.products.length ? `<ul class="lots">${w.products.map((p) => `<li><b>${esc([p.brand, p.name].filter(Boolean).join(' '))}</b><small>${productDetail(p)}</small></li>`).join('')}</ul>` : '';
-  return `${products}${facts([...w.fields.map((f) => [f.pregunta, f.respuesta] as [string, string]), ['Observaciones', w.notes]])}`;
+  return `${products}${facts([...workAnswers(profile, service, w.fields).map((f) => [f.label, f.answer] as [string, string]), ['Observaciones', w.notes]])}`;
 }
 
-function sessions(d: ConsentDetail): string {
+function sessions({ profile }: PanelContext, d: ConsentDetail): string {
   if (!d.sessions.length) return '';
   const numbers = [...new Set(d.sessions.map((s) => s.session))];
   return `<section><h2>${numbers.length > 1 ? 'Sesiones' : 'Sesión'}</h2>${numbers.map((n) => {
@@ -168,7 +169,7 @@ function sessions(d: ConsentDetail): string {
     const w = versions.at(-1);
     if (!w) return '';
     return `<article class="session"><div class="session-head"><h3>${numbers.length > 1 ? `Sesión ${n}, ` : ''}${esc(fmtDate(w.date))}, por ${esc(w.applicator)}</h3>
-${isBlockedConsent(d.consent, d.client) ? '' : `<a href="/panel/consentimientos/${esc(d.consent.id)}/sesion?n=${n}">Corregir</a>`}</div>${sessionFacts(w)}
+${isBlockedConsent(d.consent, d.client) ? '' : `<a href="/panel/consentimientos/${esc(d.consent.id)}/sesion?n=${n}">Corregir</a>`}</div>${sessionFacts(profile, d.consent.service, w)}
 ${versions.length > 1 ? `<p class="help">Corregida. Se conservan las ${versions.length} versiones.</p>` : ''}</article>`;
   }).join('')}</section>`;
 }
@@ -242,7 +243,7 @@ ${journey(ctx, c, d.events)}
 ${d.verify ? verification(d.verify) : ''}
 ${failed && failed === d.mails[0] ? `<p class="notice bad">El último correo a ${esc(failed.to)} no ha salido. Revisa la dirección en su ficha y vuelve a enviarlo.</p>` : ''}
 <div class="columns"><div>
-${sessions(d)}
+${sessions(ctx, d)}
 ${record ? signed(record) : '<p class="notice bad">No se puede leer la copia de lo firmado. Usa «Comprobar que no se ha cambiado» y avisa a ANAX.</p>'}
 </div><aside>
 ${documents(ctx, d)}

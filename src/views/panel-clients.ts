@@ -3,7 +3,7 @@ import { isBlocked, isBlockedConsent } from '../domain/blocking.js';
 import { LEGAL_MONTHS } from '../domain/clients.js';
 import type { ErasePlan } from '../domain/clients.js';
 import { letterhead, studioRecord } from '../domain/record.js';
-import { serviceLabel, serviceOf } from '../domain/texts.js';
+import { serviceLabel, serviceOf, workAnswers } from '../domain/texts.js';
 import type { AccessRecord, Client, Consent, ConsentEvent, Mail, MarketingSource, Studio } from '../domain/types.js';
 import { can } from '../domain/users.js';
 import { ageOn, daysToBirthday, esc, fmtDate, fmtDateTime, fmtLongDate } from '../domain/util.js';
@@ -131,7 +131,7 @@ export function registerPage({ profile, user, studio }: PanelContext, d: Registe
   const rows = d.page.rows.map((r) => {
     const service = serviceOf(profile, r.service);
     const materials = r.products.length ? `<ul class="plain">${r.products.map((p) => `<li>${esc([p.brand, p.name].filter(Boolean).join(' '))}<small>${productDetail(p)}</small></li>`).join('')}</ul>`
-      : r.fields.filter((f) => f.respuesta).map((f) => `${esc(f.pregunta)}: ${esc(f.respuesta)}`).join('<br>') || (service?.work.products?.required ? 'Sin anotar' : '');
+      : workAnswers(profile, r.service, r.fields).filter((f) => f.answer).map((f) => `${esc(f.label)}: ${esc(f.answer)}`).join('<br>') || (service?.work.products?.required ? 'Sin anotar' : '');
     return `<tr><td>${esc(fmtDate(r.date))}</td><td><a href="/panel/consentimientos/${esc(r.consentId)}">${esc(r.signerName)}</a><small>${esc(r.signerDocument)}</small></td>
 <td>${esc(serviceLabel(profile, r.service))}<small>Sesión ${r.session}${r.version > 1 ? ', corregida' : ''}</small></td><td data-label="Aplicador">${esc(r.applicator)}</td><td>${materials}</td></tr>`;
   }).join('');

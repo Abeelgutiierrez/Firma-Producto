@@ -7,6 +7,7 @@ import { copyLinkExpired, createLink, hashCopyToken } from '../../src/domain/cop
 import { hashOf } from '../../src/domain/record.js';
 import { reviewPlan } from '../../src/domain/review.js';
 import type { Client, Consent, Studio } from '../../src/domain/types.js';
+import { todayIso } from '../../src/domain/util.js';
 import { verifyConsent } from '../../src/domain/verify.js';
 import { accept, birthIn, clientOf, current, fakeDni, review, sign, testDeps, testStudio, work, yesTo } from '../helpers.js';
 import type { Body, TestDeps } from '../helpers.js';
@@ -29,7 +30,7 @@ const monthsAgo = (n: number, days = 0): Date => {
 /** Firma, se comprueba y se hace la sesión en ese momento. */
 async function done(over: Body = {}, now = new Date()): Promise<Consent> {
   const { consent } = await sign(deps, studio, over, { now });
-  return work(deps, studio, await review(deps, consent, {}, now), { date: now.toISOString().slice(0, 10) }, { now });
+  return work(deps, studio, await review(deps, consent, {}, now), { date: todayIso(now) }, { now });
 }
 const card = (c: Client, over: Body = {}): Body => ({ firstName: c.firstName, lastName: c.lastName, dni: c.dni, birthDate: c.birthDate, phone: c.phone, email: c.email, address: c.address, ...over });
 
@@ -109,7 +110,7 @@ describe('borrar los datos (RGPD, art. 17, y LOPDGDD, art. 32)', () => {
     assert.deepEqual(await erasePlan(deps, client, null), { action: 'suprimir' });
     assert.equal((await erasePlan(deps, client, 60)).action, 'bloquear');
     // Se corrige hoy la sesión: los datos de los productos son de hoy, y vuelve a contar.
-    await work(deps, studio, consent, { date: signed.toISOString().slice(0, 10), reason: 'Falta un dato' }, { session: 1 });
+    await work(deps, studio, consent, { date: todayIso(signed), reason: 'Falta un dato' }, { session: 1 });
     assert.equal((await erasePlan(deps, client, null)).action, 'bloquear');
   });
 

@@ -15,7 +15,7 @@ import { reference } from '../domain/record.js';
 import type { SignedRecord } from '../domain/record.js';
 import { completeReview, postpone, reviewPlan } from '../domain/review.js';
 import { updateBirthday, updateStudio } from '../domain/settings.js';
-import { offeredServices, serviceLabel } from '../domain/texts.js';
+import { offeredServices, serviceLabel, workAnswers } from '../domain/texts.js';
 import { CONSENT_STATUSES, STATUS_GROUPS } from '../domain/types.js';
 import type { AccessAction, Actor, Client, Consent, ConsentStatus, StatusGroup, Studio, StudioUser, WorkSession } from '../domain/types.js';
 import { unsubscribe } from '../domain/unsubscribe.js';
@@ -355,7 +355,7 @@ async function registerCsv(kit: Kit, c: PanelCall): Promise<void> {
     const p = await kit.store.register(c.studio.id, { ...filter, page, size: 500 });
     for (const w of p.rows) {
       const start = [fmtDate(w.date), w.signerName, w.signerDocument, serviceLabel(kit.profile, w.service), w.session, w.version, w.applicator];
-      const end = [w.fields.filter((f) => f.respuesta).map((f) => `${f.pregunta}: ${f.respuesta}`).join(' / '), w.notes, reference(w.consentId)];
+      const end = [workAnswers(kit.profile, w.service, w.fields).filter((f) => f.answer).map((f) => `${f.label}: ${f.answer}`).join(' / '), w.notes, reference(w.consentId)];
       const products = w.products.length ? w.products : [{ brand: '', name: '', lot: '', expiry: '', registration: '' }];
       for (const x of products) rows.push([...start, x.brand, x.name, x.lot, fmtDate(x.expiry) || x.expiry, x.registration, ...end]);
     }

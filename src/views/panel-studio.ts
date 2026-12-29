@@ -85,7 +85,7 @@ export function mailPage(_ctx: PanelContext, m: Mail): PanelView {
   return {
     title: MAIL_KINDS[m.kind], sub: fmtDateTime(m.createdAt), actions: '<a class="btn line" href="/panel/correos">Todos los correos</a>',
     content: `${facts([['Para', m.to], ['Asunto', m.subject], ['Código', m.code && `${m.code}, hasta el ${fmtDate(m.validUntil)}`], ['Enlace hasta', !m.code && m.validUntil ? fmtDate(m.validUntil) : ''], ['Estado', { html: mailStatus(m) }], ['Motivo', m.error]])}
-<iframe class="mail" sandbox="" srcdoc="${esc(m.html)}" title="El correo"></iframe>`,
+<iframe class="mail" sandbox="allow-same-origin" srcdoc="${esc(m.html)}" title="El correo"></iframe>`,
   };
 }
 

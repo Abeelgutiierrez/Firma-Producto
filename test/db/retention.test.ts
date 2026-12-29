@@ -4,6 +4,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { applyChange } from '../../src/domain/changes.js';
 import { eraseClient, LEGAL_MONTHS } from '../../src/domain/clients.js';
 import type { Consent } from '../../src/domain/types.js';
+import { todayIso } from '../../src/domain/util.js';
 import { cutoff, NO_RETENTION, parseRetention, purgeExpired, purgeHistory, runRetentionJob } from '../../src/storage/retention.js';
 import { ACTOR, clientOf, fakeDni, review, sign, testDeps, testStudio, work } from '../helpers.js';
 
@@ -14,7 +15,7 @@ const studioB = testStudio({ id: 'st_ret_b', slug: 'retencion-b' });
 const NOW = new Date('2032-03-01T10:00:00Z');
 const DAY = 86400000;
 const yearsAgo = (y: number, extraDays = 0): Date => new Date(Date.UTC(2032 - y, 2, 1, 10) - extraDays * DAY);
-const day = (d: Date): string => d.toISOString().slice(0, 10);
+const day = (d: Date): string => todayIso(d);
 const POLICY = parseRetention('consentimientos=60,clientes=36,correos=24,accesos=24');
 
 const signAt = async (at: Date, dni = 11111111, studio = studioA): Promise<Consent> =>

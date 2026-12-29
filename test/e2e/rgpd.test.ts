@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import type { Client, Consent } from '../../src/domain/types.js';
+import { todayIso } from '../../src/domain/util.js';
 import type { LogEntry } from '../../src/ops/log.js';
 import { accept, clientOf, current, fakeDni, review, reviewBody, sign, validBody, work, yesTo } from '../helpers.js';
 import type { Body } from '../helpers.js';
@@ -27,7 +28,7 @@ const at = (c: Consent): string => `/panel/consentimientos/${c.id}`;
 const card = (c: Client | Consent): string => `/panel/clientes/${'clientId' in c ? c.clientId : c.id}`;
 async function visit(over: Body = {}, now = new Date()): Promise<Consent> {
   const { consent } = await sign(app.deps, app.studio, { document: fakeDni(++n), ...over }, { now });
-  return work(app.deps, app.studio, await review(app.deps, consent, {}, now), { date: now.toISOString().slice(0, 10) }, { now });
+  return work(app.deps, app.studio, await review(app.deps, consent, {}, now), { date: todayIso(now) }, { now });
 }
 const ago = (months: number): Date => { const d = new Date(); d.setUTCMonth(d.getUTCMonth() - months); return d; };
 const actions = async (target: string): Promise<string[]> => (await app.deps.store.accessLogFor(app.studio.id, target)).map((e) => e.action);

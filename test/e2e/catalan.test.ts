@@ -5,7 +5,7 @@ import { after, before, describe, it } from 'node:test';
 import { unsubscribeToken } from '../../src/domain/unsubscribe.js';
 import type { Consent } from '../../src/domain/types.js';
 import { dict } from '../../src/i18n/index.js';
-import { accept, current, fakeDni, minorBody, reviewBody, sessionBody, validBody } from '../helpers.js';
+import { accept, current, fakeDni, minorBody, review, reviewBody, sessionBody, sign, validBody, work } from '../helpers.js';
 import { pdfText } from '../pdf.js';
 import { birthForm, startApp } from '../server.js';
 import type { FormData, TestApp } from '../server.js';
@@ -125,6 +125,17 @@ describe('en catalán, de principio a fin', () => {
     const minor = await app.sign(minorBody(16, { relation: 'Mare' }, { lang: 'ca', document: fakeDni(5) }));
     const signed = await app.deps.store.signedRecord(await current(app.deps, { id: minor.id } as Consent));
     assert.equal(signed?.record.representante?.relacion, 'Mare');
+  });
+
+  it('en el panel, lo anotado en la sesión sale en castellano aunque el justificante vaya en catalán', async () => {
+    const { consent } = await sign(app.deps, app.studio, { lang: 'ca', service: 'laser', document: fakeDni(6) });
+    const done = await work(app.deps, app.studio, await review(app.deps, consent), { f_modo: 'suave' });
+    await app.login('dueño');
+    for (const path of [`/panel/consentimientos/${done.id}`, '/panel/registro', '/panel/registro.csv']) {
+      const page = await app.text(path);
+      assert.ok(page.includes('Aparato') && page.includes('Suave'), path);
+      assert.ok(!page.includes('Aparell') && !page.includes('Suau'), path);
+    }
   });
 
   it('un enlace que no vale lo dice en el idioma del móvil', async () => {
