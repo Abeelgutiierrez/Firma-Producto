@@ -10,11 +10,11 @@ Cada firma guarda la copia exacta de lo que se leyó, su huella, el PDF, un hist
 
 > **Versión 1.0.** Antes de usarla con datos reales, completa la [lista de puesta en marcha](docs/despliegue.md#antes-de-usar-datos-reales): textos revisados por el asesor, contrato de encargado, claves, copias, correo y dominio.
 
-## Una plantilla, una rama por negocio
+## Una web para todos los negocios
 
-`main` es la plantilla. Cada negocio tiene su rama, `estudio/<negocio>`, que **solo cambia la carpeta `negocio/`**: marca, colores, letra, idiomas, servicios, preguntas de salud, textos y opciones. Así recibe las mejoras de la plantilla sin conflictos.
+Hay un solo servidor, desplegado desde `main`. ANAX da de alta cada negocio en **`/anax`** y le da su usuario y una contraseña provisional. El negocio entra en **`/panel`**, pone su propia contraseña y trabaja con sus clientes, su equipo, su color y su logo. Nadie ve los datos de otro negocio, y ANAX no ve los clientes de nadie en su área.
 
-Cómo se hace, en seis pasos: [negocio/LEEME.md](negocio/LEEME.md).
+Cómo se da de alta: [docs/estudios.md](docs/estudios.md). Si un negocio necesita textos o servicios distintos, puede tener su propia rama y su servidor: [negocio/LEEME.md](negocio/LEEME.md).
 
 ## Arrancar en local
 
@@ -45,6 +45,7 @@ En la imagen de Docker, `npm run <x> -- …` es `node dist/scripts/<fichero>.js 
 | `npm run check` | Tipos, estilo, pruebas y compilación, igual que el CI |
 | `npm run carga` | Muchas personas firmando a la vez, con el recorrido entero. `CARGA=1000 A_LA_VEZ=20` para elegir cuántas |
 | `npm run negocio` | Comprueba el perfil del negocio. Con `textos` o `muestras`, saca los textos para el asesor o un PDF de cada documento |
+| `npm run anax -- <orden>` | Cuentas del equipo de ANAX para entrar en `/anax`: alta, contraseña, baja y lista ([guía](docs/estudios.md)) |
 | `npm run estudio -- <orden>` | Alta, invitación, activación, código QR, baja, exportación y borrado de un estudio ([guía](docs/estudios.md)) |
 | `npm run listo -- [correo]` | Prueba de verdad correo, sello, copias, avisos y datos, y dice qué falta para entregar ([guía](docs/despliegue.md#4-comprobar)) |
 | `npm run correo -- conectar` | Conecta un buzón y manda una prueba ([guía](docs/correos.md)) |

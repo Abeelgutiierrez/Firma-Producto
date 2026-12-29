@@ -6,9 +6,9 @@ import crypto from 'node:crypto';
 import { brandedEmail, mailButton, mailButtonStored, mailSmall, mailText, mailTitle } from './email-layout.js';
 import { deliver } from './mailer.js';
 import type { MailDeps } from './mailer.js';
-import type { PasswordReset, Studio, StudioUser } from './types.js';
-import { passwordProblem } from './users.js';
-import { checkPassword, esc, hashPassword, str } from './util.js';
+import type { AnaxUser, PasswordReset, Studio, StudioUser } from './types.js';
+import { passwordProblem, withPassword } from './users.js';
+import { checkPassword, esc, str } from './util.js';
 
 export const RESET_MINUTES = 60;
 export const RESET_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
@@ -28,13 +28,8 @@ function newPasswordErrors(password: string, repeat: string): PasswordErrors {
   return errors;
 }
 
-function withPassword(user: StudioUser, password: string): StudioUser {
-  const pw = hashPassword(password);
-  return { ...user, salt: pw.salt, passwordHash: pw.hash };
-}
-
 /** Cambio desde el panel. Quien llama cierra las demás sesiones. */
-export function changePassword(user: StudioUser, body: Record<string, unknown>): { errors: PasswordErrors; wrongCurrent?: boolean } | { user: StudioUser } {
+export function changePassword<T extends AnaxUser>(user: T, body: Record<string, unknown>): { errors: PasswordErrors; wrongCurrent?: boolean } | { user: T } {
   const current = typeof body.current === 'string' ? body.current : '';
   const password = typeof body.password === 'string' ? body.password : '';
   const repeat = typeof body.repeat === 'string' ? body.repeat : '';

@@ -205,7 +205,7 @@ ${pad('signature', f.sign.yours)}
       label: tr(s.label, lang), minAge: s.minAge, tooYoung: t.errors.minAge(tr(s.label, lang), s.minAge),
       health: s.health.map((h) => h.key), description: s.description.required, fields: s.fields.filter((x) => x.required).map((x) => x.key),
     }])),
-    artist: studio.artists.length ? null : studio.name,
+    artist: studio.artists.length ? null : studio.name, adultsOnly: studio.adultsOnly,
     guardian: { menor: { title: f.guardian.minorTitle, lead: f.guardian.minorLead, relations: f.guardian.minorRelations }, apoyo: { title: f.guardian.supportTitle, lead: f.guardian.supportLead, relations: f.guardian.supportRelations } },
     text: { next: f.next, submit: f.sign.submit, sending: f.sign.sending, theirs: f.sign.theirs('{name}'), idle: f.idle.text('{n}'), ...f.failed },
     errors: Object.fromEntries(Object.entries(t.errors).filter(([, x]) => typeof x === 'string')),
@@ -314,7 +314,7 @@ export function studioNotice(v: StudioView, title: string, text: string): string
 
 // ── Avisos sin estudio y acceso al panel ────────────────────────────────────
 
-function plain(profile: BusinessProfile, title: string, main: string, lang: Lang = 'es', cls = ''): string {
+export function plain(profile: BusinessProfile, title: string, main: string, lang: Lang = 'es', cls = ''): string {
   return page({ profile, lang, title, bodyClass: 'public platform', top: '#000000', body: `<header class="banner"><p>${anaxLogo()}</p></header><main class="sheet ${cls}">${main}</main>` });
 }
 
@@ -327,14 +327,15 @@ export function notFound(profile: BusinessProfile, lang: Lang = 'es'): string {
   return notice(profile, t.notFoundTitle, t.notFoundText, ['/', t.home], lang);
 }
 
-const message = (type: 'ok' | 'bad', text: string | undefined): string => (text ? `<p class="notice ${type}" role="${type === 'bad' ? 'alert' : 'status'}">${esc(text)}</p>` : '');
+export const message = (type: 'ok' | 'bad', text: string | undefined): string => (text ? `<p class="notice ${type}" role="${type === 'bad' ? 'alert' : 'status'}">${esc(text)}</p>` : '');
 
-export function login(profile: BusinessProfile, { error, email = '', demoEmails, info }: { error?: string; email?: string; demoEmails: string[]; info?: string }): string {
-  return plain(profile, 'Entrar al panel', `<form method="post" action="/panel/login" class="stack"><h1>Entrar al panel</h1>
+export function login(profile: BusinessProfile, { error, email = '', demoEmails, info, anax = false }: { error?: string; email?: string; demoEmails: string[]; info?: string; anax?: boolean }): string {
+  const title = anax ? 'Equipo de ANAX' : 'Entrar al panel';
+  return plain(profile, title, `<form method="post" action="${anax ? '/anax/entrar' : '/panel/login'}" class="stack"><h1>${title}</h1>
 ${message('bad', error)}${message('ok', info)}
 ${field('email', 'Correo', input('type="email" autocomplete="username" required autofocus', email))}
 ${field('password', 'Contraseña', input('type="password" autocomplete="current-password" required'))}
-<div class="actions"><button class="btn">Entrar</button> <a class="btn plain" href="/panel/recuperar">He olvidado la contraseña</a></div>
+<div class="actions"><button class="btn">Entrar</button>${anax ? '' : ' <a class="btn plain" href="/panel/recuperar">He olvidado la contraseña</a>'}</div>
 ${demoEmails.length ? `<p class="notice">Cuentas de la demostración: ${demoEmails.map((e) => `<b>${esc(e)}</b>`).join(', ')}. La contraseña es la de <code>DEMO_PASSWORD</code> o la que enseñó la consola al cargar los datos.</p>` : ''}</form>`);
 }
 

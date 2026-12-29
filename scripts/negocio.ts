@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { perfil } from '../negocio/perfil.js';
-import { draftReason, hasOperator, LEGAL_UPDATED, studioNotice, studioPrivacy } from '../src/catalogue/legal.js';
+import { approvalNote, draftReason, hasOperator, LEGAL_UPDATED, studioNotice, studioPrivacy } from '../src/catalogue/legal.js';
 import { loadEnvFile, readConfig } from '../src/config.js';
 import type { Config } from '../src/config.js';
 import { printLogo } from '../src/domain/brand.js';
@@ -14,7 +14,7 @@ import { buildRecord, validateConsent } from '../src/domain/consents.js';
 import { hashOf, recordText } from '../src/domain/record.js';
 import { signableTexts, textsVersion } from '../src/domain/texts.js';
 import type { Product } from '../src/domain/types.js';
-import { fmtDate, todayIso } from '../src/domain/util.js';
+import { todayIso } from '../src/domain/util.js';
 import { buildConsentPdf } from '../src/pdf/consent-pdf.js';
 import { buildPaperForm } from '../src/pdf/paper-pdf.js';
 import { buildReceiptPdf } from '../src/pdf/receipt-pdf.js';
@@ -34,7 +34,7 @@ function summary(profile: BusinessProfile, brandDir: string): boolean {
   for (const s of profile.services) {
     console.log(`  - ${tr(s.label, 'es')}: ${s.minAge ? `desde ${s.minAge} años` : 'sin edad mínima'}, ${s.health.length} preguntas de salud, ${s.information.length + profile.consent.sections.length} apartados que leer, ${s.work.products ? 'con productos y lotes' : 'sin productos'}`);
   }
-  console.log(`  Versión de los textos: ${errors.length ? '—' : textsVersion(profile)}\n`);
+  console.log(`  Versión de los textos: ${errors.length ? '—' : textsVersion(profile)}${!errors.length && !draft && profile.textsReview ? `, ${approvalNote(profile.textsReview)}` : ''}\n`);
   for (const w of warnings) console.log(`  ⚠ ${w}`);
   for (const e of errors) console.log(`  ✖ ${e}`);
   console.log(errors.length ? `\n  ${errors.length} error(es): la app no arranca hasta corregirlos.\n` : `  ✔ Todo en orden${warnings.length ? `, con ${warnings.length} aviso(s)` : ''}.\n`);
@@ -54,7 +54,7 @@ function legalReview(profile: BusinessProfile, config: Config, lang: Lang): stri
   const out = [`# Textos para revisar: ${profile.brand.name}, en ${LANG_NAMES[lang]}`,
     draft
       ? `**Borrador.** ${draft} Es una propuesta basada en la norma, no un dictamen, y no se usará con clientes reales hasta tener el visto bueno. Para darlo, basta con contestar que la versión \`${version}\` está bien.`
-      : `Revisado por el asesor el ${fmtDate(profile.textsReview?.date)}.`,
+      : `Textos ${profile.textsReview ? approvalNote(profile.textsReview) : ''}.`,
     `Versión de los textos: ${version}. Generado el ${todayIso()} con \`npm run negocio -- textos\`. Avisos legales con fecha ${LEGAL_UPDATED}.`,
     'Entre corchetes, los datos que cada estudio pone en Ajustes. Para corregir un texto, indica el servicio y el título del apartado.'];
   for (const [i, s] of profile.services.entries()) {

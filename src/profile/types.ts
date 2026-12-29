@@ -188,10 +188,11 @@ export interface BusinessProfile {
   consent: ConsentTexts;
   options: Options;
   /**
-   * Visto bueno del asesor a los textos (AF-23): la versión que revisó, que dice `npm run negocio`, y la fecha (2027-01-31).
+   * Quién ha dado por buenos los textos (AF-23): un asesor, o ANAX, para todos los estudios. Cada estudio los aprueba además al firmar su alta.
+   * Con la versión, que dice `npm run negocio`, y la fecha (2027-01-31). No se anota nunca un asesor que no los haya revisado.
    * null: todavía son un borrador. Si después cambia una palabra, la app vuelve a avisar.
    */
-  textsReview: { version: string; date: string } | null;
+  textsReview: { by: 'asesor' | 'anax'; version: string; date: string } | null;
   /**
    * Instalación de un solo estudio: su dirección (/s/<slug>) es la portada. null: varios estudios.
    * Los datos fiscales, el equipo y el número de autorización se guardan en la base (Ajustes), no aquí.

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { perfil } from '../negocio/perfil.js';
-import { draftReason, hasOperator } from '../src/catalogue/legal.js';
+import { approvalNote, draftReason, hasOperator } from '../src/catalogue/legal.js';
 import { loadEnvFile, readConfig } from '../src/config.js';
 import type { Config } from '../src/config.js';
 import { mailerFor, testMessage } from '../src/domain/mailer.js';
@@ -71,6 +71,7 @@ async function studios(config: Config): Promise<string> {
     const list = await store.listStudios();
     need(list.length, 'la base responde, pero no hay ningún estudio dado de alta (docs/estudios.md).');
     const gaps = list.map((s) => ({ name: s.name, gaps: studioGaps(s) })).filter((x) => x.gaps.length);
+    need((await store.anaxUsers()).some((u) => u.active), 'no hay ninguna cuenta de ANAX para entrar en /anax: node dist/scripts/anax.js alta (docs/estudios.md).');
     need(!gaps.length, `faltan datos en Ajustes. ${gaps.map((g) => `${g.name}: ${g.gaps.join(', ')}`).join('. ')}.`);
     return `${list.map((s) => s.name).join(', ')}, con todos sus datos.`;
   } finally {
@@ -88,7 +89,7 @@ async function main(): Promise<void> {
       if (errors.length) throw new Error(errors.join(' '));
       return perfil.brand.name;
     }],
-    ['Textos legales', () => { const draft = draftReason(perfil); need(!draft, draft ?? ''); return 'revisados por el asesor.'; }],
+    ['Textos legales', () => { const draft = draftReason(perfil); need(!draft, draft ?? ''); return `${perfil.textsReview ? approvalNote(perfil.textsReview) : ''}.`; }],
     ['Base y estudio', () => studios(config)],
     ['Dirección pública', () => { need(config.publicUrl.startsWith('https://'), 'PUBLIC_URL tiene que ser la dirección definitiva, con https://'); return config.publicUrl; }],
     ['Correos', () => mail(config, to)],

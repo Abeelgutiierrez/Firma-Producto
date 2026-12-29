@@ -28,8 +28,8 @@ src/
   server.ts            arranque, avisos de configuración y tareas periódicas
   app.ts               entrada de todas las peticiones: origen, sesión, permisos, CSRF y errores
   config.ts            variables de entorno
-  routes/              tablas de rutas: public.ts, panel.ts (cada una con su permiso) y kit.ts (lo común)
-  views/               HTML: public.ts, panel*.ts y la estructura de página (layout.ts)
+  routes/              tablas de rutas: public.ts, panel.ts (cada una con su permiso), anax.ts (área de ANAX) y kit.ts (lo común)
+  views/               HTML: public.ts, panel*.ts, anax.ts y la estructura de página (layout.ts)
   domain/              las reglas del producto, sin HTTP ni SQL
     consents.ts          validar y guardar una firma
     texts.ts             qué se firma y su versión
@@ -58,7 +58,7 @@ src/
 negocio/               perfil y marca del negocio (LEEME.md)
 migrations/            SQL versionado (esquema.md)
 public/                CSS y JavaScript del navegador, sin compilar
-scripts/               comandos: estudios, negocio, copia, sello, conservacion, alerta, keys y seed
+scripts/               comandos: anax, estudios, negocio, copia, sello, conservacion, alerta, keys y seed
 test/                  unit, db (PGlite o Postgres) y e2e (la app entera, por HTTP)
 ```
 
@@ -124,6 +124,12 @@ Cada persona entra con su correo, único en todo el sistema, y su contraseña (*
 | Cumpleaños, correos, ajustes, usuarios, quién ha consultado cada consentimiento | Sí | No |
 
 El permiso está en la tabla de rutas (`PANEL_ROUTES`) y se comprueba en el servidor; el menú solo enseña lo permitido. Dar de baja a alguien le cierra el acceso al momento.
+
+### Área de ANAX (AF-45)
+
+En `/anax`, con cuentas propias (`anax_users`) y cookie propia (`anax_sid`, `SameSite=Strict`, solo para `/anax`). Una sesión de estudio no vale ahí, ni la de ANAX en `/panel`. Da de alta estudios, les da acceso y registra su contrato. No lee clientes ni consentimientos, y todo queda en `anax_log`.
+
+La **contraseña provisional** (12 caracteres al azar, 7 días) se enseña una vez y se guarda solo su *scrypt*. Mientras `password_until` tenga fecha, lo único que se puede hacer al entrar es cambiarla.
 
 ### Contraseñas (AF-19)
 

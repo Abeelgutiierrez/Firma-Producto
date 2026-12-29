@@ -66,7 +66,7 @@ describe('datos de demostración (AF-11)', () => {
   });
 
   it('detecta los estudios de la demo para que no lleguen a producción', async () => {
-    assert.deepEqual(await demoStudiosPresent(app.deps.store), ['aguja-fina']);
+    assert.deepEqual(await demoStudiosPresent(app.deps.store), ['aguja-fina', 'equipo@anax.example']);
     assert.deepEqual((await demoEmails(app.deps.store)).sort(), ['dueno@agujafina.example', 'equipo@agujafina.example']);
   });
 

@@ -40,9 +40,10 @@ export function workAnswers(profile: BusinessProfile, service: ServiceKey, field
   });
 }
 
-/** Servicios que ofrece un estudio, en el orden del perfil. */
-export function offeredServices(profile: BusinessProfile, studio: Pick<Studio, 'services'>): ServiceDefinition[] {
-  return profile.services.filter((s) => studio.services.includes(s.key));
+/** Servicios que ofrece un estudio, en el orden del perfil. Si solo atiende a mayores de 18, ninguno baja de esa edad. */
+export function offeredServices(profile: BusinessProfile, studio: Pick<Studio, 'services' | 'adultsOnly'>): ServiceDefinition[] {
+  const own = profile.services.filter((s) => studio.services.includes(s.key));
+  return studio.adultsOnly ? own.map((s) => ({ ...s, minAge: Math.max(18, s.minAge) })) : own;
 }
 
 /** Quién hace un servicio en el estudio (AF-40): el láser, por ejemplo, solo quien esté formado. */

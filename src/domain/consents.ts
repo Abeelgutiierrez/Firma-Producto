@@ -79,6 +79,7 @@ export function validateConsent(profile: BusinessProfile, studio: Studio, rawBod
   if (!docType) errors.document = body.documentType === 'otro' ? e.documentOther : e.documentDni;
   const age = ageOn(person.birthDate, now);
   if (age === null || age < 0 || age > 115) errors.birthDate = e.birthDate;
+  else if (studio.adultsOnly && age < 18) errors.birthDate = e.adultsOnly;
   if (person.phone.replace(/\D/g, '').length < 9 || /[^\d\s+().-]/.test(person.phone)) errors.phone = e.phone;
   if (person.email && !EMAIL_RE.test(person.email)) errors.email = e.email;
 

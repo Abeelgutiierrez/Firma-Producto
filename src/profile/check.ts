@@ -146,7 +146,8 @@ export function checkProfile(profile: BusinessProfile, brandDir: string): Profil
   }
   for (const f of new Set([fonts.text, fonts.display])) for (const x of f.files) if (!x.src.startsWith('/static/')) file(`theme › fonts › ${f.name}`, x.src, ['.woff2'], 120);
 
-  // --- Visto bueno del asesor y opciones
+  // --- Visto bueno a los textos y opciones
+  if (textsReview && !['asesor', 'anax'].includes(textsReview.by)) errors.push("textsReview › by: di quién los ha dado por buenos, 'asesor' o 'anax'.");
   if (textsReview && !(textsReview.version && parseDay(textsReview.date))) errors.push('textsReview: hacen falta la versión revisada y la fecha, como 2027-01-31.');
   if (!(options.copyLinkDays >= 1 && options.copyLinkDays <= 90)) errors.push('options › copyLinkDays: entre 1 y 90 días.');
   if (!(options.kioskIdleSeconds >= 60 && options.kioskIdleSeconds <= 1800)) errors.push('options › kioskIdleSeconds: entre 60 y 1800 segundos.');

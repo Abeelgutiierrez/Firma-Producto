@@ -18,6 +18,20 @@
 
   for (const b of document.querySelectorAll('[data-print]')) b.addEventListener('click', () => print());
 
+  // Copiar un texto. Si el navegador no deja, queda seleccionado para copiarlo a mano.
+  for (const b of document.querySelectorAll('[data-copy]')) {
+    b.addEventListener('click', async () => {
+      const box = document.getElementById(b.dataset.copy);
+      box.select();
+      try {
+        await navigator.clipboard.writeText(box.value);
+        b.textContent = 'Copiado';
+      } catch {
+        b.textContent = 'Seleccionado: cópialo tú';
+      }
+    });
+  }
+
   // Productos de la sesión: añadir filas y repetir los usados hace poco.
   const rows = document.querySelector('.products tbody');
   if (rows) {

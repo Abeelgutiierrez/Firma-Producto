@@ -1,6 +1,29 @@
-# Alta y baja de estudios (AF-32)
+# Alta y baja de estudios (AF-32, AF-45)
 
-El alta la hace ANAX, con un comando:
+Todos los estudios usan la misma web. ANAX les da de alta y les da su acceso en **`/anax`**; cada uno entra en **`/panel`** con su cuenta y solo ve a sus clientes.
+
+## Tu cuenta de ANAX
+
+No es la de ningún estudio, y no abre el panel de ninguno. La primera se crea en la consola del servicio, en Easypanel:
+
+```sh
+node dist/scripts/anax.js alta --nombre "Nombre Apellido" --correo nombre@dominio.com
+```
+
+Enseña una vez una contraseña provisional, que vale 7 días. Entra con ella en `https://<dominio>/anax` y pon la tuya. Una cuenta por persona. Las otras órdenes son `contrasena --correo …` (si se olvida), `baja --correo …` y `lista`.
+
+## Dar de alta un estudio, en resumen
+
+1. En `/anax`, **«Dar de alta un negocio»**: quién lo lleva, su correo, el nombre y los servicios.
+2. Sale su usuario y una **contraseña provisional**, con un mensaje listo para copiar. Se ve una sola vez.
+3. Entra en `/panel`, pone su contraseña y completa «Ajustes». El formulario todavía está cerrado.
+4. Con el contrato y la aprobación de los textos firmados, en su ficha de `/anax`: **«Registrar y abrir»**.
+
+Si pierde la contraseña, puede pedir otra en «He olvidado la contraseña». Si no le llega el correo, o cambió de correo, en su ficha: **«Dar una contraseña nueva»**. La anterior deja de valer, se cierran sus sesiones y queda en su registro de accesos.
+
+## Con comandos
+
+Lo mismo se puede hacer desde la consola. La baja, la exportación y el borrado **solo** se hacen así:
 
 ```sh
 npm run estudio -- <orden> …             # en local, con .env apuntando a la base
@@ -32,11 +55,14 @@ node dist/scripts/estudios.js <orden> …  # en la consola del servicio, en Easy
 | Dirección, población, teléfono y correo | `--direccion`, `--ciudad`, `--telefono`, `--correo-estudio` | Documentos y contacto |
 | Quién aplica | `--artistas "Una,Otro"` | Salen en el formulario y en cada sesión. Al principio, todos en todos los servicios: marca después en «Ajustes» qué hace cada uno |
 | Servicios | `--servicios tatuaje,piercing` | Los del perfil que ofrece ahora. Sin la opción, todos |
+| Solo mayores de 18 | `--solo-mayores` | El formulario no deja firmar a menores, ni con representante. Se cambia en «Ajustes» |
 | Color y logo (PNG o JPG, hasta 400 KB) | `--color`, `--logo` | Solo si no usa los del perfil |
 
 Se pueden completar después en «Ajustes». Mientras falte alguno obligatorio, el panel lo avisa.
 
 ### 2. Crear el estudio
+
+En `/anax`, o con el comando:
 
 ```sh
 npm run estudio -- alta --nombre "Estudio Ejemplo" --slug estudio-ejemplo \
@@ -46,17 +72,17 @@ npm run estudio -- alta --nombre "Estudio Ejemplo" --slug estudio-ejemplo \
   --servicios tatuaje,piercing --artistas "Persona Uno,Persona Dos"
 ```
 
-Queda **pendiente**. El dueño recibe un enlace para crear su contraseña: vale 7 días y una sola vez. Si caduca, `npm run estudio -- invitar --slug estudio-ejemplo`. Con el correo simulado, el comando enseña el enlace para dárselo en mano.
+Queda **pendiente**. Con el comando no hay contraseña provisional: el dueño recibe un enlace para crear su contraseña: vale 7 días y una sola vez. Si caduca, `npm run estudio -- invitar --slug estudio-ejemplo`. Con el correo simulado, el comando enseña el enlace para dárselo en mano.
 
-### 3. Registrar el contrato de encargado
+### 3. Registrar el contrato y los textos
 
-Con el [contrato](legal/contrato-encargado.md) firmado, y solo entonces, se abre el formulario:
+Con el [contrato](legal/contrato-encargado.md) y la [aprobación de los textos](legal/aprobacion-textos.md) firmados, y solo entonces, se abre el formulario. En la ficha de `/anax`, o con el comando:
 
 ```sh
-npm run estudio -- activar --slug estudio-ejemplo --contrato-version DPA-2027-01 --aceptado-por "Nombre Apellido" --fecha 2027-01-10
+npm run estudio -- activar --slug estudio-ejemplo --contrato-version DPA-2027-01 --aceptado-por "Nombre Apellido" --fecha 2027-01-10 --textos plantilla-0123456789ab
 ```
 
-El documento firmado se guarda fuera de la app.
+Los documentos firmados se guardan fuera de la app. Si después cambian los textos, `/anax` avisa de qué estudios tienen que volver a aprobarlos.
 
 ### 4. Preparar el mostrador
 
@@ -101,4 +127,4 @@ Lo que tiene que saber quien atiende:
 
 ## Qué se guarda de cada alta
 
-`studios.status`, `dpa_version`, `dpa_accepted_at`, `dpa_accepted_by` y `closed_at`. La invitación queda en «Correos», sin el enlace.
+`studios.status`, `dpa_version`, `dpa_accepted_at`, `dpa_accepted_by`, `texts_approved` y `closed_at`. En `anax_log`, quién de ANAX lo dio de alta, le dio acceso y registró su contrato. La invitación queda en «Correos», sin el enlace.

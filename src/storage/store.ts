@@ -7,7 +7,7 @@
 // - Un consentimiento, su copia, su PDF y sus hechos se guardan a la vez o no se guardan, y después no cambian.
 import type { SignedRecord } from '../domain/record.js';
 import type {
-  AccessEntry, AccessRecord, Actor, Client, Consent, ConsentEvent, ConsentStatus, CopyLink, DocumentInfo, DocumentKind, EventKind,
+  AccessEntry, AccessRecord, AnaxAction, AnaxRecord, AnaxUser, Actor, Client, Consent, ConsentEvent, ConsentStatus, CopyLink, DocumentInfo, DocumentKind, EventKind,
   JobRun, Mail, PasswordReset, Product, StampState, Studio, StudioUser, WorkSession,
 } from '../domain/types.js';
 
@@ -111,6 +111,15 @@ export interface Store {
   userById(studioId: string, id: string): Promise<StudioUser | null>;
   usersOf(studioId: string): Promise<StudioUser[]>;
   saveUser(user: StudioUser): Promise<void>;
+
+  /** Las personas de ANAX (AF-45), aparte de las de los estudios. */
+  anaxUserByEmail(email: string): Promise<AnaxUser | null>;
+  anaxUserById(id: string): Promise<AnaxUser | null>;
+  anaxUsers(): Promise<AnaxUser[]>;
+  saveAnaxUser(user: AnaxUser): Promise<void>;
+  /** Qué ha hecho ANAX en un estudio. */
+  logAnax(entry: { studioId: string; userId: string; action: AnaxAction; ip: string | null }): Promise<void>;
+  anaxLogOf(studioId: string): Promise<AnaxRecord[]>;
 
   clientById(studioId: string, id: string): Promise<Client | null>;
   clientByDocument(studioId: string, document: string): Promise<Client | null>;

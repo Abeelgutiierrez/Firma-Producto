@@ -5,6 +5,8 @@ import type { Queryable } from '../db/db.js';
 
 export const SESSION_HOURS = 12;
 export const COOKIE = 'sid';
+/** La del área de ANAX: otra cookie, que solo viaja a sus páginas. */
+export const ANAX_COOKIE = 'anax_sid';
 
 export interface SessionUser {
   studioId: string;
@@ -24,10 +26,13 @@ const SID_RE = /^[A-Za-z0-9_-]{32,64}$/;
 export class DbSessions {
   private readonly hours: number;
   private readonly now: () => Date;
+  /** Las de las personas de ANAX (AF-45). */
+  readonly anax: AnaxSessions;
 
   constructor(private readonly db: Queryable, private readonly opts: SessionOptions) {
     this.hours = opts.hours ?? SESSION_HOURS;
     this.now = opts.now ?? (() => new Date());
+    this.anax = new AnaxSessions(db, { secure: opts.secure, now: this.now });
   }
 
   private cookie(value: string, maxAge: number): string {
@@ -65,6 +70,42 @@ export class DbSessions {
   /** Borra las sesiones caducadas. Devuelve cuántas. */
   async purgeExpired(): Promise<number> {
     const rows = await this.db.query('DELETE FROM sessions WHERE expires_at <= $1 RETURNING id_hash', [this.now().toISOString()]);
-    return rows.length;
+    return rows.length + await this.anax.purgeExpired();
+  }
+}
+
+/** Sesiones del área de ANAX. Van en otra tabla: una de un estudio nunca sirve aquí, ni al revés. */
+export class AnaxSessions {
+  constructor(private readonly db: Queryable, private readonly opts: { secure: boolean; now: () => Date }) {}
+
+  private cookie(value: string, maxAge: number): string {
+    return `${ANAX_COOKIE}=${value}; HttpOnly; SameSite=Strict; Path=/anax; Max-Age=${maxAge}${this.opts.secure ? '; Secure' : ''}`;
+  }
+
+  async start(userId: string): Promise<string> {
+    const sid = crypto.randomBytes(32).toString('base64url');
+    const now = this.opts.now();
+    await this.db.query('INSERT INTO anax_sessions (id_hash, user_id, created_at, expires_at) VALUES ($1,$2,$3,$4)',
+      [hashId(sid), userId, now.toISOString(), new Date(now.getTime() + SESSION_HOURS * 3600000).toISOString()]);
+    return this.cookie(sid, SESSION_HOURS * 3600);
+  }
+
+  async userIdFor(sid: string | undefined): Promise<string | null> {
+    if (!sid || !SID_RE.test(sid)) return null;
+    const [row] = await this.db.query<{ user_id: string }>('SELECT user_id FROM anax_sessions WHERE id_hash = $1 AND expires_at > $2', [hashId(sid), this.opts.now().toISOString()]);
+    return row?.user_id ?? null;
+  }
+
+  async end(sid: string | undefined): Promise<string> {
+    if (sid && SID_RE.test(sid)) await this.db.query('DELETE FROM anax_sessions WHERE id_hash = $1', [hashId(sid)]);
+    return this.cookie('', 0);
+  }
+
+  async endAllFor(userId: string): Promise<void> {
+    await this.db.query('DELETE FROM anax_sessions WHERE user_id = $1', [userId]);
+  }
+
+  async purgeExpired(): Promise<number> {
+    return (await this.db.query('DELETE FROM anax_sessions WHERE expires_at <= $1 RETURNING id_hash', [this.opts.now().toISOString()])).length;
   }
 }
