@@ -4,6 +4,7 @@
 
 | Cuándo | Qué | Quién |
 | --- | --- | --- |
+| Cada semana | Abrir `/anax` y mirar el [resumen](#el-resumen-de-anax) | ANAX |
 | Al llegar un aviso | Mirarlo el mismo día ([tabla](#avisos)) | Quien los reciba |
 | Cada mes | `npm run sello -- estado` y `npm run copia -- listar`: ¿todo sellado?, ¿hay copia de hoy aquí y fuera? | ANAX |
 | Cada mes | Aplicar las actualizaciones de seguridad del servidor y de Postgres 16 | ANAX |
@@ -12,6 +13,15 @@
 | Cada año | Cambiar `DATA_KEYS` y `BACKUP_KEYS` ([claves.md](claves.md)) | ANAX |
 | Cada año, y si cambia algo | Repasar los textos, los plazos y la [evaluación de impacto](legal/evaluacion-impacto.md) | Estudio y asesor |
 | Si pasa algo con los datos | [Protocolo de brechas](legal/brechas.md): hay 72 horas | Estudio y ANAX |
+
+## El resumen de ANAX
+
+`/anax` dice qué falla, qué queda por revisar y cómo va cada negocio. Solo tiene recuentos y fechas: **ningún dato de los clientes de nadie**.
+
+- **Falla:** un correo que no salió en los últimos 7 días y no se ha reenviado, una copia o una limpieza que no se hace, firmas sin sello tras 4 intentos, o errores del servidor en las últimas 24 horas.
+- **Revisar:** contrato, ajustes o textos sin completar, una contraseña provisional sin usar, 14 días sin firmas, firmas con más de 3 días sin comprobar, o un servicio sin conectar.
+
+Los errores del servidor se anotan en `incidents` aunque nadie reciba avisos: tipo, día y veces, durante 90 días. El motivo está en el registro. **Si se cae el servidor entero, el resumen tampoco se abre:** para eso está la vigilancia desde fuera.
 
 ## Vigilancia desde fuera
 

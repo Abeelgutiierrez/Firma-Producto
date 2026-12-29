@@ -245,3 +245,9 @@ export async function deleteStudio(store: Store, studio: Studio, confirmSlug: st
   if (confirmSlug !== studio.slug) throw new Error(`Para confirmar, escribe la dirección del estudio: ${studio.slug}`);
   await store.deleteStudio(studio.id);
 }
+
+/** Datos que salen en los documentos y todavía faltan. */
+export function studioGaps(s: Studio): string[] {
+  const needed: Array<[string, string]> = [['titular', s.legalName], ['NIF', s.cif], ['número de autorización', s.authorization], ['dirección', s.address], ['población', s.city], ['correo de contacto', s.email]];
+  return needed.filter(([, v]) => !v).map(([k]) => k);
+}

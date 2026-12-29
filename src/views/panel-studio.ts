@@ -1,7 +1,7 @@
 // Pantallas del panel sobre el propio estudio: cartel del QR, cumpleaños, correos, ajustes y cuentas.
 import { headerLogo } from '../domain/brand.js';
 import { artistsFor, offeredServices } from '../domain/texts.js';
-import type { AnaxUser, Mail, MailKind, Studio, StudioUser } from '../domain/types.js';
+import type { AnaxUser, Mail, MailKind, StudioUser } from '../domain/types.js';
 import { MIN_PASSWORD } from '../domain/users.js';
 import { esc, fmtDate, fmtDateTime } from '../domain/util.js';
 import { tr } from '../profile/types.js';
@@ -93,12 +93,6 @@ export function mailPage(_ctx: PanelContext, m: Mail): PanelView {
 }
 
 // ── Ajustes ─────────────────────────────────────────────────────────────────
-
-/** Datos que salen en los documentos y todavía faltan. */
-export function studioGaps(s: Studio): string[] {
-  const needed: Array<[string, string]> = [['titular', s.legalName], ['NIF', s.cif], ['número de autorización', s.authorization], ['dirección', s.address], ['población', s.city], ['correo de contacto', s.email]];
-  return needed.filter(([, v]) => !v).map(([k]) => k);
-}
 
 /** Una fila por persona, con lo que hace. Al final, una vacía: se puede añadir a alguien sin JavaScript. */
 function team({ profile, studio: s }: PanelContext, error?: string): string {

@@ -16,6 +16,7 @@ En desarrollo y en las pruebas se usa PGlite (Postgres en WebAssembly) con las m
 | `sessions` | Sesiones abiertas. Solo el SHA-256 del identificador | `id_hash` |
 | `anax_users`, `anax_sessions` | Equipo de ANAX que entra en `/anax`, y sus sesiones. No son de ningún estudio | `id`; `id_hash` |
 | `anax_log` | Qué ha hecho ANAX con cada estudio: `alta`, `acceso`, `contrato` | `id` |
+| `incidents` | Fallos del programa que enseña el resumen de `/anax`: tipo, día y veces. Sin detalle ni datos de nadie | `(day, key)` |
 | `password_resets` | Enlaces para crear o recuperar la contraseña. Solo el SHA-256 del token | `token_hash` |
 
 ### Las personas y lo que firman

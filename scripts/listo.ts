@@ -18,7 +18,7 @@ import { stampPdf, verifyStampedPdf } from '../src/stamp/pdf-stamp.js';
 import { HttpTsa } from '../src/stamp/rfc3161.js';
 import { openStore } from '../src/storage/open-store.js';
 import { hasRetention } from '../src/storage/retention.js';
-import { studioGaps } from '../src/views/panel-studio.js';
+import { studioGaps } from '../src/domain/studios.js';
 
 /** Lo que va bien se cuenta con un texto; lo que falta, con un Missing; lo que falla, con cualquier otro error. */
 class Missing extends Error {}

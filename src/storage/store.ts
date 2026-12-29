@@ -98,6 +98,50 @@ export interface RegisterFilter {
   size?: number;
 }
 
+/** Cómo usa el programa un estudio: solo recuentos y fechas (el resumen de ANAX). Sin las fichas bloqueadas. */
+export interface StudioUsage {
+  /** Firmas de los últimos 7 días, de los 7 anteriores, de los últimos 30 y de siempre. */
+  week: number;
+  previousWeek: number;
+  month: number;
+  total: number;
+  lastSigned: string | null;
+  /** Firmas que llevan días sin comprobar. */
+  waiting: number;
+  /** Sesiones registradas en los últimos 30 días. */
+  sessions: number;
+  mailsSent: number;
+  /** Correos de los últimos 7 días que no salieron y no se han vuelto a mandar. */
+  mailsFailed: number;
+  /** Personas con acceso al panel. */
+  people: number;
+  /** Última vez que alguien del estudio entró o consultó algo. */
+  lastUse: string | null;
+  /** Hasta cuándo vale la contraseña provisional del dueño. null: ya tiene la suya. */
+  ownerUntil: string | null;
+}
+
+export interface JobHealth {
+  job: string;
+  lastStatus: JobRun['status'];
+  lastOk: string | null;
+}
+
+/** Fallo del programa: qué tipo, cuántas veces y cuándo. Sin detalle ni datos de nadie. */
+export interface Incident {
+  key: string;
+  title: string;
+  times: number;
+  lastAt: string;
+}
+
+export interface ServiceHealth {
+  lastMail: string | null;
+  lastMailError: string | null;
+  stamped: number;
+  stampsStuck: number;
+}
+
 export interface Store {
   listStudios(): Promise<Studio[]>;
   studioBySlug(slug: string): Promise<Studio | null>;
@@ -120,6 +164,16 @@ export interface Store {
   /** Qué ha hecho ANAX en un estudio. */
   logAnax(entry: { studioId: string; userId: string; action: AnaxAction; ip: string | null }): Promise<void>;
   anaxLogOf(studioId: string): Promise<AnaxRecord[]>;
+
+  /** Recuentos de cada estudio, por su id. El único sitio donde se consultan todos a la vez. */
+  usage(now: Date, opts: { waitingDays: number }): Promise<Map<string, StudioUsage>>;
+  /** Firmas de todos los estudios por semanas (7 días que acaban hoy), de la más antigua a la actual. */
+  signedByWeek(now: Date, weeks: number): Promise<number[]>;
+  jobHealth(): Promise<JobHealth[]>;
+  serviceHealth(opts: { stampAttempts: number }): Promise<ServiceHealth>;
+  /** Anota un fallo del programa. Los de hace más de 90 días se borran. */
+  noteIncident(key: string, title: string, now: Date): Promise<void>;
+  incidents(since: Date): Promise<Incident[]>;
 
   clientById(studioId: string, id: string): Promise<Client | null>;
   clientByDocument(studioId: string, document: string): Promise<Client | null>;

@@ -22,6 +22,8 @@ const brandDir = path.resolve('negocio/marca');
 const profile = activeProfile(brandDir);
 /** Restos de una personalización a medias. */
 const LEFTOVERS = /undefined|\[object|\bnull\b|NaN|\{\w+\}|TODO|PENDIENTE DE|Lorem/;
+/** Sin los códigos aleatorios de los enlaces y los formularios: por azar pueden contener «NaN» o «TODO». */
+const noTokens = (html: string): string => html.replace(/[\w-]{32,}/g, '');
 
 let app: TestApp;
 let deps: TestDeps;
@@ -66,7 +68,7 @@ describe(`el negocio «${profile.brand.name}»`, () => {
   it('se sirven su portada, sus colores y sus letras', async () => {
     const home = await app.req('/');
     const page = profile.singleStudio ? await app.text(home.headers.get('location') ?? '/') : await home.text();
-    assert.doesNotMatch(page, LEFTOVERS);
+    assert.doesNotMatch(noTokens(page), LEFTOVERS);
     const css = await app.text('/tema.css');
     const { theme, logo, logoHeader, logoImage, welcome } = profile.brand;
     assert.ok(css.includes(theme.colors.paper));
@@ -83,7 +85,7 @@ describe(`el negocio «${profile.brand.name}»`, () => {
         const label = tr(service.label, lang);
         const form = await app.text(`/s/${app.studio.slug}?lang=${lang}`);
         assert.ok(form.includes(label), 'sale en el formulario');
-        assert.doesNotMatch(form.replace(/<script[\s\S]*?<\/script>/g, ''), LEFTOVERS);
+        assert.doesNotMatch(noTokens(form.replace(/<script[\s\S]*?<\/script>/g, '')), LEFTOVERS);
         // Los textos que se firman: enteros, sin huecos por rellenar.
         const texts = signableTexts(profile, app.studio, service, lang);
         const { information, minors, declarations, read, privacy, marketing, images } = texts;
@@ -94,13 +96,13 @@ describe(`el negocio «${profile.brand.name}»`, () => {
         const [last] = await deps.db.query<{ id: string }>('SELECT id FROM consents ORDER BY signed_at DESC, id LIMIT 1');
         const consent = await current(deps, { id: last?.id } as Consent);
         const at = `/panel/consentimientos/${consent.id}`;
-        for (const p of [`${at}/comprobar`, at]) assert.doesNotMatch(await app.text(p), LEFTOVERS, p);
+        for (const p of [`${at}/comprobar`, at]) assert.doesNotMatch(noTokens(await app.text(p)), LEFTOVERS, p);
         await review(deps, consent);
-        assert.doesNotMatch(await app.text(`${at}/sesion`), LEFTOVERS);
+        assert.doesNotMatch(noTokens(await app.text(`${at}/sesion`)), LEFTOVERS);
         const saved = await app.post(`${at}/sesion`, sessionForm(service));
         assert.equal(saved.status, 303, saved.status === 422 ? (/<p class="error"[^>]*>[^<]+/.exec(await saved.text())?.[0] ?? '') : '');
         await app.idle();
-        assert.doesNotMatch(app.mailer.last.html, LEFTOVERS);
+        assert.doesNotMatch(noTokens(app.mailer.last.html), LEFTOVERS);
 
         for (const name of [`${consent.id}.pdf`, `${consent.id}-justificante-1.pdf`]) {
           const pdf = await deps.pdfs.get(consent.id, name);
