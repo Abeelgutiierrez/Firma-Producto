@@ -90,7 +90,7 @@ Basta **una** instancia. Si en un despliegue coinciden dos, no se pisan: una mig
 
 ### De una versión anterior a la 1.0
 
-La 1.0 añade dos migraciones. La `013` reorganiza lo guardado y no se puede deshacer; la `014` solo añade qué servicios hace cada profesional.
+La 1.0 añade tres migraciones. La `013` reorganiza lo guardado y no se puede deshacer; la `014` solo añade qué servicios hace cada profesional, y la `015`, el correo de prueba.
 
 Si Easypanel despliega `main` solo, desactívalo antes de fusionar: estos pasos van primero.
 
