@@ -21,14 +21,14 @@ export function webLogo(profile: BusinessProfile, studio: Studio): string | null
 }
 
 /**
- * El logo de la cabecera pública. El que sube el estudio se hizo para fondo claro (`plate`): si la cabecera lleva
- * otro color, va sobre una placa clara. Sin estudio, el de la plataforma.
+ * El logo de la cabecera pública, que va sobre el color de la marca. El que sube el estudio se hizo para fondo claro:
+ * sale sobre una placa blanca (`plate`), y el del perfil también si no trae una versión para la cabecera.
  */
 export function headerLogo(profile: BusinessProfile, studio: Studio | null): { src: string; plate: boolean } | null {
-  const { logo, logoHeader, theme } = profile.brand;
-  if (studio?.logo) return { src: `/s/${studio.slug}/logo`, plate: Boolean(theme.header) };
-  const src = !studio || ownBrand(profile, studio) ? brandFile((theme.header && logoHeader) ?? logo) : null;
-  return src ? { src, plate: false } : null;
+  const { logo, logoHeader } = profile.brand;
+  if (studio?.logo) return { src: `/s/${studio.slug}/logo`, plate: true };
+  const src = !studio || ownBrand(profile, studio) ? brandFile(logoHeader ?? logo) : null;
+  return src ? { src, plate: !logoHeader } : null;
 }
 
 /** Logo en PNG o JPG para el PDF y los correos. */

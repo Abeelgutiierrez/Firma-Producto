@@ -28,7 +28,7 @@ let deps: TestDeps;
 before(async () => {
   app = await startApp({
     profile,
-    studio: { slug: profile.singleStudio ?? 'estudio-prueba', services: profile.services.map((s) => s.key), color: profile.brand.theme.colors.accent },
+    studio: { slug: profile.singleStudio ?? 'estudio-prueba', services: profile.services.map((s) => s.key), color: profile.brand.theme.colors.brand },
   });
   deps = { ...app.deps, profile };
   await app.login('dueño');
@@ -70,7 +70,7 @@ describe(`el negocio «${profile.brand.name}»`, () => {
     const css = await app.text('/tema.css');
     const { theme, logo, logoHeader, logoImage, welcome } = profile.brand;
     assert.ok(css.includes(theme.colors.paper));
-    assert.ok(page.includes(`<meta name="theme-color" content="${theme.header?.paper ?? theme.colors.paper}">`), 'el móvil toma el color de la cabecera');
+    assert.ok(page.includes('aria-label="ANAX"'), 'la marca de ANAX sale siempre');
     const files = [...css.matchAll(/url\("?(\/[^")]+)"?\)/g)].map((m) => m[1] ?? '');
     for (const f of files) assert.equal((await app.req(f)).status, 200, f);
     for (const f of [logo, logoHeader, logoImage, welcome.image?.src]) if (f) assert.equal((await app.req(`/marca/${f}`)).status, 200, f);
@@ -129,6 +129,18 @@ describe(`el negocio «${profile.brand.name}»`, () => {
     if (!open) return;
     const alone = await app.send(app.studio.slug, { ...body(open, 'es', ++n), birthDate: birthIn(10, 17) });
     assert.ok((await alone.json() as { errors: Record<string, string> }).errors['guardian.name']);
+  });
+
+  it('la marca de ANAX sale en todas partes', async () => {
+    const s = `/s/${app.studio.slug}`;
+    for (const p of [s, `${s}?modo=mostrador`, `${s}/gracias?modo=mostrador`, `${s}/privacidad`, '/panel', '/panel/consentimientos', '/panel/qr', '/panel/ajustes']) {
+      assert.ok((await app.text(p)).includes('aria-label="ANAX"'), p);
+    }
+    const poster = (await app.text('/panel/qr')).split('class="poster"')[1] ?? '';
+    assert.ok(poster.includes('aria-label="ANAX"'), 'en el cartel');
+    assert.match(app.mailer.last.html, /ANAX<\/b> Firma/, 'en los correos');
+    const paper = await app.req(`/panel/papel/${profile.services[0]?.key ?? ''}`);
+    for (const page of await pdfPages(Buffer.from(await paper.arrayBuffer()))) assert.ok(page.endsWith('Firma'), 'en cada página de los PDF');
   });
 
   it('avisos legales, panel y ajustes, sin restos de la plantilla', async () => {

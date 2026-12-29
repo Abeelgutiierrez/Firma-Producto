@@ -43,6 +43,7 @@ En la imagen de Docker, `npm run <x> -- …` es `node dist/scripts/<fichero>.js 
 | --- | --- |
 | `npm run dev` | Servidor de desarrollo. Se recarga al guardar |
 | `npm run check` | Tipos, estilo, pruebas y compilación, igual que el CI |
+| `npm run carga` | Muchas personas firmando a la vez, con el recorrido entero. `CARGA=1000 A_LA_VEZ=20` para elegir cuántas |
 | `npm run negocio` | Comprueba el perfil del negocio. Con `textos` o `muestras`, saca los textos para el asesor o un PDF de cada documento |
 | `npm run estudio -- <orden>` | Alta, invitación, activación, código QR, baja, exportación y borrado de un estudio ([guía](docs/estudios.md)) |
 | `npm run copia -- <orden>` | Copias de seguridad: crear, listar, comprobar, traer y restaurar ([guía](docs/copias.md)) |
@@ -88,4 +89,4 @@ El estado de cada requisito está en Jira (proyecto AF) y en Confluence, «Docum
 
 ## Licencias
 
-El código no tiene licencia de uso público (`UNLICENSED`). La letra Atkinson Hyperlegible Next, en `public/fuentes/`, tiene la SIL Open Font License 1.1, incluida en la misma carpeta.
+El código no tiene licencia de uso público (`UNLICENSED`). Las letras Unbounded e Instrument Sans, en `public/fuentes/`, tienen la SIL Open Font License 1.1, incluida en la misma carpeta.

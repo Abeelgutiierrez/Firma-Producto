@@ -114,14 +114,16 @@ function upcoming(clients: Client[], withinDays: number): Upcoming[] {
 async function today(kit: Kit, c: PanelCall): Promise<void> {
   const { store, profile } = kit;
   const birthdays = profile.options.marketing && can(c.user, 'cumpleanos');
-  const [stats, toReview, toWork, clients] = await Promise.all([
+  const [stats, toReview, toWork, latest, people, clients] = await Promise.all([
     store.consentStats(c.studio.id),
     store.searchConsents(c.studio.id, { statuses: STATUS_GROUPS.esperando, size: 12 }),
     store.searchConsents(c.studio.id, { statuses: STATUS_GROUPS.trabajo, size: 12 }),
+    store.searchConsents(c.studio.id, { size: 6 }),
+    store.searchClients(c.studio.id, { size: 1 }),
     birthdays ? store.marketingClients(c.studio.id) : [],
   ]);
   render(kit, c, 'hoy', panel.today(context(kit, c), {
-    stats, toReview, toWork, birthdays: upcoming(clients, 7), gaps: can(c.user, 'ajustes') ? studioViews.studioGaps(c.studio) : [],
+    stats, toReview, toWork, latest: latest.rows, clients: people.total, birthdays: upcoming(clients, 7), gaps: can(c.user, 'ajustes') ? studioViews.studioGaps(c.studio) : [],
   }));
 }
 

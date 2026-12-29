@@ -131,7 +131,7 @@ export async function createStudio(deps: MailDeps, input: NewStudioInput, now = 
   if (Object.keys(errors).length) return { errors };
   const studio: Studio = {
     id: id('st_'), slug: input.slug, name: input.name.trim(), legalName: input.legalName?.trim() ?? '',
-    authorization: input.authorization?.trim() ?? '', color: input.color ?? profile.brand.theme.colors.accent,
+    authorization: input.authorization?.trim() ?? '', color: input.color ?? profile.brand.theme.colors.brand,
     services: input.services?.length ? input.services : profile.services.map((s) => s.key),
     artists: (input.artists ?? []).map((a) => a.trim()).filter(Boolean), artistServices: {},
     city: input.city?.trim() ?? '', address: input.address?.trim() ?? '', cif: input.cif?.trim() ?? '',

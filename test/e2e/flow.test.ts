@@ -28,7 +28,7 @@ describe('flujo completo', () => {
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
     const body = await res.text();
-    assert.ok(body.includes('Paso 1 de 5: Tus datos') && body.includes('data-step="4"'));
+    assert.ok(body.includes('Paso 1 de 5') && body.includes('Tus datos') && body.includes('data-step="4"'));
     assert.ok(body.includes('<script type="application/json" id="config">'));
     assert.equal((await app.req('/static/form.js')).status, 200);
     assert.equal((await app.req('/static/../package.json')).status, 404);
@@ -46,7 +46,7 @@ describe('flujo completo', () => {
     ({ id, thanks } = await app.sign(validBody({ ...yesTo({ alergias: 'Al níquel ficticio' }), ...accept({ marketing: true }) })));
     assert.match(thanks, new RegExp(`^/s/${app.studio.slug}/gracias/[\\w-]{43}$`));
     const page = await app.text(thanks);
-    assert.ok(page.includes('Firmado, Ana') && page.includes('Artista Uno'));
+    assert.ok(page.includes('¡Listo, Ana!') && page.includes('Artista Uno'));
     // Lo que acaba de firmar se puede ver en el mismo móvil.
     const documents = /href="(\/copia\/[\w-]+)"/.exec(page)?.[1] ?? '';
     assert.match(await (await (await app.open(documents)).get()).text(), new RegExp(`${documents}/${id}\\.pdf`));

@@ -183,9 +183,7 @@
     sync();
     steps.forEach((s, i) => { s.hidden = i !== step; });
     progress.textContent = CFG.steps[step];
-    document.querySelector('.progress .stroke').style.setProperty('--done', `${((step + 1) / steps.length) * 100}%`);
-    // El nombre del documento se lee al empezar; en los demás pasos basta con que lo diga el lector de pantalla.
-    document.querySelector('.form-title').classList.toggle('sr', step > 0);
+    document.querySelectorAll('.bars i').forEach((bar, i) => bar.classList.toggle('on', i <= step));
     back.hidden = step === 0;
     next.textContent = step === last ? CFG.text.submit : CFG.text.next;
     failed.hidden = true;
@@ -193,6 +191,8 @@
       pads ??= Object.fromEntries(['signature', 'guardianSignature'].map((k) => [k, new window.SignaturePad(
         document.getElementById(`${k}-pad`), () => setError(form.querySelector(`[data-field="${k}"]`), null))]));
       for (const p of Object.values(pads)) p.resize();
+      const today = new Intl.DateTimeFormat(CFG.lang, { dateStyle: 'long', timeZone: 'Europe/Madrid' }).format(new Date());
+      for (const el of document.querySelectorAll('[data-today]')) el.textContent = today;
     }
     if (!focus) return;
     window.scrollTo(0, 0);

@@ -16,3 +16,6 @@ export async function pdfPages(bytes: Uint8Array): Promise<string[]> {
 }
 
 export const pdfText = async (bytes: Uint8Array): Promise<string> => (await pdfPages(bytes)).join(' ');
+
+/** ¿Está esa frase? Los títulos van en mayúsculas, así que no se distinguen. */
+export const says = (text: string, part: string): boolean => text.toLocaleUpperCase('es').includes(part.toLocaleUpperCase('es'));

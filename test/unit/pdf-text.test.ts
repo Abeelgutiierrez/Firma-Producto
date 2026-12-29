@@ -12,7 +12,7 @@ import { clean } from '../../src/pdf/pdf.js';
 import { buildReceiptPdf } from '../../src/pdf/receipt-pdf.js';
 import { accept, minorBody, TEST_PROFILE, testService, testStudio, validBody, yesTo } from '../helpers.js';
 import type { Body } from '../helpers.js';
-import { pdfPages, pdfText } from '../pdf.js';
+import { pdfPages, pdfText, says } from '../pdf.js';
 
 const CATALAN = 'Autoritzo el tractament de les meves dades: àèéíïòóúüç ÀÈÉÍÏÒÓÚÜÇ, col·legi, il·lusió, Lleida';
 const LOOK = { accent: '#224466', logo: null };
@@ -61,14 +61,14 @@ describe('el PDF del consentimiento (AF-35)', () => {
       'Consentimiento informado para tatuaje', 'Titular Ficticia, S.L., B99999999', 'N.º de autorización: AUT-0000/2026', 'CS-00AA11BB22CC', '01/07/2026 12:00:00 (UTC+02:00)',
       'Ana Prueba Ficticia', '12345678Z', 'Artista Uno', 'Antebrazo', 'Línea fina', 'Pequeño', '¿Tienes alguna alergia?', 'Al látex, me salen ronchas',
       'Apartado «riesgos»', 'Autorizo a Estudio de Prueba a hacerme el servicio.', '192.0.2.10', hashOf(recordText(record)),
-    ]) assert.ok(text.includes(part), `falta «${part}»`);
+    ]) assert.ok(says(text, part), `falta «${part}»`);
     assert.equal(record.declaraciones.find((d) => d.clave === 'promociones')?.aceptada, false);
     assert.match(text, /No acept/, 'lo que no aceptó también se ve');
   });
 
   it('el de un menor lleva los datos y la firma de quien le representa', async () => {
     const text = await pdfText(await consentPdf(recordFor(minorBody(15, { maturityCert: true }))));
-    for (const part of ['Madre, padre o tutor legal', 'Tutora Ficticia', '87654321X', 'Madre', 'Declara que lo aporta', 'Si tienes menos de 18 años']) assert.ok(text.includes(part), `falta «${part}»`);
+    for (const part of ['Madre, padre o tutor legal', 'Tutora Ficticia', '87654321X', 'Madre', 'Declara que lo aporta', 'Si tienes menos de 18 años']) assert.ok(says(text, part), `falta «${part}»`);
   });
 
   it('lo mismo firmado produce siempre los mismos bytes', async () => {
@@ -94,7 +94,7 @@ describe('el justificante (AF-39)', () => {
     for (const part of [
       'Titular Ficticia, S.L., B99999999', 'AUT-0000/2026', 'CS-00AA11BB22CC/1', 'Ana Prueba Ficticia', '12345678Z', 'Artista Dos', '01/07/2026', 'Antebrazo',
       'Tintas utilizadas', 'Marca Ficticia', 'L-77', '31/01/2028', '901-PE', '3RL', 'Texto de prueba de cuidados',
-    ]) assert.ok(text.includes(part), `falta «${part}»`);
+    ]) assert.ok(says(text, part), `falta «${part}»`);
     for (const secret of ['látex', 'alergia', 'Nota interna', '192.0.2.10', 'ana@persona.example']) assert.ok(!text.includes(secret), `sobra «${secret}»`);
   });
 

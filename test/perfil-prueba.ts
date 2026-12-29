@@ -81,8 +81,8 @@ export const TEST_PROFILE: BusinessProfile = {
     name: 'Firma de Prueba', logo: null, logoImage: null,
     welcome: { title: t('Portada de prueba', 'Portada de prova'), text: t('Texto de la portada de prueba.', 'Text de la portada de prova.') },
     theme: {
-      colors: { paper: '#ffffff', surface: '#f2f2f2', ink: '#111122', soft: '#555566', line: '#cccccc', accent: '#334499' },
-      fonts: { text: letter, display: letter }, displayWeight: 700, displayTracking: '0', corner: '4px', stroke: 'recta',
+      colors: { paper: '#ffffff', surface: '#f2f2f2', ink: '#111122', soft: '#555566', line: '#cccccc', brand: '#223355', accent: '#334499' },
+      fonts: { text: letter, display: letter }, displayWeight: 700, displayTracking: '0', corner: '4px',
     },
   },
   languages: ['es', 'ca'],

@@ -10,7 +10,7 @@ import { draftFor, recordSession } from '../../src/domain/work.js';
 import { ConflictError } from '../../src/storage/store.js';
 import { ACTOR, birthIn, current, fakeDni, fakeSignature, review, sessionBody, sign, testDeps, testStudio, work } from '../helpers.js';
 import type { Body, TestDeps } from '../helpers.js';
-import { pdfText } from '../pdf.js';
+import { pdfText, says } from '../pdf.js';
 
 let deps: TestDeps;
 let studio: Studio;
@@ -55,7 +55,7 @@ describe('registrar una sesión', () => {
     assert.equal(event?.data.quedan_sesiones, false);
     const text = await pdfText(doc.bytes);
     // Lo que exige el art. 5.3 del Decret 90/2008: establecimiento y autorización, aplicador, fecha, productos y cuidados.
-    for (const s of [studio.name, studio.authorization, 'Artista Uno', 'Marca Ficticia', 'Negro de prueba', 'L-001', '901-PE', 'Cuidados']) assert.ok(text.includes(s), s);
+    for (const s of [studio.name, studio.authorization, 'Artista Uno', 'Marca Ficticia', 'Negro de prueba', 'L-001', '901-PE', 'Cuidados']) assert.ok(says(text, s), s);
     assert.ok(!text.includes('Observación ficticia'), 'las notas del equipo no van en el justificante');
     assert.ok((await verifyConsent(deps, consent)).ok);
   });

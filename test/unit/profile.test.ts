@@ -11,9 +11,9 @@ import { textsVersion } from '../../src/domain/texts.js';
 import type { Studio } from '../../src/domain/types.js';
 import { assertProfile, checkProfile } from '../../src/profile/check.js';
 import { contrast, inkFor, readable } from '../../src/profile/color.js';
-import { themeCss } from '../../src/profile/theme.js';
+import { brandVars, themeCss } from '../../src/profile/theme.js';
 import { deCa, fill, tr } from '../../src/profile/types.js';
-import type { BusinessProfile, HeaderTheme, ServiceDefinition, Theme } from '../../src/profile/types.js';
+import type { BusinessProfile, ServiceDefinition, Theme } from '../../src/profile/types.js';
 import { landing } from '../../src/views/public.js';
 import { TEST_PROFILE, testService } from '../helpers.js';
 
@@ -33,8 +33,6 @@ const errors = (c: Change): string[] => checkProfile(withChange(c), brandDir).er
 const warnings = (c: Change): string[] => checkProfile(withChange(c), brandDir).warnings;
 const withService = (over: Partial<ServiceDefinition>): Change => ({ services: [{ ...testService(), ...over }] });
 const theme = (over: Partial<Theme['colors']>): Change => ({ brand: { theme: { ...TEST_PROFILE.brand.theme, colors: { ...TEST_PROFILE.brand.theme.colors, ...over } } } });
-const HEADER: HeaderTheme = { paper: '#4b4643', ink: '#f6f1ea', soft: '#d8cfc6', accent: '#ffe9bd', glow: '#ffc96b' };
-const header = (over: Partial<HeaderTheme>, brand: Partial<BusinessProfile['brand']> = {}): Change => ({ brand: { ...brand, theme: { ...TEST_PROFILE.brand.theme, header: { ...HEADER, ...over } } } });
 
 describe('la revisión del perfil', () => {
   it('uno completo no tiene errores', () => {
@@ -86,18 +84,9 @@ describe('la revisión del perfil', () => {
     assert.match(errors(theme({ ink: '#999999' })).join(), /texto sobre el fondo tiene contraste/);
     assert.match(errors(theme({ soft: '#cccccc' })).join(), /texto secundario/);
     assert.match(errors(theme({ accent: 'violeta' })).join(), /tiene que ser un color como/);
-    assert.match(warnings(theme({ accent: '#fff6cc' })).join(), /apenas se distingue/);
-  });
-
-  it('tampoco en una cabecera de otro color', () => {
-    assert.deepEqual(checkProfile(withChange(header({})), brandDir), { errors: [], warnings: [] });
-    assert.match(errors(header({ ink: '#a09a94' })).join(), /theme › header: el texto tiene contraste/);
-    assert.match(errors(header({ soft: '#8a837c' })).join(), /theme › header: el texto secundario/);
-    assert.match(errors(header({ glow: 'dorado' })).join(), /theme › header › glow: «dorado» tiene que ser un color/);
-    assert.match(warnings(header({ accent: '#5c5652' })).join(), /la línea apenas se distingue/);
-    assert.match(warnings(header({}, { logo: 'logo.svg', logoImage: 'logo.png' })).join(), /logoHeader: comprueba que el logo se lee/);
-    assert.deepEqual(warnings(header({}, { logo: 'logo.svg', logoImage: 'logo.png', logoHeader: 'logo.png' })), []);
-    assert.match(errors(header({}, { logoHeader: 'no-esta.svg' })).join(), /no existe negocio\/marca\/no-esta\.svg/);
+    assert.match(warnings(theme({ accent: '#fff6cc' })).join(), /accent: apenas se distingue/);
+    assert.match(warnings(theme({ brand: '#fff6cc' })).join(), /brand: apenas se distingue/);
+    assert.match(errors({ brand: { logoHeader: 'no-esta.svg' } }).join(), /no existe negocio\/marca\/no-esta\.svg/);
   });
 
   it('comprueba los ficheros de la marca y no deja salir de su carpeta', () => {
@@ -163,17 +152,13 @@ describe('textos y colores', () => {
     assert.match(css, /url\("\/static\/fuentes\/x\.woff2"\)/);
   });
 
-  it('la cabecera puede ir de otro color, con una línea que brilla, sin tocar el resto', () => {
-    const [rest = '', band = ''] = themeCss(withChange(header({}))).split('.band {');
-    assert.match(rest, /--paper: #ffffff;/);
-    assert.match(band, /--paper: #4b4643;[^]*--accent: #ffe9bd;[^]*--glow: drop-shadow\([^;]*#ffc96b/);
-    assert.doesNotMatch(themeCss(withChange({ brand: { theme: { ...TEST_PROFILE.brand.theme, header: { ...HEADER, glow: undefined } as HeaderTheme } } })), /--glow/);
-    assert.doesNotMatch(themeCss(TEST_PROFILE), /\.band/, 'sin colores propios, va sobre el papel');
-  });
-
-  it('una letra muy fina se puede engrosar', () => {
-    assert.match(themeCss(TEST_PROFILE), /--display-stroke: 0;/);
-    assert.match(themeCss(withChange({ brand: { theme: { ...TEST_PROFILE.brand.theme, displayStroke: '0.5px' } } })), /--display-stroke: 0\.5px;/);
+  it('con cualquier color de marca, el nombre de la cabecera y los pasos hechos se distinguen', () => {
+    for (const color of ['#ffee00', '#000000', '#ffffff', '#c9a96e', '#0b0b0d', '#ff0055']) {
+      const v = brandVars(color, TEST_PROFILE.brand.theme) as Record<'--brand-ink' | '--brand-soft' | '--brand-mark', string>;
+      assert.ok(contrast(v['--brand-ink'], color) >= 4.5, `${color}: el nombre`);
+      assert.ok(contrast(v['--brand-soft'], color) >= 4.5, `${color}: lo de debajo`);
+      assert.ok(contrast(v['--brand-mark'], TEST_PROFILE.brand.theme.colors.surface) >= 3, `${color}: los pasos`);
+    }
   });
 
   it('el titular de la portada se parte donde dice el perfil', () => {
@@ -184,17 +169,14 @@ describe('textos y colores', () => {
     assert.match(page('ca'), /<h1>La teva pell<\/h1>[^]*>Entrar al panell</);
   });
 
-  it('el logo de la cabecera es el que se lee sobre su color', () => {
+  it('el logo de la cabecera se lee sobre el color de la marca', () => {
     const studio = (logo: string | null): Studio => ({ slug: 'uno', logo } as Studio);
     const files = { logo: 'logo.svg', logoHeader: 'logo-claro.svg' };
-    const own = withChange({ ...header({}, files), singleStudio: 'uno' });
+    const own = withChange({ brand: files, singleStudio: 'uno' });
     assert.deepEqual(headerLogo(own, studio(null)), { src: '/marca/logo-claro.svg', plate: false });
-    assert.equal(webLogo(own, studio(null)), '/marca/logo.svg', 'en el panel y en el cartel, sobre el papel, el de siempre');
-    assert.deepEqual(headerLogo(own, studio('data:image/png;base64,AA')), { src: '/s/uno/logo', plate: true }, 'el que sube el estudio va sobre una placa clara');
-    assert.deepEqual(headerLogo(own, null), { src: '/marca/logo-claro.svg', plate: false });
-    assert.equal(headerLogo(withChange(header({}, files)), studio(null)), null, 'con varios estudios, el logo del perfil es el de la plataforma');
-    const plain = withChange({ brand: files, singleStudio: 'uno' });
-    assert.deepEqual(headerLogo(plain, studio(null)), { src: '/marca/logo.svg', plate: false }, 'sin color propio');
-    assert.deepEqual(headerLogo(plain, studio('data:image/png;base64,AA')), { src: '/s/uno/logo', plate: false });
+    assert.equal(webLogo(own, studio(null)), '/marca/logo.svg', 'en el panel, sobre blanco, el de siempre');
+    assert.deepEqual(headerLogo(own, studio('data:image/png;base64,AA')), { src: '/s/uno/logo', plate: true }, 'el que sube el estudio va sobre una placa blanca');
+    assert.equal(headerLogo(withChange({ brand: files }), studio(null)), null, 'con varios estudios, el logo del perfil es el de la plataforma');
+    assert.deepEqual(headerLogo(withChange({ brand: { logo: 'logo.svg' }, singleStudio: 'uno' }), studio(null)), { src: '/marca/logo.svg', plate: true }, 'sin versión para la cabecera, sobre una placa');
   });
 });

@@ -261,7 +261,7 @@ async function addPerson(deps: SeedDeps, studio: Studio, service: ServiceDefinit
 /** Estudios de la demo: con el perfil de un solo negocio, el suyo; si no, dos con servicios distintos. */
 function demoStudios(profile: BusinessProfile): Studio[] {
   const has = (...keys: string[]): string[] => keys.filter((k) => profile.services.some((s) => s.key === k));
-  const common = { color: profile.brand.theme.colors.accent, city: '08700 Igualada', authorization: 'PROVA-0001/2026' };
+  const common = { color: profile.brand.theme.colors.brand, city: '08700 Igualada', authorization: 'PROVA-0001/2026' };
   if (profile.singleStudio) {
     return [demoStudio({
       ...common, slug: profile.singleStudio, name: profile.brand.name, legalName: 'Titular Ficticio, S.L.', services: profile.services.map((s) => s.key),
@@ -276,7 +276,7 @@ function demoStudios(profile: BusinessProfile): Studio[] {
       artists: ['Marc Soler', 'Laia Ferrer', 'Àlex Mora'], artistServices: { 'Laia Ferrer': has('tatuaje'), 'Àlex Mora': has('piercing', 'laser') }, address: 'Carrer de l’Exemple, 12', cif: 'B00000000', phone: '938 00 00 00', email: 'hola@agujafina.example',
     }),
     ...(beauty.length ? [demoStudio({
-      ...common, slug: 'lumiere-estetica', name: 'Lumière Estètica', legalName: 'Elena Rius', color: '#8c5a4a', services: beauty, authorization: 'PROVA-0002/2026',
+      ...common, slug: 'lumiere-estetica', name: 'Lumière Estètica', legalName: 'Elena Rius', color: '#5b3a4e', services: beauty, authorization: 'PROVA-0002/2026',
       artists: ['Elena Rius'], address: 'Passeig de Prova, 5', cif: '00000000T', phone: '938 11 11 11', email: 'info@lumiere.example',
     })] : []),
   ];

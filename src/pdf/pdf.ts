@@ -8,6 +8,7 @@ import { toPrintable } from '../domain/latin.js';
 import { signaturePath } from '../domain/signature.js';
 import type { Signature } from '../domain/types.js';
 import { sha256 } from '../domain/util.js';
+import { inkFor } from '../profile/color.js';
 import type { Lang } from '../profile/types.js';
 
 const A4: [number, number] = [595.28, 841.89];
@@ -15,9 +16,10 @@ const M = 50;
 const WIDTH = A4[0] - 2 * M;
 const FOOTER = 58;
 
-const INK = rgb(0.106, 0.114, 0.133);
-const SOFT = rgb(0.345, 0.365, 0.4);
-const LINE = rgb(0.82, 0.835, 0.81);
+const INK = rgb(0.043, 0.043, 0.051);
+const SOFT = rgb(0.302, 0.318, 0.357);
+const LINE = rgb(0.863, 0.875, 0.898);
+const BLUE = rgb(0.18, 0.482, 1);
 
 export function clean(text: unknown): string {
   return toPrintable(String(text ?? '').replace(/[\r\t]/g, ' '));
@@ -55,7 +57,8 @@ export class Writer {
   private y = 0;
 
   private constructor(
-    private readonly doc: PDFDocument, private readonly regular: PDFFont, private readonly strong: PDFFont, private readonly accent: RGB,
+    private readonly doc: PDFDocument, private readonly regular: PDFFont, private readonly strong: PDFFont,
+    private readonly accent: RGB, private readonly accentInk: RGB,
   ) {
     this.newPage();
   }
@@ -73,7 +76,7 @@ export class Writer {
     doc.catalog.set(PDFName.of('Lang'), PDFString.of(meta.lang));
     const fileId = PDFHexString.of(sha256(meta.keywords.join('\n')).slice(0, 32));
     doc.context.trailerInfo.ID = doc.context.obj([fileId, fileId]);
-    return new Writer(doc, await doc.embedFont(StandardFonts.Helvetica), await doc.embedFont(StandardFonts.HelveticaBold), hexToRgb(meta.accent));
+    return new Writer(doc, await doc.embedFont(StandardFonts.Helvetica), await doc.embedFont(StandardFonts.HelveticaBold), hexToRgb(meta.accent), hexToRgb(inkFor(meta.accent)));
   }
 
   private newPage(): void {
@@ -138,8 +141,8 @@ export class Writer {
     return this;
   }
 
-  /** Membrete del estudio y título del documento, con la línea del color de la marca. */
-  async header(h: { logo: Logo | null; name: string; lines: string[]; title: string; reference: string }): Promise<this> {
+  /** Membrete del estudio y banda del color de la marca con el título del documento y su referencia. */
+  async header(h: { logo: Logo | null; name: string; lines: string[]; title: string; reference?: string; note?: string }): Promise<this> {
     const top = this.y;
     const image = h.logo ? await this.embed(h.logo) : null;
     let left = 0;
@@ -162,11 +165,16 @@ export class Writer {
         right += 11.5;
       }
     }
-    this.y = top - Math.max(left, right) - 26;
-    this.text(h.title, { size: 17, bold: true, gap: 1 });
-    this.soft(h.reference, { gap: 7 });
-    this.page.drawLine({ start: { x: M, y: this.y }, end: { x: A4[0] - M, y: this.y }, thickness: 1.6, color: this.accent });
-    this.y -= 10;
+    this.y = top - Math.max(left, right) - 16;
+    const reference = clean(h.reference ?? '');
+    const refW = this.regular.widthOfTextAtSize(reference, 8.5);
+    const lines = this.wrap(h.title.toLocaleUpperCase('es'), this.strong, 11.5, WIDTH - refW - 40);
+    const bandH = 20 + lines.length * 15;
+    this.page.drawRectangle({ x: M, y: this.y - bandH, width: WIDTH, height: bandH, color: this.accent });
+    lines.forEach((line, i) => this.draw(line, M + 12, this.y - 21 - i * 15, 11.5, this.strong, this.accentInk));
+    this.draw(reference, A4[0] - M - 12 - refW, this.y - 20.5, 8.5, this.regular, this.accentInk);
+    this.y -= bandH + 6;
+    if (h.note) this.soft(h.note, { gap: 0 });
     return this;
   }
 
@@ -183,8 +191,9 @@ export class Writer {
   heading(str: string, keep = 40): this {
     this.ensure(30 + keep);
     this.y -= 12;
-    this.draw(clean(str), M, this.y - 11, 11.5, this.strong);
-    this.y -= 21;
+    this.page.drawRectangle({ x: M, y: this.y - 14, width: 3, height: 13, color: this.accent });
+    this.draw(clean(str).toLocaleUpperCase('es'), M + 10, this.y - 11, 10, this.strong);
+    this.y -= 23;
     return this;
   }
 
@@ -424,12 +433,23 @@ export class Writer {
     return this;
   }
 
+  /** La marca de ANAX al pie de cada página: sus letras, en trazo, y «Firma». */
+  private watermark(p: PDFPage): void {
+    const k = 0.034;
+    const w = 830 * k + 24;
+    const at = { x: (A4[0] - w) / 2 - 48 * k, y: 13 + 327 * k, scale: k, borderWidth: 52, borderLineCap: LineCapStyle.Round };
+    p.drawSvgPath('M 74 327 L 148 174 L 222 327 M 284 174 L 284 327 L 432 174 L 432 327 M 494 327 L 568 174 L 642 327 M 706 174 L 756 236 M 800 291 L 852 327', { ...at, borderColor: INK });
+    p.drawSvgPath('M 706 327 L 852 174', { ...at, borderColor: BLUE });
+    p.drawText('Firma', { x: (A4[0] - w) / 2 + 830 * k + 6, y: 12.4, size: 7, font: this.regular, color: SOFT });
+  }
+
   async finish(left: string, pageOf: (n: number, total: number) => string): Promise<Buffer> {
     this.pages.forEach((p, i) => {
       const right = clean(pageOf(i + 1, this.pages.length));
       p.drawLine({ start: { x: M, y: 38 }, end: { x: A4[0] - M, y: 38 }, thickness: 0.4, color: LINE });
       p.drawText(clean(left).slice(0, 110), { x: M, y: 26, size: 7.5, font: this.regular, color: SOFT });
       p.drawText(right, { x: A4[0] - M - this.regular.widthOfTextAtSize(right, 7.5), y: 26, size: 7.5, font: this.regular, color: SOFT });
+      this.watermark(p);
     });
     // Sin flujos de objetos: el sello de tiempo se añade después como actualización incremental (AF-36).
     return Buffer.from(await this.doc.save({ useObjectStreams: false }));
