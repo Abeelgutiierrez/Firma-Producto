@@ -4,21 +4,21 @@ Esta rama es la plantilla 1.0 con su marca. Solo cambia esta carpeta. Cómo se p
 
 ## Su marca
 
+El aspecto es el de ANAX, con su logo siempre a la vista. Encima van los detalles del estudio:
+
 | Qué se ve | De dónde sale |
 | --- | --- |
-| Papel `#ede8e4` y tinta `#191411` | Los dos colores de su logo |
-| Cabecera y portada topo `#4f4a46`, con una línea de luz | Las paredes del local y la tira de luz ondulada que las recorre. En el formulario la luz avanza con cada paso, y al final se firma sobre esa misma línea |
+| Topo oscuro `#3a332e` en la cabecera, los botones, el cartel, los correos y los PDF | Las paredes del local, un poco más oscuras para que el texto se lea bien |
+| Dorado `#8a6a2f` en enlaces y destacados | La tira de luz que recorre las paredes |
 | «Tu piel, tu historia.» | La frase de la pared del estudio |
-| Titulares en Italiana | La letra libre más parecida a la de su logo ([licencia](marca/LICENCIA-italiana.txt)). Lo demás va en la de la plantilla, que se lee mejor en pequeño |
-| Latón `#775a20` en enlaces, correos y PDF | El dorado de esa luz, oscurecido para que se lea sobre el papel |
 
-Colores y frase se han mirado en su Instagram; no se ha copiado ninguna imagen. `marca/nombre.png` es el nombre escrito con esa letra: **no es su logo**.
+Colores y frase se han mirado en su Instagram; no se ha copiado ninguna imagen. `marca/nombre.png` y la letra Italiana son de una versión anterior y ya no se usan.
 
 ## Qué tiene que aportar el estudio
 
 Los datos van en el panel, en «Ajustes», nunca en este repositorio.
 
-- [ ] **El logo original**, en SVG o en PNG con fondo transparente, en oscuro (`logo`, `logoImage`) y en claro para la cabecera (`logoHeader`), y su permiso para usarlo.
+- [ ] **El logo original**, en SVG o en PNG con fondo transparente, en oscuro (`logo`, `logoImage`) y, si lo hay, en claro para la cabecera (`logoHeader`), y su permiso para usarlo.
 - [ ] Titular, NIF, dirección, teléfono, correo y **n.º de autorización** del estudio.
 - [ ] **Quién trabaja y qué hace cada persona.** Solo sale en el formulario quien hace ese servicio.
 - [ ] Nombre y correo de quien llevará el panel.
