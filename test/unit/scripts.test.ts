@@ -71,3 +71,28 @@ describe('npm run copia y npm run sello', () => {
     assert.match(restored.out, /0 consentimientos comprobados: todos cuadran/);
   });
 });
+
+describe('npm run listo y npm run correo', () => {
+  it('sin nada configurado dice qué falta, una cosa por línea, y sale con error', async () => {
+    const { code, out } = await run('listo', [], { DATA_DIR: path.join(dir, 'listo') });
+    assert.equal(code, 1);
+    for (const line of [/✔ Perfil del negocio/, /○ Base y estudio: .*ningún estudio/, /○ Dirección pública/, /○ Correos: sin conectar/, /○ Sello de tiempo/, /○ Copias de seguridad/, /○ Avisos de errores/, /○ Plazos de borrado/, /○ Datos de ANAX/, /✔ Modo demo/, /Todavía no: \d+ por completar \(○\) y 0 con fallo/]) assert.match(out, line);
+  });
+
+  it('distingue lo que falta de lo que está puesto y falla', async () => {
+    // El puerto 9 no responde: así falla sin salir de este ordenador.
+    const { code, out } = await run('listo', [], {
+      DATA_DIR: path.join(dir, 'falla'), SMTP_HOST: '127.0.0.1', SMTP_PORT: '9', SMTP_USER: 'avisos@estudio.example', SMTP_PASSWORD: 'clave-ficticia', TSA_URL: 'http://127.0.0.1:9/sello',
+    });
+    assert.equal(code, 1);
+    assert.match(out, /✖ Correos: /);
+    assert.match(out, /✖ Sello de tiempo: /);
+    assert.doesNotMatch(out, /clave-ficticia/);
+  });
+
+  it('la prueba de correo explica cómo conectarlo', async () => {
+    const [off, usage] = await Promise.all([run('correo', ['probar', 'ona@persona.cat']), run('correo', [])]);
+    assert.ok(off.code === 1 && off.out.includes('npm run correo -- conectar'));
+    assert.ok(usage.code === 1 && usage.out.includes('Uso: npm run correo'));
+  });
+});

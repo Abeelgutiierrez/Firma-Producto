@@ -51,7 +51,7 @@ Para trabajar con datos reales hacen falta también estas. Mientras falte alguna
 | Variables | Para qué | Guía |
 | --- | --- | --- |
 | `BACKUP_S3_ENDPOINT`, `_REGION`, `_BUCKET`, `_ACCESS_KEY`, `_SECRET_KEY` | Sacar las copias del servidor, a un almacén en la UE | [copias.md](copias.md) |
-| `BREVO_API_KEY`, `MAIL_FROM`, `MAIL_FROM_NAME` | Que los correos salgan | [correos.md](correos.md) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` (o `BREVO_API_KEY`), `MAIL_FROM`, `MAIL_FROM_NAME` | Que los correos salgan | [correos.md](correos.md) |
 | `TSA_URL`, `TSA_TRUST` | Sello de tiempo | [sello-de-tiempo.md](sello-de-tiempo.md) |
 | `ALERT_EMAIL`, `ALERT_WEBHOOK_URL` | Enterarse si algo falla | [operacion.md](operacion.md) |
 | `OPERATOR_NAME`, `OPERATOR_NIF`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL` | Los datos de ANAX en los avisos legales | [legal](legal/LEEME.md) |
@@ -64,6 +64,13 @@ Todas están explicadas en [.env.example](../.env.example).
 En el navegador, `https://<dominio>/health` responde `{"ok":true}`. En la consola del servicio:
 
 ```sh
+node dist/scripts/listo.js tu@correo      # lo prueba todo de una vez y dice qué falta para abrir
+```
+
+Si algo sale con ✖ o ○, estas órdenes lo miran por separado:
+
+```sh
+node dist/scripts/correo.js probar tu@correo   # manda un correo de prueba
 node dist/scripts/negocio.js              # el negocio, sus servicios y qué falta por completar
 node dist/scripts/copia.js crear          # hace una copia ahora
 node dist/scripts/copia.js listar         # tiene que salir en el servidor y fuera
@@ -119,7 +126,8 @@ La app se niega a arrancar fuera del modo demo si encuentra en la base los estud
 | ☐ | Repositorio privado, y cambiadas las contraseñas que se hayan enviado por mensaje | Abel |
 | ☐ | `DATA_KEYS` y `BACKUP_KEYS` guardadas fuera del servidor, por separado, y otra persona sabe llegar a ellas | Abel |
 | ☐ | Dominio definitivo con HTTPS, y `PUBLIC_URL` con él | Alejandro |
-| ☐ | Brevo: cuenta, contrato y verificación en dos pasos (Abel); dominio verificado (Alejandro) | Abel y Alejandro |
+| ☐ | `node dist/scripts/listo.js tu@correo`: todo en ✔ y el correo recibido en la bandeja de entrada | ANAX |
+| ☐ | Correo conectado: buzón del dominio, o Brevo con contrato y verificación en dos pasos (Abel); SPF, DKIM y DMARC (Alejandro) | Abel y Alejandro |
 | ☐ | Almacén de copias en la UE, volumen montado, y una copia **restaurada en el servidor** y anotada | Alejandro |
 | ☐ | Avisos probados y vigilancia externa de `/health` | Alejandro |
 | ☐ | Autoridad de sellado decidida y `sello.js probar` en verde | Abel |

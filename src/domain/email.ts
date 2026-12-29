@@ -1,5 +1,5 @@
 // Felicitación de cumpleaños con descuento (AF-14, AF-15). Solo a quien aceptó las promociones.
-// El envío pasa siempre por deliver() (mailer.ts): Brevo en producción, bandeja simulada en desarrollo.
+// El envío pasa siempre por deliver() (mailer.ts): buzón o Brevo en producción, bandeja simulada en desarrollo.
 import crypto from 'node:crypto';
 import type { KeyRing } from '../crypto/keys.js';
 import { dict } from '../i18n/index.js';
@@ -9,7 +9,7 @@ import { brandedEmail, mailColors, mailSmall, mailText, mailTitle } from './emai
 import type { EmailLook } from './email-layout.js';
 import { deliver } from './mailer.js';
 import type { MailDeps } from './mailer.js';
-import type { BirthdayConfig, Client, Mail, Studio } from './types.js';
+import type { BirthdayConfig, Client, Mail, Studio, StudioUser } from './types.js';
 import { unsubscribeHeaders, unsubscribeToken, unsubscribeUrl } from './unsubscribe.js';
 import { daysToBirthday, esc, fmtLongDate, madridDate, todayIso } from './util.js';
 
@@ -52,6 +52,19 @@ export function birthdayEmail(look: Omit<EmailLook, 'lang'>, client: Pick<Client
   return { subject, html, code, validUntil: until };
 }
 
+/** Correo de prueba para quien lo pide desde el panel, con el mismo aspecto que los que reciben los clientes. */
+export function sendTest(deps: MailDeps, studio: Studio, user: StudioUser, ip: string | null): Promise<Mail> {
+  const subject = `Prueba de correo de ${studio.name}`;
+  const html = brandedEmail({ profile: deps.profile, studio, baseUrl: deps.baseUrl, lang: 'es' }, subject, [
+    mailTitle('Los correos llegan bien'),
+    mailText('<p style="margin:0 0 14px">Así ven tus clientes los correos del estudio. Si este ha caído en «spam», márcalo como «No es spam» y avisa a ANAX.</p>'),
+  ].join('\n'));
+  return deliver(deps, {
+    studioId: studio.id, clientId: null, kind: 'prueba', manual: true, to: user.email, subject, html, fromName: studio.name,
+    ...(studio.email ? { replyTo: studio.email } : {}), userId: user.id, ip,
+  });
+}
+
 export { BrevoMailer, SimulatedMailer, deliver, mailerFor } from './mailer.js';
 export type { MailDeps, Mailer } from './mailer.js';
 
@@ -68,7 +81,7 @@ export async function sendBirthday(deps: CommercialDeps, studio: Studio, client:
   const mail = birthdayEmail({ profile: deps.profile, studio, baseUrl: deps.baseUrl }, client, unsubUrl, now);
   const msg = await deliver(deps, {
     headers: unsubscribeHeaders(unsubUrl),
-    studioId: studio.id, clientId: client.id, kind: 'cumpleaños', manual, to: client.email, subject: mail.subject, html: mail.html,
+    studioId: studio.id, clientId: client.id, kind: 'cumpleaños', manual, to: client.email, subject: mail.subject, html: mail.html, fromName: studio.name,
     ...(studio.email ? { replyTo: studio.email } : {}), code: mail.code, validUntil: mail.validUntil, now, userId, ip,
   });
   return { msg };

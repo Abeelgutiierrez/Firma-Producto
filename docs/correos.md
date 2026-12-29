@@ -15,21 +15,40 @@ Todos salen por una sola función, `deliver()` (`src/domain/mailer.ts`), en el i
 La copia espera a la comprobación porque hasta entonces nadie ha confirmado que la dirección sea de quien ha firmado. Mientras, quien firma en su móvil puede descargarla en la propia pantalla de «Firmado», durante 60 minutos. En la tableta del
 mostrador no se enseña ningún enlace.
 
-## Proveedor
+## Por dónde salen
 
-**Brevo**, empresa francesa, por su API transaccional. El plan gratuito permite 300 correos al día.
+Por **un buzón** (SMTP) o por **Brevo**. Si están los dos, manda el buzón.
+
+| | Buzón propio | Brevo |
+| --- | --- | --- |
+| Para qué | Un estudio. Es lo más rápido | Varios estudios o muchos correos |
+| Qué hace falta | Una cuenta del dominio (IONOS, Hostinger, Google Workspace…) | Cuenta, clave y dominio verificado |
+| Enlaces | Llegan como son | Los cambia por otros suyos |
 
 | Variable | Qué es |
 | --- | --- |
-| `BREVO_API_KEY` | Clave de la API (Brevo, «SMTP y API», «Claves de API»). Secreto de Easypanel |
-| `MAIL_FROM` | Remitente, en el dominio propio verificado en Brevo (AF-13), por ejemplo `avisos@<dominio>` |
-| `MAIL_FROM_NAME` | Nombre del remitente. Pon el del negocio |
+| `SMTP_HOST`, `SMTP_PORT` | Servidor de salida y puerto: `587` (por defecto) o `465` |
+| `SMTP_USER`, `SMTP_PASSWORD` | Cuenta y contraseña. La contraseña es un secreto |
+| `BREVO_API_KEY` | Solo con Brevo («SMTP y API», «Claves de API»). Secreto |
+| `MAIL_FROM` | Remitente. Vacío, el de `SMTP_USER`. Con Brevo es obligatorio |
+| `MAIL_FROM_NAME` | Nombre del remitente en los avisos al equipo. Los correos a clientes llevan el del estudio |
 
-Sin la clave o sin remitente la app queda en **modo simulado**: los correos no salen y se ven en «Correos» del panel. Así funcionan el desarrollo, las pruebas y la demo. En producción, el arranque lo advierte.
+La conexión va siempre cifrada: si el servidor no lo admite, el correo no sale. Algunos servidores de alojamiento cierran el puerto 465: usa el 587.
 
-Cambiar de proveedor es escribir otra clase `Mailer` (`send()` devuelve `enviado` o `error`) y cambiar `mailerFor()`.
+**Gmail** sirve para probar, con una [contraseña de aplicación](https://myaccount.google.com/apppasswords). Con clientes reales, una cuenta del dominio del negocio y con contrato de encargado: una gratuita no lo tiene.
 
-## Lo que ve Brevo
+Sin buzón ni Brevo la app queda en **modo simulado**: los correos no salen y se ven en «Correos» del panel. Así funcionan las pruebas y la demo. En producción, el arranque lo advierte.
+
+A las direcciones de ejemplo (`.example`, `.test`, `example.com`) nunca se les escribe de verdad: quedan como «Simulado».
+
+## Conectar y probar
+
+En un ordenador, `npm run correo -- conectar`: pregunta los datos, manda una prueba a esa misma cuenta y, si sale, los guarda en `.env`. En Easypanel, las mismas variables van en «Environment».
+
+- En el panel, «Correos», **«Enviarme uno de prueba»**: llega a quien lo pide, con el aspecto real.
+- En la consola del servicio: `node dist/scripts/correo.js probar tu@correo`.
+
+## Lo que ve Brevo (si se usa)
 
 Brevo cambia los enlaces por otros suyos para contar los clics y guarda una copia de cada mensaje. Según [su equipo](https://community.brevo.com/t/no-way-to-disable-by-option-tracking-in-transactional-e-mail/201), eso solo se puede quitar en el plan Enterprise y pidiéndolo.
 Por eso:
@@ -75,8 +94,8 @@ Todo correo comercial lleva un enlace de baja en el pie y las cabeceras que hace
 
 ## Puesta en marcha
 
-1. Abel crea la cuenta de Brevo y una clave de API, y acepta su contrato de encargado del tratamiento (Brevo es subencargado: [contrato](legal/contrato-encargado.md)).
-2. Alejandro verifica el dominio en Brevo con los registros SPF, DKIM y DMARC (AF-13).
-3. Se ponen `BREVO_API_KEY`, `MAIL_FROM` y `MAIL_FROM_NAME` en Easypanel y se reinicia.
-4. En la cuenta de Brevo: verificación en dos pasos y, en los ajustes de los correos transaccionales, «Tracking», el [seguimiento anónimo](https://help.brevo.com/hc/en-us/articles/11643306229906).
-5. Prueba: una firma con un correo propio. En «Correos» tiene que quedar `enviado`, y el mensaje, en la bandeja de entrada y no en *spam*.
+1. Abel elige buzón o Brevo y tiene firmado el contrato de encargado con ese proveedor ([contrato](legal/contrato-encargado.md)).
+2. Alejandro pone en el dominio los registros SPF, DKIM y DMARC que dé el proveedor (AF-13). Sin ellos, los correos acaban en *spam*.
+3. Variables en Easypanel y reiniciar.
+4. Con Brevo: verificación en dos pasos y, en «Tracking», el [seguimiento anónimo](https://help.brevo.com/hc/en-us/articles/11643306229906).
+5. «Enviarme uno de prueba» en el panel. Tiene que quedar «Enviado» y estar en la bandeja de entrada, no en *spam*.

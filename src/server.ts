@@ -28,7 +28,7 @@ export function configWarnings(config: Config, live: { mail: boolean; alerts: bo
   const checks: Array<[missing: boolean, text: string]> = [
     [live.draft !== null, `${live.draft ?? ''} No los uses con clientes reales (ver negocio/LEEME.md, AF-23).`],
     [!config.publicUrl, 'Falta PUBLIC_URL: el QR y los enlaces de los correos usarían la IP local.'],
-    [!live.mail, 'Correos en modo simulado: falta BREVO_API_KEY o MAIL_FROM. Ningún correo saldrá de verdad.'],
+    [!live.mail, 'Correos en modo simulado: falta SMTP_HOST (o BREVO_API_KEY) o MAIL_FROM. Ningún correo saldrá de verdad (ver docs/correos.md, AF-12).'],
     [!live.alerts, 'Sin ALERT_EMAIL ni ALERT_WEBHOOK_URL: los avisos de errores solo quedarán en el registro.'],
     [!config.tsa.url, 'Sin TSA_URL: los consentimientos no llevan sello de tiempo (ver docs/sello-de-tiempo.md, AF-36).'],
     [!config.backup.keys, 'Sin BACKUP_KEYS: la app no hace copias de seguridad (ver docs/copias.md, AF-30).'],

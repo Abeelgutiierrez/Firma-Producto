@@ -113,7 +113,7 @@ export async function sendDocuments(deps: MailDeps, input: SendDocumentsInput): 
   const email = documentsEmail({ profile: deps.profile, studio, baseUrl: deps.baseUrl, lang: record.idioma }, client, record, session, `${deps.baseUrl}/copia/${token}`, expiresAt);
   const mail = await deliver(deps, {
     studioId: studio.id, clientId: client.id, consentId: consent.id, kind: session ? 'justificante' : 'copia', manual: input.manual ?? false,
-    to: client.email, subject: email.subject, html: email.html, storedHtml: email.storedHtml,
+    to: client.email, subject: email.subject, html: email.html, fromName: studio.name, storedHtml: email.storedHtml,
     ...(studio.email ? { replyTo: studio.email } : {}), validUntil: todayIso(expiresAt), now, userId: actor.userId, ip: actor.ip,
   });
   await deps.store.addEvent(consent, {

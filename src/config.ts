@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Operator } from './catalogue/legal.js';
+import type { SmtpConfig } from './domain/mailer.js';
 import type { S3Config } from './ops/s3.js';
 import type { RetentionPolicy } from './storage/retention.js';
 import { parseRetention } from './storage/retention.js';
@@ -25,9 +26,11 @@ export interface Config {
   production: boolean;
   /** Detrás de un proxy (Easypanel): la IP del cliente sale de X-Forwarded-For. Por defecto, en producción. */
   trustProxy: boolean;
-  /** Clave de la API de Brevo (secreto de Easypanel). Vacía: correos simulados. */
+  /** Buzón por el que salen los correos (AF-12). Sin host: Brevo o, si tampoco, correos simulados. */
+  smtp: SmtpConfig;
+  /** Clave de la API de Brevo (secreto de Easypanel). */
   brevoApiKey: string;
-  /** Remitente verificado en Brevo (dominio propio, AF-13), p. ej. avisos@dominio. */
+  /** Remitente, p. ej. avisos@dominio (AF-13). Por defecto, el usuario de SMTP. */
   mailFrom: string;
   mailFromName: string;
   /** Avisos al equipo (AF-31): correo y/o webhook. Vacíos: los avisos solo quedan en el registro. */
@@ -73,6 +76,13 @@ function readS3(env: NodeJS.ProcessEnv): S3Config | null {
   return Object.fromEntries(Object.entries(names).map(([k, n]) => [k, env[n]])) as unknown as S3Config;
 }
 
+/** Buzón de salida. Con usuario hace falta su contraseña, y al revés. */
+function readSmtp(env: NodeJS.ProcessEnv): SmtpConfig {
+  const { SMTP_HOST: host = '', SMTP_USER: user = '', SMTP_PASSWORD: password = '' } = env;
+  if (host && Boolean(user) !== Boolean(password)) throw new Error(`Para enviar correos por ${host} falta ${user ? 'SMTP_PASSWORD' : 'SMTP_USER'}.`);
+  return { host, port: Number(env.SMTP_PORT) || 587, user, password };
+}
+
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const cwd = process.cwd();
   const dataDir = path.resolve(cwd, env.DATA_DIR || 'data');
@@ -88,8 +98,9 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dataKeys: env.DATA_KEYS || '',
     production: env.NODE_ENV === 'production',
     trustProxy: env.TRUST_PROXY ? env.TRUST_PROXY === 'true' : env.NODE_ENV === 'production',
+    smtp: readSmtp(env),
     brevoApiKey: env.BREVO_API_KEY || '',
-    mailFrom: env.MAIL_FROM || '',
+    mailFrom: env.MAIL_FROM || (env.SMTP_HOST && env.SMTP_USER?.includes('@') ? env.SMTP_USER : ''),
     mailFromName: env.MAIL_FROM_NAME || 'ANAX Firma',
     alertEmail: env.ALERT_EMAIL || '',
     alertWebhookUrl: env.ALERT_WEBHOOK_URL || '',

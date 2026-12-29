@@ -242,7 +242,7 @@ export interface StampState {
 }
 
 export type MailStatus = 'simulado' | 'enviado' | 'error';
-export type MailKind = 'cumpleaños' | 'copia' | 'justificante' | 'recuperacion' | 'invitacion';
+export type MailKind = 'cumpleaños' | 'copia' | 'justificante' | 'recuperacion' | 'invitacion' | 'prueba';
 
 export interface Mail {
   id: string;

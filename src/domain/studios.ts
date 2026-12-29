@@ -114,7 +114,7 @@ export async function sendInvite(deps: MailDeps, studio: Studio, user: StudioUse
   const url = `${deps.baseUrl}/panel/restablecer/${token}`;
   const mail = inviteEmail(deps, studio, user, url);
   const sent = await deliver(deps, {
-    studioId: studio.id, clientId: null, kind: 'invitacion', to: user.email, subject: mail.subject, html: mail.html,
+    studioId: studio.id, clientId: null, kind: 'invitacion', to: user.email, subject: mail.subject, html: mail.html, fromName: studio.name,
     storedHtml: mail.storedHtml, now, userId: null,
   });
   return { status: sent.status, url };
