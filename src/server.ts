@@ -46,7 +46,8 @@ async function main(): Promise<void> {
   const { db, store, pdfs, keys } = await openStore(config);
   const mailer = mailerFor(config);
   const log = jsonLogger();
-  const alerts = new AlertHub({ email: config.alertEmail, webhookUrl: config.alertWebhookUrl, environment: config.environment }, mailer, log);
+  const alerts = new AlertHub({ email: config.alertEmail, webhookUrl: config.alertWebhookUrl, environment: config.environment }, mailer, log,
+    { record: (key, title) => store.noteIncident(key, title, new Date()) });
   for (const text of configWarnings(config, { mail: mailer.live, alerts: alerts.configured, draft: draftReason(profile) })) console.warn(`  ⚠ ${text}`);
   // Un fallo que nadie captura queda registrado y avisa, en vez de perderse.
   process.on('unhandledRejection', (err) => {

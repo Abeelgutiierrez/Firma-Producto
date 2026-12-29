@@ -1,6 +1,5 @@
 // Área de ANAX (AF-45): da de alta los estudios, les da su acceso y registra su contrato.
 // Aquí no se ve nada de los clientes de nadie: solo los datos del propio estudio.
-import { draftReason } from '../catalogue/legal.js';
 import { baseUrl } from '../config.js';
 import { DEMO_ANAX } from '../domain/demo.js';
 import { list } from '../domain/consents.js';
@@ -16,6 +15,7 @@ import { html, parseCookies, readForm, redirect } from '../http/http.js';
 import { limitKey, RULES } from '../http/rate-limit.js';
 import type { Verdict } from '../http/rate-limit.js';
 import { ANAX_COOKIE } from '../http/sessions.js';
+import { INCIDENT_DAYS, STAMP_ATTEMPTS, studioProblems, systemPieces, WAITING_DAYS } from '../ops/status.js';
 import * as views from '../views/anax.js';
 import type { AnaxNav } from '../views/anax.js';
 import type { Flash, PanelView } from '../views/panel.js';
@@ -76,8 +76,20 @@ async function login(kit: Kit, c: Call): Promise<void> {
 
 // ── Negocios ────────────────────────────────────────────────────────────────
 
-async function studios(kit: Kit, c: AnaxCall): Promise<void> {
-  render(kit, c, 'negocios', views.studiosPage({ studios: await kit.store.listStudios(), texts: textsVersion(kit.profile), draft: draftReason(kit.profile) }));
+/** El resumen: qué funciona, qué falla y cómo va cada negocio. Solo recuentos: nada de los clientes de nadie. */
+async function overview(kit: Kit, c: AnaxCall): Promise<void> {
+  const { store, config, profile } = kit;
+  const now = new Date();
+  const [list, usage, weeks, jobs, service, incidents] = await Promise.all([
+    store.listStudios(), store.usage(now, { waitingDays: WAITING_DAYS }), store.signedByWeek(now, 12), store.jobHealth(),
+    store.serviceHealth({ stampAttempts: STAMP_ATTEMPTS }), store.incidents(new Date(now.getTime() - INCIDENT_DAYS * 86400000)),
+  ]);
+  const texts = textsVersion(profile);
+  const rows = list.flatMap((studio) => {
+    const u = usage.get(studio.id);
+    return u ? [{ studio, usage: u, problems: studioProblems(studio, u, texts, now) }] : [];
+  });
+  render(kit, c, 'negocios', views.overviewPage({ rows, weeks, now, pieces: systemPieces({ config, profile, mailLive: kit.mailer.live, jobs, service, incidents }, now) }));
 }
 
 /** «Rossé Tattoo Studio» → «rosse-tattoo-studio». */
@@ -109,9 +121,13 @@ async function access(kit: Kit, c: AnaxCall, studio: Studio, owner: StudioUser, 
 }
 
 async function detail(kit: Kit, c: AnaxCall, studio: Studio, o: { errors?: Record<string, string>; accessError?: string; values?: FormBody } = {}): Promise<void> {
-  const [owner, log] = await Promise.all([ownerOf(kit.store, studio), kit.store.anaxLogOf(studio.id)]);
+  const now = new Date();
+  const [owner, log, all] = await Promise.all([ownerOf(kit.store, studio), kit.store.anaxLogOf(studio.id), kit.store.usage(now, { waitingDays: WAITING_DAYS })]);
+  const usage = all.get(studio.id);
+  if (!usage) return missing(kit, c);
+  const texts = textsVersion(kit.profile);
   const failed = Boolean(o.errors ?? o.accessError);
-  render(kit, c, 'negocios', views.studioPage(kit.profile, { studio, owner, log, texts: textsVersion(kit.profile), url: `${baseUrl(kit.config)}/s/${studio.slug}`, today: todayIso(), ...o }),
+  render(kit, c, 'negocios', views.studioPage(kit.profile, { studio, owner, log, usage, now, problems: studioProblems(studio, usage, texts, now), texts, url: `${baseUrl(kit.config)}/s/${studio.slug}`, today: todayIso(), ...o }),
     failed ? REVIEW_FORM : undefined, failed ? 422 : 200);
 }
 
@@ -158,7 +174,7 @@ async function savePassword(kit: Kit, c: AnaxCall): Promise<void> {
 // ── Tabla ───────────────────────────────────────────────────────────────────
 
 const ROUTES: Array<[method: Method, path: RegExp, handler: Handler]> = [
-  ['GET', /^\/anax$/, studios],
+  ['GET', /^\/anax$/, overview],
   ['GET', /^\/anax\/negocios\/nuevo$/, (kit, c) => render(kit, c, 'alta', views.newStudioPage(kit.profile))],
   ['POST', /^\/anax\/negocios\/nuevo$/, create],
   ['GET', /^\/anax\/negocios\/(\w+)$/, withStudio((kit, c, studio) => detail(kit, c, studio))],

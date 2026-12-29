@@ -15,7 +15,7 @@ import { CONTEXT, eventMac, sameMac } from './codec.js';
 import { insertPdf } from './pdf-storage.js';
 import { ConflictError } from './store.js';
 import type {
-  ConsentChange, ConsentFilter, ConsentStats, NewEvent, Page, RegisterFilter, RegisterRow, SignedInput, Store,
+  ConsentChange, ConsentFilter, ConsentStats, Incident, JobHealth, NewEvent, Page, RegisterFilter, RegisterRow, ServiceHealth, SignedInput, Store, StudioUsage,
 } from './store.js';
 
 type Row = Record<string, unknown>;
@@ -234,6 +234,68 @@ export class PgStore implements Store {
   async anaxLogOf(studioId: string): Promise<AnaxRecord[]> {
     return this.many((r) => ({ action: r.action as AnaxAction, userName: s(r.user_name), at: iso(r.at) }),
       'SELECT l.action, l.at, u.name AS user_name FROM anax_log l JOIN anax_users u ON u.id = l.user_id WHERE l.studio_id = $1 ORDER BY l.at DESC, l.id DESC LIMIT 50', [studioId]);
+  }
+
+  // ── Resumen de ANAX: solo recuentos y fechas ──────────────────────────────
+  async usage(now: Date, { waitingDays }: { waitingDays: number }): Promise<Map<string, StudioUsage>> {
+    const rows = await this.db.query<Row>(
+      `WITH f AS (
+         SELECT studio_id, count(*) FILTER (WHERE d > $2::date - 7) AS week, count(*) FILTER (WHERE d > $2::date - 14 AND d <= $2::date - 7) AS previous,
+                count(*) FILTER (WHERE d > $2::date - 30) AS month, count(*) AS total, max(signed_at) AS last_signed,
+                count(*) FILTER (WHERE status = 'pendiente' AND d < $2::date - $3::int) AS waiting
+           FROM (SELECT c.studio_id, c.status, c.signed_at, (c.signed_at AT TIME ZONE '${APP_TZ}')::date AS d FROM consents c WHERE ${NOT_BLOCKED} AND c.status <> 'anulado') x GROUP BY studio_id
+       ), w AS (
+         SELECT studio_id, count(DISTINCT (consent_id, session)) AS n FROM work_sessions WHERE created_at > $1::timestamptz - interval '30 days' GROUP BY studio_id
+       ), m AS (
+         SELECT studio_id, count(*) FILTER (WHERE status = 'enviado') AS sent,
+                count(*) FILTER (WHERE status = 'error' AND created_at > $1::timestamptz - interval '7 days' AND NOT EXISTS (
+                  SELECT 1 FROM mails r WHERE r.studio_id = m.studio_id AND r.kind = m.kind AND r.status = 'enviado' AND r.created_at > m.created_at
+                     AND r.client_id IS NOT DISTINCT FROM m.client_id AND r.consent_id IS NOT DISTINCT FROM m.consent_id)) AS failed
+           FROM mails m WHERE created_at > $1::timestamptz - interval '30 days' GROUP BY studio_id
+       ), u AS (
+         SELECT studio_id, count(*) FILTER (WHERE active) AS people, min(password_until) FILTER (WHERE active AND role = 'dueño') AS owner_until FROM studio_users GROUP BY studio_id
+       ), a AS (
+         SELECT studio_id, max(at) AS last_use FROM (
+           SELECT studio_id, at FROM access_log WHERE user_id IS NOT NULL UNION ALL SELECT studio_id, created_at FROM sessions) y GROUP BY studio_id
+       )
+       SELECT s.id, f.week, f.previous, f.month, f.total, f.last_signed, f.waiting, w.n AS sessions, m.sent, m.failed, u.people, u.owner_until, a.last_use
+         FROM studios s LEFT JOIN f ON f.studio_id = s.id LEFT JOIN w ON w.studio_id = s.id LEFT JOIN m ON m.studio_id = s.id
+         LEFT JOIN u ON u.studio_id = s.id LEFT JOIN a ON a.studio_id = s.id`, [now.toISOString(), todayIso(now), waitingDays]);
+    const n = (v: unknown): number => Number(v ?? 0);
+    return new Map(rows.map((r) => [s(r.id), {
+      week: n(r.week), previousWeek: n(r.previous), month: n(r.month), total: n(r.total), lastSigned: isoOrNull(r.last_signed), waiting: n(r.waiting),
+      sessions: n(r.sessions), mailsSent: n(r.sent), mailsFailed: n(r.failed), people: n(r.people), lastUse: isoOrNull(r.last_use), ownerUntil: isoOrNull(r.owner_until),
+    }]));
+  }
+  async signedByWeek(now: Date, weeks: number): Promise<number[]> {
+    const rows = await this.db.query<Row>(
+      `SELECT ($1::date - d) / 7 AS ago, count(*) AS n
+         FROM (SELECT (c.signed_at AT TIME ZONE '${APP_TZ}')::date AS d FROM consents c WHERE ${NOT_BLOCKED} AND c.status <> 'anulado') x
+        WHERE d <= $1::date AND d > $1::date - $2::int * 7 GROUP BY 1`, [todayIso(now), weeks]);
+    const out = Array.from({ length: weeks }, () => 0);
+    for (const r of rows) out[weeks - 1 - Number(r.ago)] = Number(r.n);
+    return out;
+  }
+  async jobHealth(): Promise<JobHealth[]> {
+    return this.many((r) => ({ job: s(r.job), lastStatus: r.status as JobRun['status'], lastOk: isoOrNull(r.last_ok) }),
+      `SELECT DISTINCT ON (j.job) j.job, j.status, (SELECT max(o.finished_at) FROM job_runs o WHERE o.job = j.job AND o.status IN ('correcta', 'con_errores')) AS last_ok
+         FROM job_runs j WHERE j.status <> 'en_curso' ORDER BY j.job, j.started_at DESC, j.id DESC`, []);
+  }
+  async serviceHealth({ stampAttempts }: { stampAttempts: number }): Promise<ServiceHealth> {
+    const [r] = await this.db.query<Row>(
+      `SELECT (SELECT max(created_at) FROM mails WHERE status = 'enviado') AS last_mail, (SELECT max(created_at) FROM mails WHERE status = 'error') AS last_mail_error,
+              (SELECT count(*) FROM consent_stamps WHERE status = 'sellado') AS stamped, (SELECT count(*) FROM consent_stamps WHERE status <> 'sellado' AND attempts >= $1) AS stuck`, [stampAttempts]);
+    return { lastMail: isoOrNull(r?.last_mail), lastMailError: isoOrNull(r?.last_mail_error), stamped: Number(r?.stamped ?? 0), stampsStuck: Number(r?.stuck ?? 0) };
+  }
+  async noteIncident(key: string, title: string, now: Date): Promise<void> {
+    await this.db.query(
+      `INSERT INTO incidents (day, key, title, last_at) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (day, key) DO UPDATE SET times = incidents.times + 1, title = $3, last_at = $4`, [todayIso(now), key, title, now.toISOString()]);
+    await this.db.query('DELETE FROM incidents WHERE day < $1::date - 90', [todayIso(now)]);
+  }
+  async incidents(since: Date): Promise<Incident[]> {
+    return this.many((r) => ({ key: s(r.key), title: s(r.title), times: Number(r.times), lastAt: iso(r.last_at) }),
+      'SELECT key, max(title) AS title, sum(times) AS times, max(last_at) AS last_at FROM incidents WHERE last_at > $1 GROUP BY key ORDER BY max(last_at) DESC', [since.toISOString()]);
   }
 
   // ── Clientes ──────────────────────────────────────────────────────────────
@@ -625,7 +687,7 @@ export class PgStore implements Store {
     await this.db.query('SELECT 1');
   }
   async reset(): Promise<void> {
-    await this.db.exec('TRUNCATE studios, job_runs, anax_users CASCADE');
+    await this.db.exec('TRUNCATE studios, job_runs, incidents, anax_users CASCADE');
   }
 }
 

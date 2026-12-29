@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { studioGaps } from '../../src/views/panel-studio.js';
+import { studioGaps } from '../../src/domain/studios.js';
 import { testStudio } from '../helpers.js';
 
 test('Ajustes avisa de lo que falta en los documentos, también del titular', () => {

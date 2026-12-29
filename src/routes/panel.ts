@@ -14,6 +14,7 @@ import { qrSvg } from '../domain/qr.js';
 import { reference } from '../domain/record.js';
 import type { SignedRecord } from '../domain/record.js';
 import { completeReview, postpone, reviewPlan } from '../domain/review.js';
+import { studioGaps } from '../domain/studios.js';
 import { updateBirthday, updateStudio } from '../domain/settings.js';
 import { offeredServices, serviceLabel, workAnswers } from '../domain/texts.js';
 import { CONSENT_STATUSES, STATUS_GROUPS } from '../domain/types.js';
@@ -127,7 +128,7 @@ async function today(kit: Kit, c: PanelCall): Promise<void> {
     birthdays ? store.marketingClients(c.studio.id) : [],
   ]);
   render(kit, c, 'hoy', panel.today(context(kit, c), {
-    stats, toReview, toWork, latest: latest.rows, clients: people.total, birthdays: upcoming(clients, 7), gaps: can(c.user, 'ajustes') ? studioViews.studioGaps(c.studio) : [],
+    stats, toReview, toWork, latest: latest.rows, clients: people.total, birthdays: upcoming(clients, 7), gaps: can(c.user, 'ajustes') ? studioGaps(c.studio) : [],
   }));
 }
 

@@ -28,7 +28,11 @@ export class AlertHub implements Alerter {
     private readonly cfg: AlertConfig,
     private readonly mailer: Mailer,
     private readonly log: Logger,
-    private readonly opts: { throttleMinutes?: number; fetchFn?: typeof fetch; now?: () => number } = {},
+    private readonly opts: {
+      throttleMinutes?: number; fetchFn?: typeof fetch; now?: () => number;
+      /** Lo anota siempre, se mande o no el aviso: es lo que ve ANAX en su resumen. */
+      record?: (key: string, title: string) => Promise<void>;
+    } = {},
   ) {}
 
   get configured(): boolean {
@@ -36,6 +40,7 @@ export class AlertHub implements Alerter {
   }
 
   async alert(key: string, title: string, detail: string): Promise<void> {
+    await this.opts.record?.(key, scrub(title)).catch((err: unknown) => this.log({ level: 'warn', event: 'fallo_sin_anotar', key, ...errorInfo(err) }));
     const now = (this.opts.now ?? Date.now)();
     const windowMs = (this.opts.throttleMinutes ?? 60) * 60000;
     const prev = this.last.get(key);

@@ -320,6 +320,29 @@ dialog p { margin: .6rem 0 1.4rem; }
 @media (min-width: 1080px) { .hero { grid-template-columns: minmax(0, 1fr) minmax(24rem, 27rem); align-items: center; } }
 @media (min-width: 1160px) { .columns { grid-template-columns: minmax(0, 1fr) 22rem; } .halves { grid-template-columns: 1fr 1fr; } }
 
+/* ── Resumen de ANAX ── */
+.status h2 { font-size: clamp(1.4rem, 1.1rem + 1.4vw, 2rem); }
+.status p { margin-top: .6rem; color: #b4b8c2; }
+.status.falla::after { background: #ff5a4f; }
+.issues li, .pieces li { display: flex; align-items: flex-start; gap: 6px 14px; padding: 12px 0; border-top: 1px solid var(--line); }
+.issues li:first-child, .pieces li:first-child { padding-top: 0; border-top: 0; }
+.issues b { display: block; }
+.issues .badge { flex: none; min-width: 5.2rem; text-align: center; }
+.pieces li { justify-content: space-between; }
+.pieces p { color: var(--soft); }
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 18px 24px; }
+.figures > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.figures dt { color: var(--soft); }
+.figures dd { margin: 0; font-size: 1.6rem; font-weight: 600; line-height: 1.2; }
+.weeks { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 190px; margin-top: 1.4rem; border-bottom: 1px solid var(--line); }
+.weeks li { position: static; flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+.weeks b { font-size: .9375rem; }
+.weeks i { flex: none; width: min(70%, 24px); max-height: calc(100% - 26px); border-radius: 4px 4px 0 0; background: var(--accent); }
+.weeks li:is(:hover, :focus-visible) i { background: var(--night); }
+.weeks span { position: absolute; top: -34px; right: 0; padding: 4px 10px; border-radius: 8px; background: var(--night); color: #fff; font-size: .9375rem; opacity: 0; pointer-events: none; }
+.weeks li:is(:hover, :focus-visible) span { opacity: 1; }
+.weeks-axis { display: flex; justify-content: space-between; color: var(--soft); font-size: .9375rem; }
+
 .search { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 1.3rem; }
 .search input[type="search"] { flex: 1 1 17rem; }
 .search select { flex: 0 1 13rem; width: auto; }
