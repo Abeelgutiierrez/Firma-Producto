@@ -8,7 +8,7 @@ import { openDocument } from '../domain/consents.js';
 import { sendDocuments } from '../domain/copy.js';
 import { csv } from '../domain/csv.js';
 import { buildDossier } from '../domain/dossier.js';
-import { BIRTHDAY_JOB, birthdayEmail, sendBirthday } from '../domain/email.js';
+import { BIRTHDAY_JOB, birthdayEmail, sendBirthday, sendTest } from '../domain/email.js';
 import { changePassword } from '../domain/passwords.js';
 import { qrSvg } from '../domain/qr.js';
 import { reference } from '../domain/record.js';
@@ -76,6 +76,10 @@ const FLASH: Record<string, Flash> = {
   ajustes: { type: 'ok', text: 'Ajustes guardados.' },
   cumple_cfg: { type: 'ok', text: 'Felicitación guardada.' },
   cumple_ok: { type: 'ok', text: 'Felicitación enviada.' },
+  prueba_ok: { type: 'ok', text: 'Enviado. Mira que esté en tu bandeja de entrada y no en «spam».' },
+  prueba_simulada: { type: 'bad', text: 'No ha salido: tu cuenta tiene una dirección de ejemplo o falta conectar el correo.' },
+  prueba_error: { type: 'bad', text: 'No ha salido. Abajo tienes el motivo.' },
+  prueba_muchas: { type: 'bad', text: 'Ya has mandado varias pruebas. Espera una hora.' },
   contrasena: { type: 'ok', text: 'Contraseña cambiada. Se han cerrado tus sesiones en otros dispositivos.' },
   usuario: { type: 'ok', text: 'Ya puede entrar con su correo y esa contraseña.' },
   baja: { type: 'ok', text: 'Acceso retirado.' },
@@ -412,6 +416,14 @@ async function mail(kit: Kit, c: PanelCall): Promise<void> {
   return render(kit, c, 'correos', studioViews.mailPage(context(kit, c), found));
 }
 
+/** A la dirección de quien lo pide: así ve cómo llegan y si caen en «spam». */
+async function mailTest(kit: Kit, c: PanelCall): Promise<void> {
+  const v = await kit.limiter.hit(`correo-prueba:${c.user.id}`, RULES.mailTest);
+  if (!v.allowed) return redirect(c.res, '/panel/correos?msg=prueba_muchas');
+  const sent = await sendTest(kit.mail, c.studio, c.user, c.ip);
+  return redirect(c.res, `/panel/correos/${sent.id}?msg=${{ enviado: 'prueba_ok', simulado: 'prueba_simulada', error: 'prueba_error' }[sent.status]}`);
+}
+
 async function saveSettings(kit: Kit, c: PanelCall): Promise<void> {
   const result = updateStudio(kit.profile, c.studio, c.form);
   if ('errors' in result) return render(kit, c, 'ajustes', studioViews.settingsPage({ ...context(kit, c), studio: result.studio }, { errors: result.errors }), REVIEW_FORM, 422);
@@ -492,6 +504,7 @@ export const PANEL_ROUTES: PanelRoute[] = [
   ['POST', /^\/panel\/cumpleanos$/, 'cumpleanos', marketing(saveBirthday)],
   ['GET', /^\/panel\/cumpleanos\/vista-previa$/, 'cumpleanos', marketing(previewBirthday)],
   ['GET', /^\/panel\/correos$/, 'correos', mails],
+  ['POST', /^\/panel\/correos\/prueba$/, 'correos', mailTest],
   ['GET', /^\/panel\/correos\/(\w+)$/, 'correos', mail],
   ['GET', /^\/panel\/ajustes$/, 'ajustes', (kit, c) => render(kit, c, 'ajustes', studioViews.settingsPage(context(kit, c)))],
   ['POST', /^\/panel\/ajustes$/, 'ajustes', saveSettings],

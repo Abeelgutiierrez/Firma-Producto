@@ -263,3 +263,26 @@ describe('pantalla de «Hoy»', () => {
     assert.ok((await app.text(link[1])).includes(`${link[2]} resultados`));
   });
 });
+
+describe('correo de prueba (AF-12)', () => {
+  it('el dueño se manda uno, queda anotado y no puede repetirlo sin fin', async () => {
+    await app.login('dueño');
+    assert.match(await app.text('/panel/correos'), /action="\/panel\/correos\/prueba"/);
+    const res = await app.post('/panel/correos/prueba');
+    const to = res.headers.get('location') ?? '';
+    assert.match(to, /^\/panel\/correos\/\w+\?msg=prueba_ok$/);
+    assert.equal(app.mailer.last.to, (await app.user('dueño')).email);
+    assert.equal(app.mailer.last.fromName, app.studio.name);
+    assert.match(await app.text(to), /bandeja de entrada/);
+    for (let i = 0; i < 4; i++) await app.post('/panel/correos/prueba');
+    const sent = app.mailer.sent.length;
+    assert.equal((await app.post('/panel/correos/prueba')).headers.get('location'), '/panel/correos?msg=prueba_muchas');
+    assert.equal(app.mailer.sent.length, sent);
+  });
+
+  it('el empleado no puede', async () => {
+    await app.login('empleado');
+    assert.equal((await app.post('/panel/correos/prueba')).status, 403);
+    await app.login('dueño');
+  });
+});

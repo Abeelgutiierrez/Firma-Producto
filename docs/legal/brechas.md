@@ -30,7 +30,7 @@
 
 - **`DATA_KEYS`:** crea una nueva y vuelve a cifrar todo el mismo día ([claves.md](../claves.md)). Quien ya tenga una copia de la base y la clave antigua seguirá pudiendo leerla: cuenta como brecha.
 - **`BACKUP_KEYS`:** crea otra, haz una copia nueva y borra las anteriores en cuanto la nueva esté comprobada ([copias.md](../copias.md)).
-- **Contraseña de la base, clave de Brevo o del almacén de copias:** cámbialas en el proveedor y en los secretos de Easypanel.
+- **Contraseña de la base, contraseña del correo (o clave de Brevo) o del almacén de copias:** cámbialas en el proveedor y en los secretos de Easypanel.
 
 ## Modelo para avisar a las personas
 

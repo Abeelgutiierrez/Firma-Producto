@@ -113,7 +113,7 @@ A completar por ANAX antes de firmar. Todos en la Unión Europea y con su propio
 | --- | --- | --- | --- |
 | [Proveedor del servidor] | Alojar la app y la base de datos | Todos, los sensibles cifrados | [País de la UE] |
 | [Almacén de copias] | Guardar las copias de seguridad | Todos, cifrados con una clave que no tiene | [País de la UE] |
-| Brevo (Sendinblue SAS) | Enviar los correos | Nombre, correo y el texto del mensaje. Nunca datos de salud ni documentos | [Confirmar: Francia, UE] |
+| [Proveedor del buzón, o Brevo (Sendinblue SAS)] | Enviar los correos | Nombre, correo y el texto del mensaje. Nunca datos de salud ni documentos | [Confirmar: tiene que ser la UE] |
 
 La autoridad de sellado de tiempo no es subencargada: solo recibe una huella de la que no se puede sacar ningún dato.
 

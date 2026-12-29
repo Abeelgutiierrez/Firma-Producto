@@ -76,6 +76,10 @@ jobs:
           sana() { for i in $(seq 1 60); do curl -fsS http://localhost:3000/health && return 0; sleep 1; done; docker logs firma; return 1; }
           sana
           docker exec firma node dist/scripts/negocio.js
+          # Es la demo: tiene que decir que no está lista, pero con la base y el almacén de copias funcionando.
+          docker exec firma node dist/scripts/listo.js > listo.txt && exit 1
+          cat listo.txt
+          grep -q '✔ Base y estudio' listo.txt && grep -q '✔ Copias de seguridad' listo.txt && grep -q '0 con fallo' listo.txt
           # Reiniciar Postgres (p. ej. al actualizarlo en Easypanel) no puede tumbar la app.
           docker restart db
           sana

@@ -63,7 +63,7 @@ ${translations}<button class="btn">Guardar</button></form>
 // ── Correos ─────────────────────────────────────────────────────────────────
 
 const MAIL_KINDS: Record<MailKind, string> = {
-  cumpleaños: 'Felicitación', copia: 'Copia del consentimiento', justificante: 'Justificante', recuperacion: 'Recuperar contraseña', invitacion: 'Invitación al panel',
+  cumpleaños: 'Felicitación', copia: 'Copia del consentimiento', justificante: 'Justificante', recuperacion: 'Recuperar contraseña', invitacion: 'Invitación al panel', prueba: 'Prueba',
 };
 const MAIL_STATUS: Record<Mail['status'], string> = { enviado: 'Enviado', simulado: 'Simulado', error: 'No ha salido' };
 const mailStatus = (m: Mail): string => (m.status === 'error' ? `<b class="bad">${MAIL_STATUS.error}</b>` : MAIL_STATUS[m.status]);
@@ -75,10 +75,11 @@ export function mailRows(mails: Mail[], { to = true } = {}): string {
 ${mails.map((m) => `<tr data-href="/panel/correos/${esc(m.id)}"><td><a href="/panel/correos/${esc(m.id)}">${esc(MAIL_KINDS[m.kind])}</a><small>${esc(m.subject)}</small></td>${to ? `<td data-label="Para">${esc(m.to)}</td>` : ''}<td>${esc(fmtDateTime(m.createdAt))}</td><td>${mailStatus(m)}</td></tr>`).join('')}</tbody></table>`;
 }
 
-export function mailsPage(_ctx: PanelContext, d: { page: Page<Mail>; live: boolean }): PanelView {
+export function mailsPage(ctx: PanelContext, d: { page: Page<Mail>; live: boolean }): PanelView {
   return {
     title: 'Correos', sub: plural(d.page.total, 'correo', 'correos'), card: true,
-    content: `${d.live ? '' : '<p class="notice"><b>Los correos no salen todavía.</b> Se guardan aquí para que veas cómo quedarán. Para enviarlos hace falta configurar el servicio de correo.</p>'}
+    ...(d.live ? { actions: `<form method="post" action="/panel/correos/prueba"><button class="btn line" title="Llegará a ${esc(ctx.user.email)}">Enviarme uno de prueba</button></form>` } : {}),
+    content: `${d.live ? '' : '<p class="notice"><b>Los correos no salen todavía.</b> Se guardan aquí para que veas cómo quedarán. Para enviarlos, ANAX tiene que conectar un buzón.</p>'}
 ${mailRows(d.page.rows)}${pager(d.page, '/panel/correos')}`,
   };
 }

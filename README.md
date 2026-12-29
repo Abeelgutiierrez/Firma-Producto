@@ -46,6 +46,8 @@ En la imagen de Docker, `npm run <x> -- …` es `node dist/scripts/<fichero>.js 
 | `npm run carga` | Muchas personas firmando a la vez, con el recorrido entero. `CARGA=1000 A_LA_VEZ=20` para elegir cuántas |
 | `npm run negocio` | Comprueba el perfil del negocio. Con `textos` o `muestras`, saca los textos para el asesor o un PDF de cada documento |
 | `npm run estudio -- <orden>` | Alta, invitación, activación, código QR, baja, exportación y borrado de un estudio ([guía](docs/estudios.md)) |
+| `npm run listo -- [correo]` | Prueba de verdad correo, sello, copias, avisos y datos, y dice qué falta para entregar ([guía](docs/despliegue.md#4-comprobar)) |
+| `npm run correo -- conectar` | Conecta un buzón y manda una prueba ([guía](docs/correos.md)) |
 | `npm run copia -- <orden>` | Copias de seguridad: crear, listar, comprobar, traer y restaurar ([guía](docs/copias.md)) |
 | `npm run sello -- <orden>` | Sello de tiempo: probar, ver lo pendiente y repetir lo que falló ([guía](docs/sello-de-tiempo.md)) |
 | `npm run conservacion -- simular` | Qué borraría hoy el plazo de conservación, sin borrar nada ([guía](docs/conservacion.md)) |

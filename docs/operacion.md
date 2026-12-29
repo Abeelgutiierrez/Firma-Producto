@@ -48,7 +48,7 @@ con datos ficticios (`test/e2e/monitoring.test.ts`).
 
 | Variable | Qué es |
 | --- | --- |
-| `ALERT_EMAIL` | Correo que los recibe. Sale por Brevo ([correos.md](correos.md)) |
+| `ALERT_EMAIL` | Correo que los recibe. Sale por el correo configurado ([correos.md](correos.md)) |
 | `ALERT_WEBHOOK_URL` | Slack, Discord, Google Chat o ntfy (`https://ntfy.sh/<tema-secreto>`, con app de móvil gratuita). Es un secreto |
 | `APP_ENV` | Nombre del entorno en el asunto. Por defecto, `producción` |
 
@@ -58,7 +58,7 @@ Conviene poner **los dos**: si lo que falla es el correo, el aviso por correo no
 | --- | --- |
 | `copia:fallida` | El motivo va en el mensaje. Casi siempre es el almacén: clave, permisos o espacio. Se repite cada hora. Si dura un día, hazlo a mano: `npm run copia -- crear` |
 | `sello` | La autoridad no responde o no acepta. Las firmas son válidas igual. `npm run sello -- probar` dice qué pasa |
-| `correo:copia`, `correo:justificante`, `correo:cumpleaños`, `correo:recuperacion`, `correo:invitacion` | Brevo ha rechazado un envío. El motivo está en «Correos». Los documentos se pueden reenviar desde el consentimiento |
+| `correo:copia`, `correo:justificante`, `correo:cumpleaños`, `correo:recuperacion`, `correo:invitacion` | El servidor de correo ha rechazado un envío. El motivo está en «Correos». Los documentos se pueden reenviar desde el consentimiento |
 | `peticion:500` | Alguien ha visto una página de error. Busca `error_peticion` en el registro |
 | `peticion:409` | **Un documento no coincide con su huella.** Es grave: abre el consentimiento, pulsa «Comprobar que no se ha cambiado» y no toques nada. Compáralo con una copia de seguridad |
 | `conservación:fallida`, `cumpleaños:fallida` | Se repiten solas. Si insisten, mira `job_runs` |

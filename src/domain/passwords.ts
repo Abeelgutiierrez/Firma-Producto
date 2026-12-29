@@ -76,7 +76,7 @@ export async function requestReset(deps: MailDeps, rawEmail: unknown, now = new 
   });
   const mail = resetEmail(deps, studio, user, `${deps.baseUrl}/panel/restablecer/${token}`);
   await deliver(deps, {
-    studioId: studio.id, clientId: null, kind: 'recuperacion', to: user.email, subject: mail.subject, html: mail.html,
+    studioId: studio.id, clientId: null, kind: 'recuperacion', to: user.email, subject: mail.subject, html: mail.html, fromName: studio.name,
     storedHtml: mail.storedHtml, now, userId: null,
   });
 }
