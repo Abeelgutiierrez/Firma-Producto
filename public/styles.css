@@ -172,7 +172,7 @@ input[type="file"]::file-selector-button { min-height: 44px; margin-right: 12px;
 .masthead .anax svg { height: 26px; }
 .masthead .anax > span { font-size: 1.1875rem; }
 .masthead .mark img { margin: 0; }
-.masthead .mark b { font-size: 1.25rem; }
+.masthead .mark b { font-size: clamp(1rem, .8rem + 1vw, 1.25rem); text-wrap: balance; }
 .welcome { flex: 1; display: grid; align-content: center; gap: 40px; padding: clamp(40px, 8vw, 96px) var(--gutter); }
 .welcome h1 { max-width: 18ch; font-size: clamp(2rem, 1.1rem + 4.2vw, 4rem); line-height: 1.12; overflow-wrap: break-word; }
 .welcome p { max-width: 36rem; margin-top: 1.4rem; color: var(--soft); font-size: clamp(1.125rem, 1rem + .6vw, 1.375rem); text-wrap: pretty; }
