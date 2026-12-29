@@ -18,13 +18,13 @@ export interface StudioView {
   lang: Lang;
 }
 
-function languageLinks(profile: BusinessProfile, lang: Lang, query = ''): string {
+export function languageLinks(profile: BusinessProfile, lang: Lang, query = ''): string {
   if (profile.languages.length < 2) return '';
   return `<nav class="langs" aria-label="${esc(dict(lang).form.language)}">${profile.languages.map((l) => `<a href="?${query}lang=${l}" lang="${l}" hreflang="${l}"${l === lang ? ' aria-current="true"' : ''}>${esc(dict(l).name)}</a>`).join('')}</nav>`;
 }
 
 /** Logo o nombre del estudio. */
-function mark(profile: BusinessProfile, studio: Studio): string {
+export function mark(profile: BusinessProfile, studio: Studio): string {
   const logo = headerLogo(profile, studio);
   return `<span class="mark">${brandMark(logo?.src ?? null, studio.name, logo?.plate)}</span>`;
 }
@@ -50,43 +50,7 @@ function studioPage(v: StudioView, title: string, main: string, o: { languages?:
   });
 }
 
-// ── Portada ─────────────────────────────────────────────────────────────────
-
-export interface LandingInput {
-  profile: BusinessProfile;
-  lang: Lang;
-  /** Instalación de un solo estudio: su puerta de entrada. */
-  studio: Studio | null;
-  /** Estudios de la demo. Vacío fuera de ella: una instalación real no enseña quién la usa. */
-  demo: Studio[];
-  /** Hay datos de la empresa que presta el programa: se enlazan sus avisos legales. */
-  legal: boolean;
-}
-
-export function landing({ profile, lang, studio, demo, legal }: LandingInput): string {
-  const { brand } = profile;
-  const { welcome } = brand;
-  const start = { es: 'Empezar', ca: 'Començar' }[lang];
-  const panel = { es: 'Panel del estudio', ca: 'Panell de l’estudi' }[lang];
-  const actions = studio
-    ? `<a class="btn" href="/s/${esc(studio.slug)}?lang=${lang}">${start}</a> <a class="btn line" href="/panel">${panel}</a>`
-    : `<a class="btn" href="/panel">${{ es: 'Entrar al panel', ca: 'Entrar al panell' }[lang]}</a>`;
-  const demoList = demo.length ? `<section class="demo"><h2>Demostración</h2>
-<p>Los datos son ficticios. Abre el formulario en el móvil, firma y mira cómo llega al panel.</p>
-<ul>${demo.map((d) => `<li><b>${esc(d.name)}</b><span><a href="/s/${esc(d.slug)}">Formulario</a> <a href="/panel/login">Panel</a></span></li>`).join('')}</ul></section>` : '';
-  const image = welcome.image ? `<img class="welcome-image" src="/marca/${encodeURI(welcome.image.src)}" alt="${esc(tr(welcome.image.alt, lang))}">` : '';
-  const legalLinks = studio ? `<a href="/s/${esc(studio.slug)}/privacidad?lang=${lang}">${esc(dict(lang).legal.privacy)}</a> <a href="/s/${esc(studio.slug)}/aviso-legal?lang=${lang}">${esc(dict(lang).legal.notice)}</a>` : legal ? PLATFORM_LINKS : '';
-  // La portada es de ANAX: negra. Con un solo estudio, arriba va su nombre y ANAX firma al pie.
-  const body = `<header class="masthead">${studio ? mark(profile, studio) : anaxLogo()}${languageLinks(profile, lang)}</header>
-<main class="welcome${welcome.image ? ' with-image' : ''}">
-<div><h1>${esc(tr(welcome.title, lang)).replace(/\n/g, '\n<br>')}</h1>
-<p>${esc(tr(welcome.text, lang))}</p>
-<div class="actions">${actions}</div></div>
-${image}</main>${demoList}<footer class="foot">${studio ? anaxLogo() : ''}${legalLinks ? `<p>${legalLinks}</p>` : ''}</footer>`;
-  return page({ profile, lang, title: studio?.name ?? brand.name, body, brand: studio?.color, bodyClass: 'landing', top: '#000000' });
-}
-
-const PLATFORM_LINKS = '<a href="/privacidad">Privacidad</a> <a href="/aviso-legal">Aviso legal</a>';
+export const PLATFORM_LINKS = '<a href="/privacidad">Privacidad</a> <a href="/aviso-legal">Aviso legal</a>';
 
 // ── Formulario de consentimiento ────────────────────────────────────────────
 

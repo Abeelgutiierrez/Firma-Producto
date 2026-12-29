@@ -18,6 +18,7 @@ import type { Verdict } from '../http/rate-limit.js';
 import { dict } from '../i18n/index.js';
 import { errorInfo } from '../ops/log.js';
 import { themeCss } from '../profile/theme.js';
+import { landing as landingPage } from '../views/landing.js';
 import * as pub from '../views/public.js';
 import type { StudioView } from '../views/public.js';
 import { callLang, TOO_MANY, tooMany } from './kit.js';
@@ -54,7 +55,7 @@ async function landing(kit: Kit, c: Call): Promise<void> {
   const { profile, store, config } = kit;
   const own = profile.singleStudio ? await store.studioBySlug(profile.singleStudio) : null;
   const demo = config.demo && !own ? (await store.listStudios()).filter((s) => s.status === 'activo') : [];
-  html(c.res, pub.landing({ profile, lang: callLang(kit, c), studio: own?.status === 'baja' ? null : own, demo, legal: hasOperator(config.operator) }));
+  html(c.res, landingPage({ profile, lang: callLang(kit, c), studio: own?.status === 'baja' ? null : own, demo, legal: hasOperator(config.operator), url: kit.mail.baseUrl }));
 }
 
 async function health(kit: Kit, { res }: Call): Promise<void> {

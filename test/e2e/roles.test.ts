@@ -35,6 +35,19 @@ describe('cuentas y permisos (AF-17)', () => {
     assert.ok(!page.includes(app.studio.name) && !page.includes('<select'));
   });
 
+  it('desde la portada se entra al panel, en los dos idiomas, sin nombrar a ningún estudio', async () => {
+    app.as('');
+    for (const lang of ['es', 'ca']) {
+      const page = await app.text(`/?lang=${lang}`);
+      assert.match(page, /<form[^>]*method="post" action="\/panel\/login"[^]*name="email"[^]*name="password"/);
+      assert.ok(!page.includes(app.studio.name));
+      const files = [...page.matchAll(/(?:src|href)="(\/static\/[^"]+)"/g)].map((m) => m[1] ?? '');
+      assert.ok(files.includes('/static/portada.css') && files.includes('/static/papeles.js') && files.includes('/static/portada.js'));
+      for (const f of files) assert.equal((await app.req(f)).status, 200, f);
+    }
+    assert.ok(await enter(employee.email));
+  });
+
   it('el empleado hace el trabajo del día: comprobar, registrar sesiones y consultar', async () => {
     app.as(await enter(employee.email));
     const at = `/panel/consentimientos/${consent.id}`;

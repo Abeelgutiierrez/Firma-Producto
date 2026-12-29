@@ -14,7 +14,7 @@ import { contrast, inkFor, readable } from '../../src/profile/color.js';
 import { brandVars, themeCss } from '../../src/profile/theme.js';
 import { deCa, fill, tr } from '../../src/profile/types.js';
 import type { BusinessProfile, ServiceDefinition, Theme } from '../../src/profile/types.js';
-import { landing } from '../../src/views/public.js';
+import { landing } from '../../src/views/landing.js';
 import { TEST_PROFILE, testService } from '../helpers.js';
 
 let brandDir = '';
@@ -167,7 +167,7 @@ describe('textos y colores', () => {
 
   it('el titular de la portada se parte donde dice el perfil', () => {
     const profile = withChange({ brand: { welcome: { title: { es: 'Tu piel,\ntu <historia>', ca: 'La teva pell' }, text: { es: 'Texto', ca: 'Text' } } } });
-    const page = (lang: 'es' | 'ca'): string => landing({ profile, lang, studio: null, demo: [], legal: false });
+    const page = (lang: 'es' | 'ca'): string => landing({ profile, lang, studio: null, demo: [], legal: false, url: 'https://firma.example' });
     assert.match(page('es'), /<h1>Tu piel,\n<br>tu &lt;historia&gt;<\/h1>/);
     assert.match(page('es'), />Entrar al panel</);
     assert.match(page('ca'), /<h1>La teva pell<\/h1>[^]*>Entrar al panell</);

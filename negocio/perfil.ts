@@ -12,12 +12,12 @@ export const perfil: BusinessProfile = {
     logoImage: null,
     welcome: {
       title: {
-        es: 'Lee, pregunta y firma antes de empezar',
-        ca: 'Llegeix, pregunta i signa abans de començar',
+        es: 'Adiós a\nlos papeles.',
+        ca: 'Adéu als\npapers.',
       },
       text: {
-        es: 'El consentimiento informado de tu estudio, en el móvil o en la tableta del mostrador. Recibirás tu copia por correo.',
-        ca: 'El consentiment informat del teu estudi, al mòbil o a la tauleta del taulell. Rebràs la teva còpia per correu.',
+        es: 'Tus clientes leen el consentimiento en el móvil y lo firman con el dedo. Tú lo tienes al momento, con fecha y hora.',
+        ca: 'Els teus clients llegeixen el consentiment al mòbil i el signen amb el dit. Tu el tens al moment, amb data i hora.',
       },
     },
     theme: THEME,
