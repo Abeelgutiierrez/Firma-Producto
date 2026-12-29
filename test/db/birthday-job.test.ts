@@ -3,25 +3,9 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { BIRTHDAY_JOB, runBirthdayJob, sendBirthday } from '../../src/domain/email.js';
-import type { Mailer, OutgoingMail } from '../../src/domain/mailer.js';
-import type { Client, MailStatus } from '../../src/domain/types.js';
-import { testDeps, testStudio } from '../helpers.js';
-
-/** Mailer de prueba: falla las primeras `failures` veces (Infinity: siempre). */
-class FlakyMailer implements Mailer {
-  readonly live = true;
-  readonly provider = 'prueba';
-  sent: OutgoingMail[] = [];
-  constructor(private failures = 0) {}
-  async send(msg: OutgoingMail): Promise<{ status: MailStatus; error?: string }> {
-    this.sent.push(msg);
-    if (this.failures > 0) {
-      this.failures--;
-      return { status: 'error', error: 'Proveedor de prueba no disponible' };
-    }
-    return { status: 'enviado' };
-  }
-}
+import type { Mailer } from '../../src/domain/mailer.js';
+import type { Client } from '../../src/domain/types.js';
+import { testDeps, TestMailer, testStudio } from '../helpers.js';
 
 const deps = await testDeps();
 const studio = testStudio({ id: 'st_job' });
@@ -32,15 +16,15 @@ const at = (minutes: number): Date => new Date(T0.getTime() + minutes * 60000);
 function client(n: number, over: Partial<Client> = {}): Client {
   return {
     id: `cl_job${n}`, studioId: studio.id, firstName: `Cliente${n}`, lastName: 'Ficticio', dni: `0000000${n}X`,
-    birthDate: '1990-06-15', email: `cliente${n}@persona.example`, phone: '600000000', address: '',
-    marketing: true, marketingAt: '2026-01-01T00:00:00Z', marketingSource: 'formulario',
+    birthDate: '1990-06-15', email: `cliente${n}@persona.example`, phone: '600000000', address: '', lang: 'es',
+    marketing: true, marketingAt: '2026-01-01T00:00:00Z', marketingSource: 'formulario', verifiedAt: null, blockedAt: null,
     createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...over,
   };
 }
-const commercial = (mailer: Mailer) => ({ store: deps.store, mailer, keys: deps.keys, baseUrl: 'https://firma.example' });
+const commercial = (mailer: Mailer) => ({ ...deps, mailer });
 const sends = (clientId: string) => deps.db.query<{ status: string; attempts: number; last_error: string | null; next_attempt_at: unknown }>(
   'SELECT status, attempts, last_error, next_attempt_at FROM birthday_sends WHERE client_id = $1', [clientId]);
-const autoMails = async (clientId: string) => (await deps.store.mailsOf(studio.id)).filter((m) => m.clientId === clientId && !m.manual);
+const autoMails = async (clientId: string) => (await deps.store.mailsOfClient(studio.id, clientId)).filter((m) => !m.manual);
 
 beforeEach(async () => {
   await deps.store.reset();
@@ -51,7 +35,7 @@ beforeEach(async () => {
 describe('revisión de cumpleaños fiable (AF-15)', () => {
   it('con varias instancias a la vez, cada cliente recibe una sola felicitación al año', async () => {
     for (let n = 1; n <= 5; n++) await deps.store.saveClient(client(n));
-    const mailer = new FlakyMailer();
+    const mailer = new TestMailer();
     // Cuatro «instancias» lanzan la revisión a la vez sobre la misma base.
     const runs = await Promise.all([1, 2, 3, 4].map(() => runBirthdayJob(commercial(mailer), T0)));
     assert.equal(runs.reduce((a, r) => a + r.sent, 0), 5);
@@ -74,7 +58,7 @@ describe('revisión de cumpleaños fiable (AF-15)', () => {
 
   it('reintenta los errores a los 30 y 60 minutos y deja el motivo registrado', async () => {
     await deps.store.saveClient(client(1));
-    const mailer = new FlakyMailer(2);
+    const mailer = new TestMailer(2);
     assert.deepEqual(await runBirthdayJob(commercial(mailer), T0), { sent: 0, errors: 1 });
     let [row] = await sends('cl_job1');
     assert.equal(row?.status, 'error');
@@ -94,7 +78,7 @@ describe('revisión de cumpleaños fiable (AF-15)', () => {
 
   it('tras tres intentos fallidos no insiste más', async () => {
     await deps.store.saveClient(client(1));
-    const mailer = new FlakyMailer(Infinity);
+    const mailer = new TestMailer(Infinity);
     for (const m of [0, 30, 90, 180, 300, 600]) await runBirthdayJob(commercial(mailer), at(m));
     assert.equal(mailer.sent.length, 3);
     const [row] = await sends('cl_job1');
@@ -106,7 +90,7 @@ describe('revisión de cumpleaños fiable (AF-15)', () => {
   it('retoma una reserva abandonada (instancia caída a medias) pasados 30 minutos', async () => {
     await deps.store.saveClient(client(1));
     await deps.store.claimBirthday({ studioId: studio.id, clientId: 'cl_job1', year: 2026 }, T0, { maxAttempts: 3, staleBefore: at(-30) });
-    const mailer = new FlakyMailer();
+    const mailer = new TestMailer();
     assert.equal((await runBirthdayJob(commercial(mailer), at(10))).sent, 0);
     assert.equal((await runBirthdayJob(commercial(mailer), at(31))).sent, 1);
   });
@@ -114,7 +98,7 @@ describe('revisión de cumpleaños fiable (AF-15)', () => {
   it('cada ejecución guarda cuándo, cuántos enviados y cuántos errores', async () => {
     await deps.store.saveClient(client(1));
     await deps.store.saveClient(client(2, { birthDate: '1985-06-15' }));
-    await runBirthdayJob(commercial(new FlakyMailer(1)), T0);
+    await runBirthdayJob(commercial(new TestMailer(1)), T0);
     const last = await deps.store.lastJobRun(BIRTHDAY_JOB);
     assert.equal(last?.status, 'con_errores');
     assert.equal(last?.sent, 1);
@@ -123,7 +107,7 @@ describe('revisión de cumpleaños fiable (AF-15)', () => {
     assert.ok(last?.finishedAt);
 
     // Un fallo de la base o del código queda como ejecución fallida.
-    const broken = { ...commercial(new FlakyMailer()), store: Object.assign(Object.create(deps.store) as typeof deps.store, { listStudios: () => Promise.reject(new Error('base caída')) }) };
+    const broken = { ...commercial(new TestMailer()), store: Object.assign(Object.create(deps.store) as typeof deps.store, { listStudios: () => Promise.reject(new Error('base caída')) }) };
     await assert.rejects(runBirthdayJob(broken, at(5)), /base caída/);
     const failed = await deps.store.lastJobRun(BIRTHDAY_JOB);
     assert.equal(failed?.status, 'fallida');
@@ -134,7 +118,7 @@ describe('revisión de cumpleaños fiable (AF-15)', () => {
     await deps.store.saveClient(client(1, { birthDate: '1990-03-11' }));
     await deps.store.saveClient(client(2, { birthDate: '1990-03-10' }));
     // 10 de marzo a las 23:30 UTC = 11 de marzo a las 00:30 en España (horario de invierno).
-    const mailer = new FlakyMailer();
+    const mailer = new TestMailer();
     assert.equal((await runBirthdayJob(commercial(mailer), new Date('2026-03-10T23:30:00Z'))).sent, 1);
     assert.equal(mailer.sent[0]?.to, 'cliente1@persona.example');
     // 31 de diciembre a las 23:30 UTC ya es 1 de enero en España: cuenta para el año nuevo.
@@ -144,23 +128,29 @@ describe('revisión de cumpleaños fiable (AF-15)', () => {
     assert.equal((await autoMails('cl_job3'))[0]?.year, 2027);
   });
 
-  it('solo clientes con permiso y correo, y solo estudios con la felicitación activada', async () => {
+  it('solo clientes con permiso y correo, sin la ficha bloqueada, y solo estudios activos con la felicitación activada', async () => {
     await deps.store.saveClient(client(1, { marketing: false }));
     await deps.store.saveClient(client(2, { email: '' }));
+    await deps.store.saveClient(client(4, { blockedAt: '2026-02-01T00:00:00Z' }));
+    const closed = testStudio({ id: 'st_baja', slug: 'estudio-de-baja', status: 'baja' });
+    await deps.store.saveStudio(closed);
+    await deps.store.saveClient({ ...client(5), studioId: closed.id });
     const off = testStudio({ id: 'st_off', slug: 'estudio-apagado', birthday: { ...studio.birthday, enabled: false } });
     await deps.store.saveStudio(off);
     await deps.store.saveClient({ ...client(3), studioId: off.id });
-    const mailer = new FlakyMailer();
+    const mailer = new TestMailer();
     assert.deepEqual(await runBirthdayJob(commercial(mailer), T0), { sent: 0, errors: 0 });
     assert.equal(mailer.sent.length, 0);
   });
 
   it('el envío manual sigue funcionando y no impide la felicitación automática', async () => {
     await deps.store.saveClient(client(1));
-    const mailer = new FlakyMailer();
+    const mailer = new TestMailer();
     const manual = await sendBirthday(commercial(mailer), studio, client(1), { manual: true, now: at(-60) });
     assert.ok('msg' in manual && manual.msg.manual);
     assert.equal((await runBirthdayJob(commercial(mailer), T0)).sent, 1);
     assert.equal(mailer.sent.length, 2);
+    assert.equal(await deps.store.birthdaysSent(studio.id, 2026), 1, 'las manuales no cuentan');
+    assert.equal(await deps.store.birthdaysSent(studio.id, 2025), 0);
   });
 });

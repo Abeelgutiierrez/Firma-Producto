@@ -1,7 +1,6 @@
 // Avisos al equipo (AF-31). Guía: docs/operacion.md.
 //   npm run alerta -- prueba                                   → aviso de prueba a ALERT_EMAIL / ALERT_WEBHOOK_URL
-//   npm run alerta -- enviar --clave copia-seguridad --titulo "…" --detalle "…"
-//                                                             → para scripts externos (p. ej. la copia de seguridad, AF-30)
+//   npm run alerta -- enviar --clave … --titulo "…" --detalle "…"  → para avisar desde un programa externo
 // En la imagen Docker: node dist/scripts/alerta.js <orden> …
 import path from 'node:path';
 import { parseArgs } from 'node:util';

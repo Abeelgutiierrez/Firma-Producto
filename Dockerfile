@@ -9,6 +9,7 @@ RUN npm ci
 COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
 COPY scripts ./scripts
+COPY negocio ./negocio
 RUN npm run build && npm prune --omit=dev
 
 FROM node:24-alpine
@@ -19,11 +20,13 @@ COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node package.json ./
 COPY --chown=node:node public ./public
 COPY --chown=node:node migrations ./migrations
+COPY --chown=node:node negocio/marca ./negocio/marca
 RUN mkdir -p /app/data && chown node:node /app/data
 # Usuario sin privilegios (no root).
 USER node
 EXPOSE 3000
 VOLUME ["/app/data"]
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+# Al actualizar, la copia de seguridad y las migraciones van antes de escuchar: cinco minutos de margen.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=300s --retries=3 \
   CMD wget -qO- http://127.0.0.1:${PORT:-3000}/health || exit 1
 CMD ["node", "dist/src/server.js"]

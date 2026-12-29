@@ -4,7 +4,7 @@
 // (secreto de Easypanel, con copia fuera de línea custodiada por Abel):
 //   DATA_KEYS=k2:<32 bytes en base64>,k1:<32 bytes en base64>
 // La primera es la vigente (cifra lo nuevo); las demás solo sirven para leer lo antiguo
-// hasta que `npm run rotate-keys` lo vuelve a cifrar. Procedimiento: docs/claves.md.
+// hasta que `npm run keys:rotate` lo vuelve a cifrar. Procedimiento: docs/claves.md.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,11 +31,11 @@ export class KeyRing {
     this.byId = new Map(keys.map((k) => [k.id, k.key]));
   }
 
-  /** Lee DATA_KEYS ("id:base64,id:base64"). */
-  static parse(spec: string): KeyRing {
+  /** Lee DATA_KEYS ("id:base64,id:base64") u otra variable con el mismo formato. */
+  static parse(spec: string, variable = 'DATA_KEYS'): KeyRing {
     const keys = spec.split(',').map((s) => s.trim()).filter(Boolean).map((part) => {
       const i = part.indexOf(':');
-      if (i < 1) throw new Error('DATA_KEYS mal formada: se espera id:clave_en_base64');
+      if (i < 1) throw new Error(`${variable} mal formada: se espera id:clave_en_base64`);
       return { id: part.slice(0, i), key: Buffer.from(part.slice(i + 1), 'base64') };
     });
     return new KeyRing(keys);
@@ -48,6 +48,10 @@ export class KeyRing {
 
   get ids(): string[] {
     return [...this.byId.keys()];
+  }
+
+  keyFor(id: string): Buffer | null {
+    return this.byId.get(id) ?? null;
   }
 
   encrypt(plain: Buffer | string, aad = ''): string {

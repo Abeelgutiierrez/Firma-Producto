@@ -1,87 +1,76 @@
 // AF-20 · Límite de intentos (en la base) y protección CSRF del panel.
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
-import path from 'node:path';
+import type http from 'node:http';
 import { after, before, describe, it } from 'node:test';
-import { createApp } from '../../src/app.js';
-import { readConfig } from '../../src/config.js';
-import { SimulatedMailer } from '../../src/domain/email.js';
+import type { StudioUser } from '../../src/domain/types.js';
 import { clientIp } from '../../src/http/http.js';
 import { RateLimiter, RULES } from '../../src/http/rate-limit.js';
-import { DbSessions } from '../../src/http/sessions.js';
-import { csrfBody, TEST_PASSWORD, testDeps, testStudio, testUser } from '../helpers.js';
+import { csrfBody, TEST_PASSWORD, testDeps } from '../helpers.js';
+import { cookieOf, startApp } from '../server.js';
+import type { FormData, TestApp } from '../server.js';
 
-const deps = await testDeps();
-const studio = testStudio();
-const owner = testUser(studio, 'dueño');
+let app: TestApp;
+let owner: StudioUser;
 let now = new Date('2026-12-22T10:00:00Z');
-const limiter = new RateLimiter(deps.db, () => now);
-let server: http.Server;
-let base = '';
-
-const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
 
 /** Cada prueba usa su propia IP (la app confía en el proxy: TRUST_PROXY=true). */
-function post(p: string, body: string, ip: string, extra: Record<string, string> = {}): Promise<Response> {
-  return fetch(base + p, { method: 'POST', redirect: 'manual', headers: { ...FORM, 'X-Forwarded-For': ip, ...extra }, body });
-}
-const loginBody = (email: string, password: string): string => new URLSearchParams({ email, password }).toString();
-
+const from = (ip: string, extra: Record<string, string> = {}): Record<string, string> => ({ 'X-Forwarded-For': ip, ...extra });
+const tryLogin = (ip: string, password: string, email = owner.email): Promise<Response> => app.form('/panel/login', { email, password }, from(ip));
 async function login(ip: string): Promise<string> {
-  const res = await post('/panel/login', loginBody(owner.email, TEST_PASSWORD), ip);
+  const res = await tryLogin(ip, TEST_PASSWORD);
   assert.equal(res.status, 303);
-  return (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+  return cookieOf(res);
 }
 
 before(async () => {
-  await deps.store.saveStudio(studio);
-  await deps.store.saveUser(owner);
-  const config = { ...readConfig({ TRUST_PROXY: 'true' }), publicDir: path.resolve('public') };
-  const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new DbSessions(deps.db, { secure: false }), limiter, log: () => {} });
-  server = http.createServer((rq, rs) => { void handler(rq, rs); });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  // El reloj del limitador es de la prueba, para no esperar un cuarto de hora de verdad.
+  const { db } = await testDeps();
+  app = await startApp({ config: { trustProxy: true }, limiter: new RateLimiter(db, () => now) });
+  owner = await app.user('dueño');
 });
-
-after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+after(() => app.close());
 
 describe('límite de intentos (AF-20)', () => {
   it('bloquea una cuenta tras 5 fallos, aunque luego acierte, y se libera al pasar la ventana', async () => {
-    for (let i = 0; i < RULES.loginEmail.limit; i++) {
-      assert.equal((await post('/panel/login', loginBody(owner.email, 'contraseña-mala'), `10.0.1.${i}`)).status, 401);
-    }
-    const blocked = await post('/panel/login', loginBody(owner.email, TEST_PASSWORD), '10.0.1.99');
+    for (let i = 0; i < RULES.loginEmail.limit; i++) assert.equal((await tryLogin(`10.0.1.${i}`, 'contraseña-mala')).status, 401);
+    const blocked = await tryLogin('10.0.1.99', TEST_PASSWORD);
     assert.equal(blocked.status, 429);
     assert.ok(Number(blocked.headers.get('retry-after')) > 0);
     assert.match(await blocked.text(), /Demasiados intentos/);
     // Otra cuenta desde la misma IP no se ve afectada.
-    assert.equal((await post('/panel/login', loginBody('otra@estudio.example', 'x'), '10.0.1.99')).status, 401);
+    assert.equal((await tryLogin('10.0.1.99', 'x', 'otra@estudio.example')).status, 401);
     now = new Date(now.getTime() + RULES.loginEmail.windowSec * 1000 + 1000);
-    assert.equal((await post('/panel/login', loginBody(owner.email, TEST_PASSWORD), '10.0.1.99')).status, 303);
+    assert.equal((await tryLogin('10.0.1.99', TEST_PASSWORD)).status, 303);
   });
 
   it('un acceso correcto pone a cero los fallos de la cuenta', async () => {
-    for (let i = 0; i < RULES.loginEmail.limit - 1; i++) await post('/panel/login', loginBody(owner.email, 'mala'), '10.0.2.1');
-    await login('10.0.2.1');
-    for (let i = 0; i < RULES.loginEmail.limit - 1; i++) await post('/panel/login', loginBody(owner.email, 'mala'), '10.0.2.2');
-    assert.equal((await post('/panel/login', loginBody(owner.email, TEST_PASSWORD), '10.0.2.2')).status, 303);
+    for (const ip of ['10.0.2.1', '10.0.2.2']) {
+      for (let i = 0; i < RULES.loginEmail.limit - 1; i++) await tryLogin(ip, 'mala');
+      await login(ip);
+    }
   });
 
   it('limita los intentos de acceso por IP', async () => {
-    for (let i = 0; i < RULES.loginIp.limit; i++) {
-      assert.notEqual((await post('/panel/login', loginBody(`u${i}@x.example`, 'x'), '10.0.3.1')).status, 429);
-    }
-    assert.equal((await post('/panel/login', loginBody('otro@x.example', 'x'), '10.0.3.1')).status, 429);
-    assert.equal((await post('/panel/login', loginBody('otro@x.example', 'x'), '10.0.3.2')).status, 401);
+    for (let i = 0; i < RULES.loginIp.limit; i++) assert.notEqual((await tryLogin('10.0.3.1', 'x', `u${i}@x.example`)).status, 429);
+    assert.equal((await tryLogin('10.0.3.1', 'x', 'otro@x.example')).status, 429);
+    assert.equal((await tryLogin('10.0.3.2', 'x', 'otro@x.example')).status, 401);
   });
 
   it('limita los envíos del formulario público por IP', async () => {
-    const api = `/api/s/${studio.slug}/consents`;
-    for (let i = 0; i < RULES.consentIp.limit; i++) assert.equal((await post(api, '', '10.0.4.1')).status, 422);
-    const res = await post(api, '', '10.0.4.1');
+    const send = (): Promise<Response> => app.send(app.studio.slug, {}, from('10.0.4.1'));
+    for (let i = 0; i < RULES.consentIp.limit; i++) assert.equal((await send()).status, 422);
+    const res = await send();
     assert.equal(res.status, 429);
-    assert.match(String((await res.json() as { error: string }).error), /Demasiados intentos/);
+    assert.match((await res.json() as { error: string }).error, /Demasiados intentos/);
+  });
+
+  it('también limita los intentos de adivinar la contraseña actual desde «Mi cuenta»', async () => {
+    app.as(await login('10.0.8.1'));
+    const change = (current: string): Promise<Response> => app.post('/panel/cuenta/contrasena', { current, password: 'nueva-clave-ficticia', repeat: 'nueva-clave-ficticia' });
+    for (let i = 0; i < RULES.loginEmail.limit; i++) assert.equal((await change('no-es-esta')).status, 422);
+    assert.equal((await change(TEST_PASSWORD)).status, 429);
+    now = new Date(now.getTime() + RULES.loginEmail.windowSec * 1000 + 1000);
+    app.as('');
   });
 
   it('la IP sale de la última entrada de X-Forwarded-For solo detrás del proxy', () => {
@@ -93,34 +82,39 @@ describe('límite de intentos (AF-20)', () => {
 
 describe('protección CSRF (AF-20)', () => {
   it('las páginas del panel llevan el token en todos sus formularios', async () => {
-    const cookie = await login('10.0.5.1');
-    const page = await (await fetch(`${base}/panel/usuarios`, { headers: { Cookie: cookie } })).text();
-    const forms = page.match(/<form\b[^>]*method="post"[^>]*>/g) ?? [];
-    const tokens = page.match(/name="_csrf" value="[\w-]{43}"/g) ?? [];
-    assert.ok(forms.length >= 2);
-    assert.equal(tokens.length, forms.length);
+    app.as(await login('10.0.5.1'));
+    for (const p of ['/panel', '/panel/usuarios', '/panel/ajustes', '/panel/cumpleanos', '/panel/cuenta']) {
+      const page = await app.text(p);
+      const forms = page.match(/<form\b[^>]*method="post"[^>]*>/g) ?? [];
+      const tokens = page.match(/name="_csrf" value="[\w-]{43}"/g) ?? [];
+      assert.ok(forms.length >= 1, p);
+      assert.equal(tokens.length, forms.length, p);
+    }
   });
 
   it('rechaza un POST del panel sin token, con token falso o con el de otra sesión', async () => {
     const cookie = await login('10.0.6.1');
+    app.as('');
     const other = await login('10.0.6.2');
-    const body = new URLSearchParams({ name: 'Intento CSRF' }).toString();
-    const send = (b: string): Promise<Response> => post('/panel/ajustes', b, '10.0.6.1', { Cookie: cookie });
-    assert.equal((await send(body)).status, 403);
-    assert.equal((await send(`${body}&_csrf=${'A'.repeat(43)}`)).status, 403);
-    assert.equal((await send(csrfBody(other, body))).status, 403);
-    assert.equal((await deps.store.studioById(studio.id))?.name, studio.name);
-    assert.equal((await post('/panel/logout', '', '10.0.6.1', { Cookie: cookie })).status, 403);
-    assert.equal((await post('/panel/logout', csrfBody(cookie), '10.0.6.1', { Cookie: cookie })).status, 303);
+    app.as(cookie);
+    const data: FormData = { name: 'Intento CSRF' };
+    const token = new URLSearchParams(csrfBody(other)).get('_csrf') ?? '';
+    for (const forged of [data, { ...data, _csrf: 'A'.repeat(43) }, { ...data, _csrf: token }]) assert.equal((await app.form('/panel/ajustes', forged)).status, 403);
+    assert.equal((await app.deps.store.studioById(app.studio.id))?.name, app.studio.name);
+    assert.equal((await app.form('/panel/logout')).status, 403);
+    assert.equal((await app.post('/panel/logout')).status, 303);
   });
 
   it('rechaza los POST que vienen de otra web', async () => {
-    const cookie = await login('10.0.7.1');
-    const ok = csrfBody(cookie, new URLSearchParams({ name: 'Otra web' }).toString());
-    assert.equal((await post('/panel/ajustes', ok, '10.0.7.1', { Cookie: cookie, Origin: 'https://malvada.example' })).status, 403);
-    assert.equal((await post('/panel/ajustes', ok, '10.0.7.1', { Cookie: cookie, 'Sec-Fetch-Site': 'cross-site' })).status, 403);
-    assert.equal((await post('/panel/login', loginBody(owner.email, TEST_PASSWORD), '10.0.7.2', { Origin: 'https://malvada.example' })).status, 403);
-    assert.equal((await post(`/api/s/${studio.slug}/consents`, '', '10.0.7.3', { Origin: 'https://malvada.example' })).status, 403);
-    assert.equal((await post('/panel/login', loginBody(owner.email, TEST_PASSWORD), '10.0.7.4', { Origin: base })).status, 303);
+    app.as(await login('10.0.7.1'));
+    const data = { name: 'Otra web' };
+    assert.equal((await app.post('/panel/ajustes', data, { Origin: 'https://malvada.example' })).status, 403);
+    assert.equal((await app.post('/panel/ajustes', data, { 'Sec-Fetch-Site': 'cross-site' })).status, 403);
+    assert.equal((await app.deps.store.studioById(app.studio.id))?.name, app.studio.name);
+    app.as('');
+    const credentials = { email: owner.email, password: TEST_PASSWORD };
+    assert.equal((await app.form('/panel/login', credentials, from('10.0.7.2', { Origin: 'https://malvada.example' }))).status, 403);
+    assert.equal((await app.send(app.studio.slug, {}, from('10.0.7.3', { Origin: 'https://malvada.example' }))).status, 403);
+    assert.equal((await app.form('/panel/login', credentials, from('10.0.7.4', { Origin: app.base }))).status, 303);
   });
 });

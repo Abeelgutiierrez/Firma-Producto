@@ -1,119 +1,116 @@
 // AF-17 · Cuentas por persona: acceso por correo, permisos de dueño y empleado, altas y bajas.
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
-import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { createApp } from '../../src/app.js';
-import { readConfig } from '../../src/config.js';
-import { createConsent } from '../../src/domain/consents.js';
-import { SimulatedMailer } from '../../src/domain/email.js';
-import { RateLimiter } from '../../src/http/rate-limit.js';
-import { DbSessions } from '../../src/http/sessions.js';
-import { csrfBody, TEST_PASSWORD, testDeps, testStudio, testUser, validBody } from '../helpers.js';
+import type { Client, Consent, StudioUser } from '../../src/domain/types.js';
+import { accept, clientOf, reviewBody, sessionBody, sign, TEST_PASSWORD, testStudio } from '../helpers.js';
+import { cookieOf, startApp } from '../server.js';
+import type { FormData, TestApp } from '../server.js';
 
-const deps = await testDeps();
-const studio = testStudio();
-const owner = testUser(studio, 'dueño');
-const employee = testUser(studio, 'empleado');
-let server: http.Server;
-let base = '';
-let consentId = '';
-let clientId = '';
-
-async function login(email: string, password = TEST_PASSWORD): Promise<string> {
-  const res = await fetch(`${base}/panel/login`, {
-    method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ email, password }).toString(),
-  });
-  return res.status === 303 ? ((res.headers.get('set-cookie') ?? '').split(';')[0] ?? '') : '';
-}
-
-function as(cookie: string) {
-  return (p: string, body?: Record<string, string>): Promise<Response> => fetch(base + p, {
-    redirect: 'manual',
-    method: body ? 'POST' : 'GET',
-    headers: { Cookie: cookie, ...(body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
-    ...(body ? { body: csrfBody(cookie, new URLSearchParams(body).toString()) } : {}),
-  });
-}
+let app: TestApp;
+let owner: StudioUser;
+let employee: StudioUser;
+let consent: Consent;
+let client: Client;
 
 before(async () => {
-  await deps.store.saveStudio(studio);
-  await deps.store.saveUser(owner);
-  await deps.store.saveUser(employee);
-  const r = await createConsent(deps, studio, validBody());
-  assert.ok('consent' in r);
-  consentId = r.consent.id;
-  clientId = r.client.id;
-  const config = { ...readConfig({}), publicDir: path.resolve('public') };
-  const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new DbSessions(deps.db, { secure: false }), limiter: new RateLimiter(deps.db), log: () => {} });
-  server = http.createServer((rq, rs) => { void handler(rq, rs); });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  app = await startApp();
+  owner = await app.user('dueño');
+  employee = await app.user('empleado');
+  ({ consent } = await sign(app.deps, app.studio, accept({ marketing: true })));
+  client = await clientOf(app.deps, consent);
 });
+after(() => app.close());
 
-after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+/** Entra con esa cuenta. '' si no puede. */
+async function enter(email: string, password = TEST_PASSWORD): Promise<string> {
+  app.as('');
+  const res = await app.form('/panel/login', { email, password });
+  return res.status === 303 ? cookieOf(res) : '';
+}
 
 describe('cuentas y permisos (AF-17)', () => {
   it('la pantalla de acceso pide correo y no lista los estudios', async () => {
-    const page = await (await fetch(`${base}/panel/login`)).text();
+    const page = await app.text('/panel/login');
     assert.match(page, /name="email"/);
-    assert.ok(!page.includes(studio.name) && !page.includes('<select'));
+    assert.ok(!page.includes(app.studio.name) && !page.includes('<select'));
   });
 
-  it('el empleado entra a consentimientos, clientes, anexo y QR', async () => {
-    const get = as(await login(employee.email));
-    for (const p of ['/panel', '/panel/consentimientos', `/panel/consentimientos/${consentId}`, `/panel/consentimientos/${consentId}/pdf`, '/panel/clientes', `/panel/clientes/${clientId}`, '/panel/qr']) {
-      assert.equal((await get(p)).status, 200, p);
+  it('el empleado hace el trabajo del día: comprobar, registrar sesiones y consultar', async () => {
+    app.as(await enter(employee.email));
+    const at = `/panel/consentimientos/${consent.id}`;
+    for (const p of ['/panel', '/panel/consentimientos', at, `${at}/documentos/${consent.id}.pdf`, '/panel/clientes', `/panel/clientes/${client.id}`, `/panel/clientes/${client.id}/editar`, '/panel/registro', '/panel/qr', '/panel/papel/tatuaje', '/panel/cuenta']) {
+      assert.equal((await app.req(p)).status, 200, p);
     }
-    assert.equal((await get(`/panel/consentimientos/${consentId}/anexo`, { needles: 'Aguja 3RL' })).status, 303);
+    assert.equal((await app.post(`${at}/comprobar`, await reviewBody(app.deps, consent))).headers.get('location'), `${at}?msg=comprobado_correo`);
+    const session = Object.fromEntries(Object.entries(sessionBody()).map(([k, v]) => (Array.isArray(v) ? [`${k}[]`, v as string[]] : [k, String(v)]))) as FormData;
+    assert.equal((await app.post(`${at}/sesion`, session)).headers.get('location'), `${at}?msg=sesion_correo`);
   });
 
-  it('el empleado no entra a ajustes, usuarios, cumpleaños ni correos', async () => {
-    const get = as(await login(employee.email));
-    for (const p of ['/panel/ajustes', '/panel/usuarios', '/panel/cumpleanos', '/panel/cumpleanos/vista-previa', '/panel/correos']) {
-      assert.equal((await get(p)).status, 403, p);
+  it('el empleado no entra a lo que es del dueño ni puede sacar o borrar datos', async () => {
+    app.as(await enter(employee.email));
+    const c = `/panel/clientes/${client.id}`;
+    for (const p of ['/panel/ajustes', '/panel/usuarios', '/panel/cumpleanos', '/panel/cumpleanos/vista-previa', '/panel/correos', '/panel/registro.csv', `/panel/consentimientos/${consent.id}/expediente`, `${c}/datos`, `${c}/borrar`]) {
+      const res = await app.req(p);
+      assert.equal(res.status, 403, p);
+      assert.match(await res.text(), /No tienes acceso/);
     }
-    assert.equal((await get('/panel/ajustes', { name: 'Intento' })).status, 403);
-    assert.equal((await get('/panel/usuarios', { name: 'X', email: 'x@x.example', password: 'una-clave-larga' })).status, 403);
-    assert.equal((await get(`/panel/clientes/${clientId}/cumpleanos`, {})).status, 403);
-    assert.equal((await deps.store.studioById(studio.id))?.name, studio.name);
-    const menu = await (await get('/panel')).text();
-    assert.ok(!menu.includes('/panel/ajustes') && !menu.includes('/panel/usuarios'));
+    assert.equal((await app.post('/panel/ajustes', { name: 'Intento' })).status, 403);
+    assert.equal((await app.post('/panel/usuarios', { name: 'X', email: 'x@x.example', password: 'una-clave-larga' })).status, 403);
+    assert.equal((await app.post(`${c}/cumpleanos`)).status, 403);
+    assert.equal((await app.post(`${c}/borrar`)).status, 403);
+    assert.equal((await app.deps.store.studioById(app.studio.id))?.name, app.studio.name);
+    assert.ok(await app.deps.store.clientById(app.studio.id, client.id));
+    // Tampoco ve los botones ni las entradas del menú que no puede usar.
+    const menu = await app.text('/panel');
+    for (const href of ['/panel/ajustes', '/panel/usuarios', '/panel/correos', '/panel/cumpleanos']) assert.ok(!menu.includes(`href="${href}"`), href);
+    const page = await app.text(c);
+    for (const href of [`${c}/datos`, `${c}/borrar`, `${c}/cumpleanos`]) assert.ok(!page.includes(href), href);
+    assert.ok(!(await app.text(`/panel/consentimientos/${consent.id}`)).includes('/expediente'));
+    assert.ok(!(await app.text('/panel/registro')).includes('registro.csv'));
   });
 
   it('el dueño da de alta a un empleado con validaciones', async () => {
-    const post = as(await login(owner.email));
-    const short = await post('/panel/usuarios', { name: 'Nuevo', email: 'nuevo@estudio.example', password: 'corta' });
+    app.as(await enter(owner.email));
+    const short = await app.post('/panel/usuarios', { name: 'Nuevo', email: 'nuevo@estudio.example', password: 'corta' });
+    assert.equal(short.status, 422);
     assert.match(await short.text(), /al menos 10 caracteres/);
-    const dup = await post('/panel/usuarios', { name: 'Nuevo', email: employee.email, password: 'una-clave-larga' });
-    assert.match(await dup.text(), /Ya hay una cuenta/);
-    assert.equal((await post('/panel/usuarios', { name: 'Nuevo', email: 'nuevo@estudio.example', password: 'una-clave-larga' })).status, 303);
-    assert.ok(await login('nuevo@estudio.example', 'una-clave-larga'));
+    const dup = await app.post('/panel/usuarios', { name: 'Nuevo', email: employee.email, password: 'una-clave-larga' });
+    const page = await dup.text();
+    assert.match(page, /Ya hay una cuenta con ese correo/);
+    assert.ok(page.includes(`value="${employee.email}"`) && !page.includes('una-clave-larga'), 'conserva lo escrito, menos la contraseña');
+    assert.equal((await app.post('/panel/usuarios', { name: 'Nuevo', email: 'nuevo@estudio.example', password: 'una-clave-larga' })).status, 303);
+    assert.ok(await enter('nuevo@estudio.example', 'una-clave-larga'));
   });
 
   it('el dueño da de baja a un empleado: pierde la sesión y ya no puede entrar', async () => {
-    const employeeCookie = await login(employee.email);
-    const post = as(await login(owner.email));
-    assert.equal((await post(`/panel/usuarios/${employee.id}/baja`, {})).status, 303);
-    assert.equal((await as(employeeCookie)('/panel')).status, 303);
-    assert.equal(await login(employee.email), '');
-    assert.equal((await post(`/panel/usuarios/${employee.id}/alta`, {})).status, 303);
-    assert.ok(await login(employee.email));
-    assert.equal((await post(`/panel/usuarios/${owner.id}/baja`, {})).status, 404);
+    const employeeCookie = await enter(employee.email);
+    const ownerCookie = await enter(owner.email);
+    app.as(ownerCookie);
+    assert.equal((await app.post(`/panel/usuarios/${employee.id}/baja`)).status, 303);
+    app.as(employeeCookie);
+    assert.equal((await app.req('/panel')).status, 303);
+    assert.equal(await enter(employee.email), '');
+    app.as(ownerCookie);
+    assert.equal((await app.post(`/panel/usuarios/${employee.id}/alta`)).status, 303);
+    assert.ok(await enter(employee.email));
+    app.as(ownerCookie);
+    assert.equal((await app.post(`/panel/usuarios/${owner.id}/baja`)).status, 404, 'el dueño no puede quitarse el acceso');
   });
 
-  it('un usuario de otro estudio no ve nada de este', async () => {
-    const other = testStudio({ id: 'st_otro', slug: 'otro' });
-    await deps.store.saveStudio(other);
-    const otherOwner = testUser(other, 'dueño');
-    await deps.store.saveUser(otherOwner);
-    const get = as(await login(otherOwner.email));
-    assert.equal((await get(`/panel/consentimientos/${consentId}`)).status, 404);
-    assert.equal((await get(`/panel/consentimientos/${consentId}/pdf`)).status, 404);
-    assert.equal((await get(`/panel/clientes/${clientId}`)).status, 404);
-    assert.equal((await get(`/panel/usuarios/${employee.id}/baja`, {})).status, 404);
-    assert.ok(!(await (await get('/panel/consentimientos')).text()).includes(consentId));
+  it('un usuario de otro estudio no ve ni toca nada de este', async () => {
+    const other = testStudio({ slug: 'otro' });
+    await app.deps.store.saveStudio(other);
+    await app.login('dueño', other);
+    const at = `/panel/consentimientos/${consent.id}`;
+    const c = `/panel/clientes/${client.id}`;
+    for (const p of [at, `${at}/comprobar`, `${at}/sesion`, `${at}/documentos/${consent.id}.pdf`, `${at}/expediente`, c, `${c}/editar`, `${c}/datos`, `${c}/borrar`]) assert.equal((await app.req(p)).status, 404, p);
+    for (const p of [`${at}/comprobar`, `${at}/aplazar`, `${at}/sesion`, `${at}/copia`, `${at}/cambios/anular`, `${c}/editar`, `${c}/borrar`, `${c}/baja-promociones`, `${c}/cumpleanos`, `/panel/usuarios/${employee.id}/baja`]) {
+      assert.equal((await app.post(p)).status, 404, p);
+    }
+    for (const p of ['/panel/consentimientos', '/panel/clientes', '/panel/registro', '/panel/correos']) {
+      const page = await app.text(p);
+      assert.ok(!page.includes(consent.id) && !page.includes(client.id) && !page.includes(client.email), p);
+    }
+    assert.ok(!(await app.text('/panel/registro.csv')).includes(client.dni));
   });
 });

@@ -1,124 +1,122 @@
 // AF-22 · Registro de accesos: quién ve, descarga o cambia cada consentimiento, sin datos de salud y sin poder borrarlo.
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import type { AddressInfo } from 'node:net';
-import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { createApp } from '../../src/app.js';
-import { readConfig } from '../../src/config.js';
-import { createConsent } from '../../src/domain/consents.js';
-import { SimulatedMailer, sendBirthday } from '../../src/domain/email.js';
-import type { Consent } from '../../src/domain/types.js';
-import { RateLimiter } from '../../src/http/rate-limit.js';
-import { DbSessions } from '../../src/http/sessions.js';
-import { csrfBody, TEST_PASSWORD, testDeps, testStudio, testUser, validBody } from '../helpers.js';
+import type { Consent, StudioUser } from '../../src/domain/types.js';
+import { accept, clientOf, current, reviewBody, sessionBody, sign, validBody, yesTo } from '../helpers.js';
+import { startApp } from '../server.js';
+import type { FormData, TestApp } from '../server.js';
 
-const deps = await testDeps();
-const studio = testStudio();
-const owner = testUser(studio, 'dueño');
-const employee = testUser(studio, 'empleado');
+let app: TestApp;
 let consent: Consent;
-let server: http.Server;
-let base = '';
+let owner: StudioUser;
+let employee: StudioUser;
+let ownerCookie = '';
+let employeeCookie = '';
 
-async function login(email: string): Promise<string> {
-  const res = await fetch(`${base}/panel/login`, {
-    method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ email, password: TEST_PASSWORD }).toString(),
-  });
-  return (res.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
-}
-const get = (cookie: string, p: string): Promise<Response> => fetch(base + p, { headers: { Cookie: cookie }, redirect: 'manual' });
-const actions = async (target: string): Promise<string[]> => (await deps.store.accessLogFor(studio.id, target)).map((e) => e.action).reverse();
+const at = (): string => `/panel/consentimientos/${consent.id}`;
+const actions = async (target: string): Promise<string[]> => (await app.deps.store.accessLogFor(app.studio.id, target)).map((e) => e.action).reverse();
 
 before(async () => {
-  await deps.store.saveStudio(studio);
-  await deps.store.saveUser(owner);
-  await deps.store.saveUser(employee);
-  const r = await createConsent(deps, studio, validBody({ healthNotes: 'Observación de salud ficticia', checks: { read: true, privacy: true, marketing: true, images: false } }));
-  assert.ok('consent' in r);
-  consent = r.consent;
-  const config = { ...readConfig({}), publicDir: path.resolve('public') };
-  const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new DbSessions(deps.db, { secure: false }), limiter: new RateLimiter(deps.db), log: () => {} });
-  server = http.createServer((rq, rs) => { void handler(rq, rs); });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  app = await startApp();
+  owner = await app.user('dueño');
+  employee = await app.user('empleado');
+  consent = (await sign(app.deps, app.studio, { ...yesTo({ medicacion: 'Observación de salud ficticia' }), ...accept({ marketing: true }) })).consent;
+  ownerCookie = await app.login('dueño');
+  employeeCookie = await app.login('empleado');
 });
-
-after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+after(() => app.close());
 
 describe('registro de accesos (AF-22)', () => {
-  it('registra ver, ver PDF, descargar, verificar y editar el anexo, con persona, IP y hora', async () => {
-    const cookie = await login(employee.email);
-    const id = consent.id;
-    for (const p of [`/panel/consentimientos/${id}`, `/panel/consentimientos/${id}/pdf`, `/panel/consentimientos/${id}/pdf?download=1`, `/panel/consentimientos/${id}?verificar=1`]) {
-      assert.equal((await get(cookie, p)).status, 200, p);
-    }
-    const annex = await fetch(`${base}/panel/consentimientos/${id}/anexo`, {
-      method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: csrfBody(cookie, 'needles=Aguja+ficticia'),
-    });
-    assert.equal(annex.status, 303);
-    assert.deepEqual(await actions(id), ['ver_consentimiento', 'ver_pdf', 'descargar_pdf', 'verificar_integridad', 'editar_anexo']);
-    const [last] = await deps.store.accessLogFor(studio.id, id);
+  it('registra cada cosa que se hace con un consentimiento, con persona, IP y hora', async () => {
+    app.as(employeeCookie);
+    const doc = `${at()}/documentos/${consent.id}.pdf`;
+    for (const p of [at(), doc, `${doc}?download=1`, `${at()}?verificar=1`, `${at()}/comprobar`]) assert.equal((await app.req(p)).status, 200, p);
+    assert.equal((await app.post(`${at()}/comprobar`, await reviewBody(app.deps, consent))).status, 303);
+    const session = Object.fromEntries(Object.entries(sessionBody()).map(([k, v]) => (Array.isArray(v) ? [`${k}[]`, v as string[]] : [k, String(v)]))) as FormData;
+    assert.equal((await app.post(`${at()}/sesion`, session)).status, 303);
+    assert.equal((await app.post(`${at()}/cambios/nota`, { texto: 'Nota ficticia del equipo' })).status, 303);
+    await app.idle();
+    assert.deepEqual(await actions(consent.id), [
+      'ver_consentimiento', 'ver_pdf', 'descargar_pdf', 'verificar_integridad', 'ver_consentimiento', 'comprobar', 'registrar_sesion', 'cambiar_estado',
+    ]);
+    const [last] = await app.deps.store.accessLogFor(app.studio.id, consent.id);
     assert.equal(last?.userId, employee.id);
     assert.equal(last?.userName, employee.name);
     assert.equal(last?.ip, '127.0.0.1');
     assert.ok(Date.now() - new Date(last?.at ?? 0).getTime() < 60000);
   });
 
+  it('una acción que no se completa no queda como hecha', async () => {
+    const other = (await sign(app.deps, app.studio, { document: '22222222J' })).consent;
+    app.as(employeeCookie);
+    assert.equal((await app.post(`/panel/consentimientos/${other.id}/comprobar`, {})).status, 422);
+    assert.deepEqual(await actions(other.id), []);
+  });
+
   it('registra la ficha del cliente, el envío de un correo y su apertura', async () => {
-    const cookie = await login(owner.email);
-    assert.equal((await get(cookie, `/panel/clientes/${consent.clientId}`)).status, 200);
-    const client = await deps.store.clientById(studio.id, consent.clientId);
-    assert.ok(client);
-    const sent = await sendBirthday({ ...deps, mailer: new SimulatedMailer(), baseUrl: 'https://firma.example' }, studio, client, { manual: true, userId: owner.id });
-    assert.ok('msg' in sent);
-    assert.equal((await get(cookie, `/panel/correos/${sent.msg.id}`)).status, 200);
-    assert.deepEqual(await actions(consent.clientId), ['ver_cliente', 'enviar_correo']);
-    assert.deepEqual(await actions(sent.msg.id), ['ver_correo']);
+    app.as(ownerCookie);
+    assert.equal((await app.req(`/panel/clientes/${consent.clientId}`)).status, 200);
+    const sent = await app.post(`/panel/clientes/${consent.clientId}/cumpleanos`);
+    const mail = /\/panel\/correos\/(\w+)/.exec(sent.headers.get('location') ?? '')?.[1] ?? '';
+    assert.equal((await app.req(`/panel/correos/${mail}`)).status, 200);
+    // Los dos primeros envíos son la copia y el justificante, que salieron al comprobar y al registrar la sesión.
+    assert.deepEqual(await actions(consent.clientId), ['enviar_correo', 'enviar_correo', 'ver_cliente', 'enviar_correo']);
+    assert.deepEqual(await actions(mail), ['ver_correo']);
+  });
+
+  it('registra también lo que saca datos fuera de la aplicación', async () => {
+    app.as(ownerCookie);
+    for (const p of [`${at()}/expediente`, `/panel/clientes/${consent.clientId}/datos`, '/panel/registro', '/panel/registro.csv']) assert.equal((await app.req(p)).status, 200, p);
+    assert.ok((await actions(consent.id)).includes('descargar_expediente'));
+    assert.ok((await actions(consent.clientId)).includes('exportar_cliente'));
+    assert.deepEqual(await actions(app.studio.id), ['ver_registro', 'descargar_registro']);
   });
 
   it('registra la descarga del cliente con su enlace, sin persona del estudio', async () => {
-    assert.equal((await fetch(`${base}/c/${consent.id}/pdf?t=${consent.publicToken}`)).status, 200);
-    const [last] = await deps.store.accessLogFor(studio.id, consent.id);
+    const { id, thanks } = await app.sign(validBody({ document: '33333333P' }));
+    app.as('');
+    assert.equal((await (await app.open(`/copia/${thanks.split('/').pop()}`)).get(`${id}.pdf`)).status, 200);
+    const [last] = await app.deps.store.accessLogFor(app.studio.id, id);
     assert.equal(last?.action, 'descarga_cliente');
     assert.equal(last?.userId, null);
   });
 
   it('el dueño ve el historial en el detalle; el empleado no', async () => {
-    const ownerPage = await (await get(await login(owner.email), `/panel/consentimientos/${consent.id}`)).text();
-    assert.match(ownerPage, /Historial de accesos/);
-    assert.match(ownerPage, /Descargó el PDF/);
-    assert.match(ownerPage, /El cliente \(enlace\)/);
-    assert.ok(ownerPage.includes(employee.name));
-    const employeePage = await (await get(await login(employee.email), `/panel/consentimientos/${consent.id}`)).text();
-    assert.doesNotMatch(employeePage, /Historial de accesos/);
+    app.as(ownerCookie);
+    const page = await app.text(at());
+    assert.ok(page.includes('Quién lo ha consultado') && page.includes('Descargó un documento') && page.includes(employee.name));
+    assert.ok((await app.text(`/panel/clientes/${consent.clientId}`)).includes('Quién lo ha consultado'));
+    app.as(employeeCookie);
+    assert.ok(!(await app.text(at())).includes('Quién lo ha consultado'));
+    assert.ok(!(await app.text(`/panel/clientes/${consent.clientId}`)).includes('Quién lo ha consultado'));
   });
 
   it('no guarda datos de salud ni contenido del consentimiento', async () => {
-    const rows = await deps.db.query('SELECT * FROM access_log');
-    assert.ok(rows.length > 5);
+    const rows = await app.deps.db.query('SELECT * FROM access_log');
+    assert.ok(rows.length > 10);
     const dump = JSON.stringify(rows);
     assert.deepEqual(Object.keys(rows[0] ?? {}).sort(), ['action', 'at', 'id', 'ip', 'studio_id', 'target', 'user_id']);
-    for (const text of ['Observación de salud ficticia', 'ana@persona.example', 'Aguja ficticia']) assert.ok(!dump.includes(text), text);
+    const client = await clientOf(app.deps, await current(app.deps, consent));
+    for (const text of ['Observación de salud ficticia', client.email, client.dni, 'Nota ficticia', 'L-001']) assert.ok(!dump.includes(text), text);
   });
 
   it('solo se añaden entradas: ni editar ni borrar, salvo la purga de conservación (AF-25)', async () => {
-    await assert.rejects(deps.db.query("UPDATE access_log SET action = 'ver_pdf'"), /solo admite añadir/);
-    await assert.rejects(deps.db.query('DELETE FROM access_log'), /solo admite añadir/);
-    await assert.rejects(deps.db.query("INSERT INTO access_log (studio_id, action, target) VALUES ($1, 'borrar_todo', 'x')", [studio.id]), /access_log_action_check/);
-    const before = (await deps.db.query('SELECT id FROM access_log')).length;
-    const purged = await deps.db.tx(async (q) => {
+    const { db } = app.deps;
+    await assert.rejects(db.query("UPDATE access_log SET action = 'ver_pdf'"), /solo admite añadir/);
+    await assert.rejects(db.query('DELETE FROM access_log'), /solo admite añadir/);
+    await assert.rejects(db.query("INSERT INTO access_log (studio_id, action, target) VALUES ($1, 'borrar_todo', 'x')", [app.studio.id]), /access_log_action_check/);
+    const before = (await db.query('SELECT id FROM access_log')).length;
+    const purged = await db.tx(async (q) => {
       await q.query("SELECT set_config('firma.purga_registro', 'on', true)");
       return (await q.query("DELETE FROM access_log WHERE action = 'ver_correo' RETURNING id")).length;
     });
     assert.equal(purged, 1);
-    assert.equal((await deps.db.query('SELECT id FROM access_log')).length, before - 1);
-    await assert.rejects(deps.db.query('DELETE FROM access_log'), /solo admite añadir/);
+    assert.equal((await db.query('SELECT id FROM access_log')).length, before - 1);
+    await assert.rejects(db.query('DELETE FROM access_log'), /solo admite añadir/);
   });
 
   it('el historial de un estudio no incluye accesos de otro', async () => {
-    assert.deepEqual(await deps.store.accessLogFor('st_otro', consent.id), []);
+    assert.deepEqual(await app.deps.store.accessLogFor('st_otro', consent.id), []);
+    assert.equal(owner.studioId, app.studio.id);
   });
 });

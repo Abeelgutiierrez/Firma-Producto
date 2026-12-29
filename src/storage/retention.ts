@@ -3,10 +3,15 @@
 // solo se limpia lo técnico caducado (sesiones, enlaces de recuperación y de copia, PDFs huérfanos).
 // Todo ocurre en una transacción y deja constancia en purge_log (sin datos personales).
 import type { Db, Queryable } from '../db/db.js';
+import { LEGAL_MONTHS } from '../domain/clients.js';
+import { allowPurge } from './pg-store.js';
 
 /** Meses que se conserva cada tipo de dato. null = no se borra por plazo. */
 export interface RetentionPolicy {
-  /** Consentimiento firmado con su PDF, cuestionario de salud y anexo de tintas (van juntos: el PDF los contiene). Cuenta desde la firma. */
+  /**
+   * Consentimiento firmado con sus documentos, sesiones y hechos (van juntos). Cuenta desde la firma o, si es
+   * posterior, desde la última sesión o la última reacción adversa anotada.
+   */
   consentimientos: number | null;
   /** Clientes sin ningún consentimiento conservado, desde su última actualización. Se borran con sus correos. */
   clientes: number | null;
@@ -34,6 +39,7 @@ export function parseRetention(text: string | undefined): RetentionPolicy {
     if (!rawKey || !(rawKey in policy)) throw new Error(`RETENTION: tipo desconocido «${rawKey ?? ''}». Válidos: ${Object.keys(NO_RETENTION).join(', ')}.`);
     const months = Number(rawValue);
     if (!Number.isInteger(months) || months < 1 || months > 600) throw new Error(`RETENTION: «${rawKey}» necesita un número entero de meses (1–600).`);
+    if (rawKey === 'consentimientos' && months < LEGAL_MONTHS) throw new Error(`RETENTION: los consentimientos se guardan al menos ${LEGAL_MONTHS} meses (Decret 90/2008, arts. 7 y 10.3).`);
     policy[rawKey as keyof RetentionPolicy] = months;
   }
   return policy;
@@ -74,15 +80,24 @@ export async function purgeExpired(db: Db, policy: RetentionPolicy, now: Date, o
       };
       const at = now.toISOString();
 
-      if (policy.consentimientos !== null) {
-        const before = cutoff(now, policy.consentimientos).toISOString();
-        // Salud, anexos, enlaces de copia y correos de copia caen en cascada con el consentimiento.
-        const gone = await q.query<{ id: string; studio_id: string }>('DELETE FROM consents WHERE signed_at < $1 RETURNING id, studio_id', [before]);
+      await allowPurge(q);
+      // La copia firmada, los hechos, las sesiones, el sello, los enlaces y los correos caen en cascada.
+      const consents = async (months: number, extra = ''): Promise<void> => {
+        const gone = await q.query<{ id: string; studio_id: string }>(
+          `DELETE FROM consents c WHERE c.signed_at < $1
+             AND NOT EXISTS (SELECT 1 FROM work_sessions w WHERE w.consent_id = c.id AND w.created_at >= $1)
+             AND NOT EXISTS (SELECT 1 FROM consent_events e WHERE e.consent_id = c.id AND e.kind = 'reaccion' AND e.at >= $1) ${extra}
+           RETURNING id, studio_id`, [cutoff(now, months).toISOString()]);
         add('consentimientos', gone);
         if (gone.length) {
           add('pdfs', await q.query('DELETE FROM consent_pdfs WHERE consent_id = ANY($1::text[]) RETURNING studio_id', [gone.map((g) => g.id)]));
         }
-      }
+      };
+      if (policy.consentimientos !== null) await consents(policy.consentimientos);
+      // Quien pidió que se borraran sus datos: aunque no haya plazo configurado, no se guardan más de lo que exige la ley.
+      await consents(Math.max(LEGAL_MONTHS, policy.consentimientos ?? 0), 'AND EXISTS (SELECT 1 FROM clients k WHERE k.id = c.client_id AND k.blocked_at > c.signed_at)');
+      // Fichas bloqueadas (su dueño pidió que se borraran): se borran en cuanto no queda nada que conservar.
+      add('clientes', await q.query('DELETE FROM clients c WHERE c.blocked_at IS NOT NULL AND (c.verified_at IS NULL OR c.verified_at <= c.blocked_at) AND NOT EXISTS (SELECT 1 FROM consents x WHERE x.client_id = c.id) RETURNING studio_id'));
       if (policy.clientes !== null) {
         const before = cutoff(now, policy.clientes).toISOString();
         add('clientes', await q.query(
@@ -93,7 +108,6 @@ export async function purgeExpired(db: Db, policy: RetentionPolicy, now: Date, o
         add('correos', await q.query('DELETE FROM mails WHERE created_at < $1 RETURNING studio_id', [cutoff(now, policy.correos).toISOString()]));
       }
       if (policy.accesos !== null) {
-        await q.query("SELECT set_config('firma.purga_registro', 'on', true)");
         add('accesos', await q.query('DELETE FROM access_log WHERE at < $1 RETURNING studio_id', [cutoff(now, policy.accesos).toISOString()]));
       }
 

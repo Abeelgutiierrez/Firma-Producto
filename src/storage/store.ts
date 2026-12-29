@@ -1,11 +1,102 @@
-// Interfaz del almacenamiento de datos. El resto de la app solo habla con esto,
-// así AF-8 puede cambiar la implementación por Postgres sin tocar rutas ni lógica.
+// Interfaz del almacenamiento. El resto de la app solo habla con esto.
 //
 // Reglas para cualquier implementación:
 // - Todo devuelve copias: cambiar un objeto devuelto no cambia nada hasta llamar a save*().
 // - Todo lo que pertenece a un estudio se consulta con su studioId (aislamiento entre estudios).
-// - Las listas van ordenadas de más reciente a más antiguo (createdAt descendente).
-import type { AccessEntry, AccessRecord, Client, Consent, CopyLink, JobRun, Mail, PasswordReset, Studio, StudioUser } from '../domain/types.js';
+// - Las listas van ordenadas de más reciente a más antiguo, salvo que se diga otra cosa.
+// - Un consentimiento, su copia, su PDF y sus hechos se guardan a la vez o no se guardan, y después no cambian.
+import type { SignedRecord } from '../domain/record.js';
+import type {
+  AccessEntry, AccessRecord, Actor, Client, Consent, ConsentEvent, ConsentStatus, CopyLink, DocumentInfo, DocumentKind, EventKind,
+  JobRun, Mail, PasswordReset, Product, StampState, Studio, StudioUser, WorkSession,
+} from '../domain/types.js';
+
+export interface Page<T> {
+  rows: T[];
+  total: number;
+  page: number;
+  size: number;
+}
+
+export interface NewDocument {
+  name: string;
+  kind: DocumentKind;
+  session: number | null;
+  version: number | null;
+  bytes: Uint8Array;
+  sha256: string;
+}
+
+export interface NewEvent {
+  kind: EventKind;
+  at: string;
+  /** null: la propia persona o un proceso automático. */
+  actor: Pick<Actor, 'userId' | 'name'> | null;
+  data: Record<string, unknown>;
+}
+
+export interface SignedInput {
+  consent: Omit<Consent, 'clientId'>;
+  recordText: string;
+  /** Ficha que se crea si el estudio no tiene ninguna con ese documento. La que ya exista no se toca. */
+  client: Client;
+  submission: string | null;
+  document: NewDocument;
+  event: NewEvent;
+}
+
+/** Un hecho nuevo y todo lo que cambia con él. */
+export interface ConsentChange {
+  event: NewEvent;
+  /** Estados desde los que se puede hacer. Si alguien lo ha cambiado entretanto: ConflictError. */
+  from?: readonly ConsentStatus[];
+  status?: ConsentStatus;
+  session?: Omit<WorkSession, 'consentId' | 'session' | 'version'> & { session: number; version: number };
+  documents?: NewDocument[];
+  /** Ficha del cliente con los datos comprobados. */
+  client?: Client;
+  stamp?: { stampedAt: string; authority: string };
+}
+
+/** Otra persona ha cambiado el consentimiento entretanto. */
+export class ConflictError extends Error {}
+
+export interface ConsentFilter {
+  q?: string;
+  /** Claves de servicio cuyo nombre coincide con lo buscado (el nombre está en el perfil, no en la base). */
+  services?: Array<{ word: string; keys: string[] }>;
+  statuses?: readonly ConsentStatus[];
+  page?: number;
+  size?: number;
+}
+
+export interface ConsentStats {
+  today: number;
+  week: number;
+  month: number;
+  total: number;
+  byStatus: Record<ConsentStatus, number>;
+}
+
+/** Fila del libro de registro: una sesión con su consentimiento. */
+export interface RegisterRow extends WorkSession {
+  service: string;
+  signerName: string;
+  signerDocument: string;
+  clientId: string;
+  status: ConsentStatus;
+}
+
+export interface RegisterFilter {
+  from?: string;
+  to?: string;
+  /** Marca, nombre, lote o número de registro de un producto; o nombre o documento de la persona. */
+  q?: string;
+  /** Con las fichas bloqueadas: solo para una inspección o un juez (LOPDGDD, art. 32). */
+  blocked?: boolean;
+  page?: number;
+  size?: number;
+}
 
 export interface Store {
   listStudios(): Promise<Studio[]>;
@@ -22,21 +113,60 @@ export interface Store {
   saveUser(user: StudioUser): Promise<void>;
 
   clientById(studioId: string, id: string): Promise<Client | null>;
-  clientByDni(studioId: string, dni: string): Promise<Client | null>;
+  clientByDocument(studioId: string, document: string): Promise<Client | null>;
+  /** Todos los clientes de un estudio, para exportarlo. Para el panel, searchClients. */
   clientsOf(studioId: string): Promise<Client[]>;
+  /** Clientes con correo que aceptan promociones, por si hoy es su cumpleaños. */
+  marketingClients(studioId: string): Promise<Client[]>;
+  /** Por apellidos. Los bloqueados solo salen si se piden. */
+  searchClients(studioId: string, f: { q?: string; page?: number; size?: number; blocked?: boolean }): Promise<Page<Client & { consents: number }>>;
   saveClient(client: Client): Promise<void>;
+  /** Bloquea la ficha (LOPDGDD, art. 32): sale de las listas, sin promociones, y se borran sus correos. */
+  blockClient(studioId: string, id: string, now: Date): Promise<void>;
+  /** Borra la ficha con sus consentimientos, documentos y correos. Quien llama comprueba antes los plazos legales. */
+  deleteClient(studioId: string, id: string): Promise<void>;
 
-  /** Sin studioId: lo usan los enlaces públicos, que se protegen con publicToken. */
+  /** Sin studioId: lo usan los enlaces públicos, protegidos con su propio token. */
   consentById(id: string): Promise<Consent | null>;
   consentsOf(studioId: string): Promise<Consent[]>;
   consentsOfClient(studioId: string, clientId: string): Promise<Consent[]>;
-  saveConsent(consent: Consent): Promise<void>;
+  searchConsents(studioId: string, filter: ConsentFilter): Promise<Page<Consent>>;
+  consentStats(studioId: string, now?: Date): Promise<ConsentStats>;
+  /** Guarda el consentimiento con su copia, su PDF y su primer hecho. repeated: ese envío ya estaba guardado. */
+  saveSigned(input: SignedInput): Promise<{ consent: Consent; repeated: boolean }>;
+  /** Lo firmado, tal cual. En los de la versión anterior se reconstruye y `text` es null. */
+  signedRecord(consent: Pick<Consent, 'id' | 'schema'>): Promise<{ record: SignedRecord; text: string | null } | null>;
+  /** Añade un hecho y sus consecuencias, todo a la vez. */
+  addEvent(consent: Pick<Consent, 'id' | 'studioId'>, change: ConsentChange): Promise<ConsentEvent>;
+  eventsOf(consentId: string): Promise<ConsentEvent[]>;
+  /** ¿Está intacta la cadena de hechos? Devuelve el primer hecho que no cuadra, o null si está bien. */
+  brokenEvent(consentId: string): Promise<number | null>;
+
+  /** Sesiones de un consentimiento, de la primera a la última, con todas sus versiones. */
+  sessionsOf(consentId: string): Promise<WorkSession[]>;
+  /** Libro de registro (AF-41): la última versión de cada sesión. */
+  register(studioId: string, filter: RegisterFilter): Promise<Page<RegisterRow>>;
+  /** Productos usados últimamente en un servicio, sin repetir: para no volver a escribirlos. */
+  recentProducts(studioId: string, service: string, limit?: number): Promise<Product[]>;
+  /** Hechos de un tipo en todo el estudio (reacciones adversas del libro de registro), sin las fichas bloqueadas salvo que se pidan. */
+  eventsOfKind(studioId: string, kind: EventKind, opts?: { limit?: number; blocked?: boolean }): Promise<Array<ConsentEvent & { consentId: string; signerName: string; service: string }>>;
+
+  /** Sello de tiempo (AF-36). */
+  stampOf(consentId: string): Promise<StampState | null>;
+  /** Reserva el siguiente consentimiento sin sellar. null: no queda ninguno por ahora. */
+  claimStamp(now: Date, opts: { maxAttempts: number; staleBefore: Date }): Promise<{ consent: Consent; attempt: number } | null>;
+  failStamp(consentId: string, r: { error: string; nextAttemptAt: Date | null }, now: Date): Promise<void>;
+  /** Cuántos consentimientos hay en cada situación. «sin_pedir»: firmados sin autoridad configurada. */
+  stampCounts(): Promise<Record<StampState['status'] | 'sin_pedir', number>>;
+  /** Vuelve a poner en cola los que han fallado, también los que agotaron los intentos. Devuelve cuántos. */
+  retryStamps(now: Date): Promise<number>;
 
   mailById(studioId: string, id: string): Promise<Mail | null>;
-  mailsOf(studioId: string): Promise<Mail[]>;
-  /** ¿Se envió ya la felicitación automática (no manual) de ese año? */
-  birthdayMailSent(clientId: string, year: number): Promise<boolean>;
+  mailsOf(studioId: string, page?: { page?: number; size?: number }): Promise<Page<Mail>>;
+  mailsOfClient(studioId: string, clientId: string): Promise<Mail[]>;
   saveMail(mail: Mail): Promise<void>;
+  /** Felicitaciones automáticas enviadas en un año. */
+  birthdaysSent(studioId: string, year: number): Promise<number>;
   /**
    * Reserva la felicitación automática de un cliente y año (AF-15). Devuelve el número de intento, o null si otra
    * instancia ya la tiene, ya se envió o se agotaron los intentos. Solo la primera vez o para reintentar un error
@@ -50,12 +180,14 @@ export interface Store {
   startJobRun(job: string, now: Date): Promise<number>;
   finishJobRun(id: number, r: { status: JobRun['status']; sent: number; errors: number; error?: string | null }, now: Date): Promise<void>;
   lastJobRun(job: string): Promise<JobRun | null>;
+  /** Cuándo se borró o se bloqueó por última vez una ficha a petición de la persona. */
+  lastErasure(): Promise<string | null>;
   purgeJobRuns(before: Date): Promise<void>;
 
-  /** Correos ligados a un consentimiento (copias al cliente), del más reciente al más antiguo. */
+  /** Correos ligados a un consentimiento (copias y justificantes), del más reciente al más antiguo. */
   mailsOfConsent(studioId: string, consentId: string): Promise<Mail[]>;
 
-  /** Enlaces de copia (AF-16). Sin studioId al buscar: el token es la protección. */
+  /** Enlaces a los documentos (AF-16). Sin studioId al buscar: el token es la protección. */
   saveCopyLink(link: CopyLink): Promise<void>;
   copyLinkByHash(tokenHash: string): Promise<CopyLink | null>;
   /** Hace caducar ya los enlaces vigentes de un consentimiento (al reenviar). */
@@ -71,6 +203,8 @@ export interface Store {
   logAccess(entry: AccessEntry): Promise<void>;
   /** Historial de accesos a un consentimiento, cliente o correo de un estudio, del más reciente al más antiguo. */
   accessLogFor(studioId: string, target: string, limit?: number): Promise<AccessRecord[]>;
+  /** Todos los accesos de un estudio, del más antiguo al más reciente. Para devolverle sus datos. */
+  accessLogOf(studioId: string): Promise<AccessRecord[]>;
 
   /** Comprueba que la base responde (/health). */
   ping(): Promise<void>;
@@ -79,15 +213,14 @@ export interface Store {
   reset(): Promise<void>;
 }
 
-/** Estudio y consentimiento a los que pertenece un PDF. */
 export interface PdfOwner {
   studioId: string;
   consentId: string;
 }
 
-/** Almacenamiento de los PDF firmados (cifrados, AF-10). */
+/** Lectura de los PDF. Se guardan con su consentimiento, a través de Store, y no se pueden cambiar. */
 export interface PdfStorage {
-  put(name: string, bytes: Uint8Array, owner: PdfOwner): Promise<void>;
-  get(name: string): Promise<Buffer | null>;
-  clear(): Promise<void>;
+  /** Documentos de un consentimiento, del primero al último. */
+  list(consentId: string): Promise<DocumentInfo[]>;
+  get(consentId: string, name: string): Promise<{ info: DocumentInfo; bytes: Buffer } | null>;
 }

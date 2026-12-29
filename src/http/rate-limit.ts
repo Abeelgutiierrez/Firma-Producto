@@ -21,6 +21,10 @@ export const RULES = {
   resetIp: { limit: 10, windowSec: 60 * 60 },
   /** Correos de recuperación a una misma dirección: después no se envían más durante la hora. */
   resetEmail: { limit: 3, windowSec: 60 * 60 },
+  /** Correos de prueba que se manda alguien desde el panel. */
+  mailTest: { limit: 5, windowSec: 60 * 60 },
+  /** Fechas de nacimiento probadas en un mismo enlace a los documentos (AF-16). */
+  copyBirth: { limit: 5, windowSec: 24 * 60 * 60 },
 } satisfies Record<string, Rule>;
 
 export interface Verdict {

@@ -1,99 +1,101 @@
 # Correos (AF-12)
 
-Todos los correos de la app pasan por una sola función, `deliver()`, en `src/domain/mailer.ts`:
-felicitación de cumpleaños, copia al cliente (AF-16), recuperación de contraseña (AF-19)
-y la invitación de usuarios.
+Todos salen por una sola función, `deliver()` (`src/domain/mailer.ts`), en el idioma en que firmó la persona y con la marca del negocio.
 
-## Proveedor
+| Correo | Cuándo sale | Lleva |
+| --- | --- | --- |
+| Copia de lo firmado | Al **comprobar** el consentimiento en el panel, no al firmar | Enlace personal al PDF |
+| Justificante | Al registrar cada sesión | Enlace al justificante y los cuidados de después |
+| Cumpleaños | El día que cumple, si aceptó las promociones | Descuento, código y enlace de baja |
+| Recuperar la contraseña | Cuando lo pide alguien del equipo | Enlace de una hora |
+| Invitación | Al dar de alta el estudio | Enlace de 7 días |
 
-**Brevo** (empresa de la UE, plan gratuito de 300 correos al día), llamado directamente por su API transaccional
-(`POST https://api.brevo.com/v3/smtp/email`). No hace falta ningún MCP ni librería.
+**Ninguno lleva datos de salud ni documentos adjuntos.** Las respuestas van al correo del estudio.
+
+La copia espera a la comprobación porque hasta entonces nadie ha confirmado que la dirección sea de quien ha firmado. Mientras, quien firma en su móvil puede descargarla en la propia pantalla de «Firmado», durante 60 minutos. En la tableta del
+mostrador no se enseña ningún enlace.
+
+## Por dónde salen
+
+Por **un buzón** (SMTP) o por **Brevo**. Si están los dos, manda el buzón.
+
+| | Buzón propio | Brevo |
+| --- | --- | --- |
+| Para qué | Un estudio. Es lo más rápido | Varios estudios o muchos correos |
+| Qué hace falta | Una cuenta del dominio (IONOS, Hostinger, Google Workspace…) | Cuenta, clave y dominio verificado |
+| Enlaces | Llegan como son | Los cambia por otros suyos |
 
 | Variable | Qué es |
 | --- | --- |
-| `BREVO_API_KEY` | Clave de la API (Brevo → SMTP y API → Claves de API). **Secreto de Easypanel**, nunca en el repositorio. |
-| `MAIL_FROM` | Remitente, en el dominio propio verificado en Brevo (AF-13), p. ej. `avisos@<dominio>`. |
-| `MAIL_FROM_NAME` | Nombre del remitente. Por defecto, `ANAX Firma`. |
+| `SMTP_HOST`, `SMTP_PORT` | Servidor de salida y puerto: `587` (por defecto) o `465` |
+| `SMTP_USER`, `SMTP_PASSWORD` | Cuenta y contraseña. La contraseña es un secreto |
+| `BREVO_API_KEY` | Solo con Brevo («SMTP y API», «Claves de API»). Secreto |
+| `MAIL_FROM` | Remitente. Vacío, el de `SMTP_USER`. Con Brevo es obligatorio |
+| `MAIL_FROM_NAME` | Nombre del remitente en los avisos al equipo. Los correos a clientes llevan el del estudio |
 
-Sin `BREVO_API_KEY` o sin `MAIL_FROM` la app queda en **modo simulado**: los correos no salen y se ven en
-«Correos enviados» del panel. Así funcionan el desarrollo, el CI y la demo. En producción, si falta alguna, la app
-arranca igual pero avisa en el registro de que ningún correo saldrá.
+La conexión va siempre cifrada: si el servidor no lo admite, el correo no sale. Algunos servidores de alojamiento cierran el puerto 465: usa el 587.
 
-Las respuestas de los clientes van al estudio: el correo lleva `replyTo` con el correo del estudio.
+**Gmail** sirve para probar, con una [contraseña de aplicación](https://myaccount.google.com/apppasswords). Con clientes reales, una cuenta del dominio del negocio y con contrato de encargado: una gratuita no lo tiene.
 
-## Qué queda registrado
+Sin buzón ni Brevo la app queda en **modo simulado**: los correos no salen y se ven en «Correos» del panel. Así funcionan las pruebas y la demo. En producción, el arranque lo advierte.
 
-Cada envío se guarda en `mails` con su estado (`enviado`, `simulado` o `error`) y, si falla, el motivo que da Brevo
-(nunca la clave). También deja una entrada `enviar_correo` en el registro de accesos (AF-22). Los correos no llevan
-datos de salud. Para enlaces de un solo uso (recuperación, invitación) se guarda un HTML sin el enlace
-(`storedHtml`).
+A las direcciones de ejemplo (`.example`, `.test`, `example.com`) nunca se les escribe de verdad: quedan como «Simulado».
 
-Un fallo del proveedor nunca lanza un error: `deliver()` devuelve el correo con estado `error` y quien lo llama
-(por ejemplo, la firma de un consentimiento en AF-16) sigue adelante.
+## Conectar y probar
 
-## Copia del consentimiento al cliente (AF-16)
+En un ordenador, `npm run correo -- conectar`: pregunta los datos, manda una prueba a esa misma cuenta y, si sale, los guarda en `.env`. En Easypanel, las mismas variables van en «Environment».
 
-Al firmar, si el cliente dio correo, recibe un **enlace personal** a su copia; el PDF nunca va adjunto.
+- En el panel, «Correos», **«Enviarme uno de prueba»**: llega a quien lo pide, con el aspecto real.
+- En la consola del servicio: `node dist/scripts/correo.js probar tu@correo`.
 
-- El enlace es `PUBLIC_URL/copia/<token>`: 32 bytes aleatorios en base64url. La URL no lleva el id del
-  consentimiento ni datos personales. En la base (`copy_links`) solo se guarda el SHA-256 del token.
-- **Caduca a los 30 días** (`COPY_LINK_DAYS`). Un enlace caducado muestra cómo pedir la copia al estudio
-  (su teléfono y correo). Un token inventado da 404.
-- El envío **no hace esperar** al cliente: va en segundo plano tras guardar la firma. Si falla, la firma ya
-  está guardada y el error queda en «Copia al cliente» del detalle del consentimiento.
-- **Reenviar** desde el detalle (dueño y empleados): crea un enlace nuevo y hace caducar los anteriores
-  (por si el primer correo se envió a una dirección equivocada).
-- El correo lleva la marca del estudio y ningún dato de salud. En la bandeja se guarda **sin el enlace**.
-- La descarga queda en el registro de accesos como `descarga_cliente`.
-- La página de gracias del mostrador sigue igual: su propio enlace, también de 30 días.
+## Lo que ve Brevo (si se usa)
 
-`PUBLIC_URL` debe ser la dirección pública con HTTPS (AF-29); sin ella, los enlaces usarían la IP local.
+Brevo cambia los enlaces por otros suyos para contar los clics y guarda una copia de cada mensaje. Según [su equipo](https://community.brevo.com/t/no-way-to-disable-by-option-tracking-in-transactional-e-mail/201), eso solo se puede quitar en el plan Enterprise y pidiéndolo.
+Por eso:
 
-## Felicitación de cumpleaños automática (AF-15)
+- ningún correo lleva datos de salud ni documentos;
+- el enlace no abre nada sin la fecha de nacimiento;
+- quien entre en la cuenta de Brevo puede leer los correos, **también los de crear una contraseña**: hay que activar la verificación en dos pasos y dar acceso solo a quien lo necesite.
 
-La revisión corre al arrancar y cada 15 minutos en cada instancia. Es segura aunque haya varias o se reinicien:
+## Qué queda guardado
 
-- **Una felicitación por cliente y año.** Antes de enviar, la instancia reserva la fila `(cliente, año)` de
-  `birthday_sends` en una sola sentencia; la clave primaria hace que solo una lo consiga.
-- **Reintentos:** si el proveedor falla, se reintenta a los 30 y a los 60 minutos (3 intentos en total). Cada
-  intento queda en «Correos enviados» con su estado, y el último motivo en `birthday_sends.last_error`. Una
-  reserva que se queda a medias (instancia caída) se retoma pasados 30 minutos.
-- **Estado de cada ejecución** en `job_runs`: cuándo, cuántas enviadas, cuántos errores, o el fallo si se cae.
-  El panel de Cumpleaños muestra la hora de la última revisión. La alerta si falla es AF-31.
-- **Hora de España** (`Europe/Madrid`) para decidir quién cumple hoy y de qué año es la felicitación, esté donde
-  esté el servidor. El panel cuenta los días hasta el cumpleaños con la misma fecha.
-- Solo estudios con la felicitación activada y clientes con permiso de promociones y correo. Quien cumple el
-  29 de febrero, en años no bisiestos la recibe el 1 de marzo.
-- «Simular cumpleaños» (envío manual) no pasa por la reserva: no cuenta ni impide la automática.
+Cada envío queda en «Correos» (solo el dueño) con su estado y, si falla, el motivo. También en el registro de accesos. Los enlaces personales **no** se guardan: en su lugar se ve un botón sin dirección.
+
+Si el proveedor falla, nada se para: el correo queda con estado `error`, llega un aviso al equipo y se puede reenviar.
+
+## El enlace a los documentos (AF-16)
+
+- `PUBLIC_URL/copia/<token>`: 32 bytes al azar. No lleva datos ni el identificador del consentimiento, y en la base solo está su SHA-256.
+- Antes de enseñar nada pide la **fecha de nacimiento** que se puso al firmar, con cinco intentos al día. Ese navegador no la vuelve a pedir durante una hora, y quien acaba de firmar en su móvil no tiene que ponerla.
+- **Caduca** a los 30 días (`options.copyLinkDays` en el perfil). Después explica cómo pedir la copia al estudio.
+- Enseña lo firmado, con sello de tiempo si ya lo tiene, y la última versión de cada justificante.
+- **«Enviar otra vez»**, en el consentimiento: crea un enlace nuevo y anula los anteriores, por si se mandó a quien no era.
+- Cada descarga queda anotada en el historial del consentimiento.
+- Si la persona no dio correo, el panel lo dice y se le entregan los documentos en papel.
+
+## Cumpleaños (AF-15)
+
+Se revisa al arrancar y cada 15 minutos. Si el negocio no usa promociones (`options.marketing: false` en el perfil), no existe.
+
+- **Una por persona y año**, aunque haya varias instancias: antes de enviar se reserva en `birthday_sends`.
+- Solo a quien marcó la casilla y tiene correo, y solo desde estudios activos con la felicitación encendida.
+- Si falla, se repite a los 30 y a los 60 minutos: tres intentos en total.
+- Cuenta el día en España. Quien nació un 29 de febrero la recibe el 1 de marzo los años que no son bisiestos.
+- El texto se edita en «Cumpleaños», también en catalán. Sin traducción, sale en castellano.
 
 ## Baja de las promociones (AF-14)
 
-Cada correo comercial (hoy, la felicitación de cumpleaños) lleva en el pie un **enlace de baja** y las cabeceras
-`List-Unsubscribe` y `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058), para que Gmail, Outlook o
-Apple Mail muestren su botón «Cancelar suscripción». Los correos del servicio (copia, recuperación) no las llevan.
+Todo correo comercial lleva un enlace de baja en el pie y las cabeceras que hacen aparecer el botón «Cancelar suscripción» en Gmail, Outlook o Apple Mail (RFC 8058).
 
-- El enlace es `PUBLIC_URL/baja/<clave>.<estudio>.<cliente>.<firma>`: los identificadores internos, que son
-  aleatorios, y una firma HMAC-SHA256 con una clave derivada (HKDF) de la vigente en `DATA_KEYS`. **No lleva
-  nombre, correo ni DNI** y no se guarda nada en la base. Tras rotar las claves, los enlaces viejos siguen valiendo
-  mientras la clave antigua siga en `DATA_KEYS`.
-- **Abrir el enlace no da de baja**: muestra una página con la marca del estudio y el botón «Darme de baja».
-  Así un antivirus de correo que abre los enlaces solo no da de baja a nadie. El botón del programa de correo
-  hace la baja directamente (POST de un clic, sin CSRF: la firma es el permiso).
-- La baja pone `marketing = false` y guarda la fecha y el origen (`enlace`, `cabecera` o `panel`). Queda en el
-  registro de accesos como `baja_comercial`. La ficha del cliente muestra «Se dio de baja» con la fecha y el origen.
-- Desde la ficha, «Dar de baja de las promociones» registra la baja si el cliente la pide respondiendo BAJA o en
-  persona (dueño y empleados).
-- Después no sale ningún correo comercial, ni la revisión automática ni «Simular cumpleaños». El cliente puede
-  volver a aceptar las promociones en un consentimiento nuevo.
+- El enlace va firmado y no lleva nombre, correo ni documento.
+- Abrirlo **no da de baja**: enseña una página con el botón. Así un antivirus que abre los enlaces no da de baja a nadie. El botón del programa de correo sí la hace directamente.
+- También se puede hacer desde la ficha, si la persona lo pide en persona o respondiendo al correo.
+- Queda anotado cuándo y cómo. Solo vuelve a recibirlos si acepta otra vez en un consentimiento nuevo.
 
-## Cambiar de proveedor
+## Puesta en marcha
 
-Basta con otra clase que implemente `Mailer` (`send()` devuelve `enviado` o `error`) y cambiar `mailerFor()` y sus
-variables. Nada más de la app sabe qué proveedor se usa.
-
-## Puesta en marcha (para la prueba real)
-
-1. Abel crea la cuenta de Brevo y una clave de API, y se la pasa a Alejandro por un canal seguro.
-2. Alejandro verifica el dominio en Brevo con los registros SPF, DKIM y DMARC (AF-13).
-3. Alejandro añade `BREVO_API_KEY`, `MAIL_FROM` y `MAIL_FROM_NAME` en Easypanel y reinicia la app.
-4. Prueba: «Simular cumpleaños» con un cliente de prueba cuyo correo sea propio; en el panel debe quedar `enviado`.
+1. Abel elige buzón o Brevo y tiene firmado el contrato de encargado con ese proveedor ([contrato](legal/contrato-encargado.md)).
+2. Alejandro pone en el dominio los registros SPF, DKIM y DMARC que dé el proveedor (AF-13). Sin ellos, los correos acaban en *spam*.
+3. Variables en Easypanel y reiniciar.
+4. Con Brevo: verificación en dos pasos y, en «Tracking», el [seguimiento anónimo](https://help.brevo.com/hc/en-us/articles/11643306229906).
+5. «Enviarme uno de prueba» en el panel. Tiene que quedar «Enviado» y estar en la bandeja de entrada, no en *spam*.

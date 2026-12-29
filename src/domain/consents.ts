@@ -1,282 +1,306 @@
-// Lógica de negocio: validar y registrar un consentimiento firmado, y su anexo de tintas.
-import { renderAndStore } from '../pdf/pdf.js';
+// Validar lo que llega del formulario y registrar el consentimiento firmado (AF-35, AF-38).
+// Lo que se firma se guarda una sola vez y no cambia: copia íntegra cifrada, su huella y su PDF, todo a la vez.
+import { dict } from '../i18n/index.js';
+import { buildConsentPdf } from '../pdf/consent-pdf.js';
+import { tr } from '../profile/types.js';
+import type { BusinessProfile, HealthQuestion, Lang, ServiceDefinition } from '../profile/types.js';
 import type { PdfStorage, Store } from '../storage/store.js';
-import { CONSENT_VERSION, HEALTH_QUESTIONS, declarations, infoDocument, isServiceKey } from './content.js';
-import { normalizeSignature, validateSignature } from './signature.js';
-import type { Annex, Checks, Client, Consent, HealthAnswers, Ink, MinorData, ServiceKey, Signature, Studio } from './types.js';
-import { ageOn, canonicalJson, id, sha256, str } from './util.js';
+import { printLogo } from './brand.js';
+import { cleanDocument, documentType } from './identity.js';
+import { hasForeignLetters } from './latin.js';
+import { hashOf, recordText, studioRecord } from './record.js';
+import type { SignedRecord } from './record.js';
+import { normalizeSignature, signatureProblem } from './signature.js';
+import { artistsFor, offeredServices, signableTexts, textsVersion } from './texts.js';
+import type { Client, Consent, DocumentInfo, DocumentType, Signature, Studio } from './types.js';
+import { ageOn, APP_TZ, canonicalJson, fmtInstant, id, sha256, str } from './util.js';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const DNI_RE = /^[0-9XYZxyz][0-9]{7}[A-Za-z]$|^[A-Za-z0-9]{6,12}$/;
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+/** Errores del formulario: campo → mensaje en el idioma de la persona. */
 export type FormErrors = Record<string, string>;
 
-/** Datos personales y del servicio tal como llegan del formulario, ya limpios. */
-export interface ConsentFormData {
-  firstName: string;
-  lastName: string;
-  dni: string;
-  birthDate: string;
-  email: string;
-  phone: string;
-  address: string;
-  service: string;
-  zone: string;
-  description: string;
-  artist: string;
-  healthNotes: string;
-}
-
-export interface Validation {
-  errors: FormErrors;
-  data: ConsentFormData;
-  health: HealthAnswers;
-  checks: Checks;
-  minor: MinorData | null;
-  age: number | null;
-}
-
-type Body = Record<string, unknown>;
-const obj = (v: unknown): Body => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Body) : {});
-const cleanDni = (v: unknown): string => str(v, 20).toUpperCase().replace(/[\s-]/g, '');
-
-export function validateConsent(studio: Pick<Studio, 'services'>, rawBody: unknown, now = new Date()): Validation {
-  const body = obj(rawBody);
-  const errors: FormErrors = {};
-  const data: ConsentFormData = {
-    firstName: str(body.firstName, 80),
-    lastName: str(body.lastName, 120),
-    dni: cleanDni(body.dni),
-    birthDate: str(body.birthDate, 10),
-    email: str(body.email, 160).toLowerCase(),
-    phone: str(body.phone, 30),
-    address: str(body.address, 200),
-    service: str(body.service, 40),
-    zone: str(body.zone, 120),
-    description: str(body.description, 600),
-    artist: str(body.artist, 80),
-    healthNotes: str(body.healthNotes, 1000),
-  };
-  if (!data.firstName) errors.firstName = 'Indica tu nombre';
-  if (!data.lastName) errors.lastName = 'Indica tus apellidos';
-  if (!DNI_RE.test(data.dni)) errors.dni = 'Documento no válido';
-  if (data.email && !EMAIL_RE.test(data.email)) errors.email = 'Correo no válido';
-  if (!data.phone || data.phone.replace(/\D/g, '').length < 9) errors.phone = 'Teléfono no válido';
-  const age = ageOn(data.birthDate, now);
-  if (age === null || age < 0 || age > 110) errors.birthDate = 'Fecha de nacimiento no válida';
-  if (!isServiceKey(data.service) || !studio.services.includes(data.service)) errors.service = 'Elige un servicio';
-  if (!data.zone) errors.zone = 'Indica la zona del cuerpo';
-  if (!data.artist) errors.artist = 'Elige el aplicador';
-
-  const healthIn = obj(body.health);
-  const health: HealthAnswers = {};
-  for (const qn of HEALTH_QUESTIONS) {
-    const v = healthIn[qn.key];
-    if (v !== true && v !== false) errors['health.' + qn.key] = 'Responde a esta pregunta';
-    health[qn.key] = v === true;
-  }
-  if (Object.values(health).some(Boolean) && !data.healthNotes) {
-    errors.healthNotes = 'Has respondido "Sí" a alguna pregunta: explica brevemente los detalles';
-  }
-
-  const checksIn = obj(body.checks);
-  const checks: Checks = {
-    read: checksIn.read === true,
-    privacy: checksIn.privacy === true,
-    marketing: checksIn.marketing === true,
-    images: checksIn.images === true,
-  };
-  if (!checks.read) errors['checks.read'] = 'Debes confirmar que has leído la información';
-  if (!checks.privacy) errors['checks.privacy'] = 'Debes aceptar el tratamiento de datos para continuar';
-  if (checks.marketing && !data.email) errors.email = 'Para recibir promociones necesitamos tu correo';
-
-  let minor: MinorData | null = null;
-  if (age !== null && age < 18) {
-    const minorIn = obj(body.minor);
-    minor = {
-      tutorName: str(minorIn.tutorName, 120),
-      tutorDni: cleanDni(minorIn.tutorDni),
-      relation: str(minorIn.relation, 40),
-      maturityCert: minorIn.maturityCert === true,
-    };
-    if (!minor.tutorName) errors['minor.tutorName'] = 'Indica el nombre del representante legal';
-    if (!DNI_RE.test(minor.tutorDni)) errors['minor.tutorDni'] = 'Documento no válido';
-    if (!minor.relation) errors['minor.relation'] = 'Indica la relación';
-    if (age < 16 && !minor.maturityCert) errors['minor.maturityCert'] = 'Los menores de 16 años deben aportar el certificado de madurez';
-    const tErr = validateSignature(body.tutorSignature);
-    if (tErr) errors.tutorSignature = tErr;
-  }
-
-  const sErr = validateSignature(body.signature);
-  if (sErr) errors.signature = sErr;
-
-  return { errors, data, health, checks, minor, age };
-}
-
-/** Todo lo que la persona ha visto y firmado. Su huella es evidence.signHash. */
-export function signedPayload(studio: Studio, consent: Consent, data: ConsentFormData): Record<string, unknown> {
-  return {
-    studio: { id: studio.id, name: studio.name, cif: studio.cif || '' },
-    client: data,
-    health: consent.health,
-    checks: consent.checks,
-    minor: consent.minor,
-    info: infoDocument(studio, consent.service),
-    declarations: declarations(studio, consent.service),
-    signature: consent.signature,
-    tutorSignature: consent.tutorSignature,
-    signedAt: consent.evidence.signedAt,
-    consentVersion: consent.evidence.consentVersion,
-  };
-}
-
+/** Lo que necesitan las operaciones con consentimientos. */
 export interface Deps {
   store: Store;
   pdfs: PdfStorage;
+  profile: BusinessProfile;
+  /** Carpeta con los ficheros de la marca (negocio/marca). */
+  brandDir: string;
+}
+
+export interface ConsentForm {
+  lang: Lang;
+  /** Firmado en la tableta del mostrador. */
+  kiosk: boolean;
+  age: number;
+  person: { firstName: string; lastName: string; documentType: DocumentType; document: string; birthDate: string; phone: string; email: string; address: string };
+  guardian: { reason: 'menor' | 'apoyo'; name: string; documentType: DocumentType; document: string; relation: string; maturityCert: boolean } | null;
+  service: ServiceDefinition;
+  artist: string;
+  zone: string;
+  description: string;
+  fields: Array<{ key: string; question: string; answer: string }>;
+  health: Array<{ question: HealthQuestion; yes: boolean; detail: string }>;
+  marketing: boolean;
+  images: boolean;
+  signature: Signature;
+  guardianSignature: Signature | null;
+}
+
+type Body = Record<string, unknown>;
+export const obj = (v: unknown): Body => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Body) : {});
+/** Los campos que se repiten llegan como lista; si solo hay uno, puede venir suelto. */
+export const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined ? [] : [v]);
+
+export function formLang(profile: BusinessProfile, rawBody: unknown): Lang {
+  const wanted = obj(rawBody).lang;
+  return profile.languages.find((l) => l === wanted) ?? profile.languages[0] ?? 'es';
+}
+
+export function validateConsent(profile: BusinessProfile, studio: Studio, rawBody: unknown, now = new Date()): { errors: FormErrors } | { form: ConsentForm } {
+  const body = obj(rawBody);
+  const lang = formLang(profile, body);
+  const t = dict(lang);
+  const e = t.errors;
+  const { options } = profile;
+  const errors: FormErrors = {};
+
+  // --- La persona
+  const document = cleanDocument(body.document);
+  const docType = documentType(document, body.documentType);
+  const person = {
+    firstName: str(body.firstName, 80), lastName: str(body.lastName, 120),
+    documentType: docType ?? 'otro' as const, document, birthDate: str(body.birthDate, 10),
+    phone: str(body.phone, 30), email: str(body.email, 160).toLowerCase(), address: options.askAddress ? str(body.address, 200) : '',
+  };
+  if (!person.firstName) errors.firstName = e.firstName;
+  if (!person.lastName) errors.lastName = e.lastName;
+  if (!docType) errors.document = body.documentType === 'otro' ? e.documentOther : e.documentDni;
+  const age = ageOn(person.birthDate, now);
+  if (age === null || age < 0 || age > 115) errors.birthDate = e.birthDate;
+  if (person.phone.replace(/\D/g, '').length < 9 || /[^\d\s+().-]/.test(person.phone)) errors.phone = e.phone;
+  if (person.email && !EMAIL_RE.test(person.email)) errors.email = e.email;
+
+  // --- Quien firma con ella: siempre si es menor; si es adulta, solo si lo ha indicado.
+  const minor = age !== null && age < 18;
+  const reason = minor ? 'menor' as const : options.supportedAdults && body.supported === true ? 'apoyo' as const : null;
+  let guardian: ConsentForm['guardian'] = null;
+  if (reason) {
+    const g = obj(body.guardian);
+    const gDocument = cleanDocument(g.document);
+    const gType = documentType(gDocument, g.documentType);
+    const relations = reason === 'menor' ? t.form.guardian.minorRelations : t.form.guardian.supportRelations;
+    guardian = { reason, name: str(g.name, 200), documentType: gType ?? 'otro', document: gDocument, relation: str(g.relation, 60), maturityCert: g.maturityCert === true };
+    if (guardian.name.split(/\s+/).length < 2) errors['guardian.name'] = e.guardianName;
+    if (!gType) errors['guardian.document'] = g.documentType === 'otro' ? e.documentOther : e.documentDni;
+    // El representante no puede ser la misma persona.
+    else if (gDocument === document) errors['guardian.document'] = e.guardianSame;
+    if (!relations.includes(guardian.relation)) errors['guardian.relation'] = e.relation;
+    if (minor && age < 16 && !guardian.maturityCert) errors['guardian.maturityCert'] = e.maturityCert;
+  }
+
+  // --- El servicio
+  const service = offeredServices(profile, studio).find((s) => s.key === body.service);
+  if (!service) errors.service = e.service;
+  else if (age !== null && age < service.minAge) errors.service = e.minAge(tr(service.label, lang), service.minAge);
+  const zone = str(body.zone, 120);
+  const description = str(body.description, 600);
+  if (!zone) errors.zone = e.zone;
+  if (service?.description.required && !description) errors.description = e.description;
+  const artist = studio.artists.length ? str(body.artist, 80) : studio.name;
+  if (studio.artists.length && !(service ? artistsFor(studio, service.key) : studio.artists).includes(artist)) errors.artist = e.artist;
+  const fieldsIn = obj(body.fields);
+  const fields = (service?.fields ?? []).map((f) => {
+    const raw = str(fieldsIn[f.key], 600);
+    const choice = f.type === 'opciones' ? f.options?.find((o) => o.value === raw) : undefined;
+    const answer = f.type === 'opciones' ? (choice ? tr(choice.label, lang) : '') : raw;
+    if (!answer && (f.required || raw)) errors[`fields.${f.key}`] = e.field;
+    return { key: f.key, question: tr(f.label, lang), answer };
+  });
+
+  // --- La salud: cada pregunta, contestada; y cada «Sí», explicado.
+  const healthIn = obj(body.health);
+  const detailsIn = obj(body.details);
+  const health = (service?.health ?? []).map((question) => {
+    const answer = healthIn[question.key];
+    const yes = answer === true;
+    const detail = yes ? str(detailsIn[question.key], 500) : '';
+    if (answer !== true && answer !== false) errors[`health.${question.key}`] = e.health;
+    else if (yes && !detail) errors[`details.${question.key}`] = e.healthDetail;
+    return { question, yes, detail };
+  });
+
+  // --- Lo que acepta
+  const checks = obj(body.checks);
+  const marketing = options.marketing && checks.marketing === true;
+  const images = options.images && checks.images === true;
+  if (checks.read !== true) errors['checks.read'] = e.read;
+  if (checks.privacy !== true) errors['checks.privacy'] = e.privacy;
+  if (marketing && !person.email) errors['checks.marketing'] = e.emailForMarketing;
+
+  // El PDF solo puede escribir letras latinas: mejor pedirlas ahora que dejar un «?» en un documento firmado.
+  const written: Array<[string, string]> = [
+    ['firstName', person.firstName], ['lastName', person.lastName], ['address', person.address], ['zone', zone], ['description', description],
+    ['guardian.name', guardian?.name ?? ''],
+    ...fields.map((f): [string, string] => [`fields.${f.key}`, f.answer]), ...health.map((h): [string, string] => [`details.${h.question.key}`, h.detail]),
+  ];
+  for (const [field, value] of written) if (!errors[field] && hasForeignLetters(value)) errors[field] = e.alphabet;
+
+  // --- Las firmas
+  const problem = signatureProblem(body.signature);
+  if (problem) errors.signature = e[problem];
+  if (guardian) {
+    const g = signatureProblem(body.guardianSignature);
+    if (g) errors.guardianSignature = g === 'signature' ? e.guardianSignature : e[g];
+  }
+
+  if (Object.keys(errors).length || !service || age === null) return { errors };
+  return {
+    form: {
+      lang, kiosk: body.kiosk === true, age, person, guardian, service, artist, zone, description, fields, health, marketing, images,
+      signature: normalizeSignature(body.signature as Signature),
+      guardianSignature: guardian ? normalizeSignature(body.guardianSignature as Signature) : null,
+    },
+  };
 }
 
 export interface SignMeta {
   ip?: string;
   userAgent?: string | undefined;
   now?: Date;
+  /**
+   * Huella del envío. Si el móvil pierde la conexión y reenvía lo mismo, se devuelve el consentimiento ya
+   * guardado en vez de crear otro. Sin ella, cada llamada crea uno.
+   */
+  submission?: string;
 }
 
-async function upsertClient(store: Store, studio: Studio, data: ConsentFormData, checks: Checks, now: string): Promise<Client> {
-  const existing = await store.clientByDni(studio.id, data.dni);
-  const client: Client = existing ?? {
-    id: id('cl_'), studioId: studio.id, createdAt: now, marketing: false, marketingAt: null, marketingSource: null,
-    firstName: '', lastName: '', dni: '', birthDate: '', email: '', phone: '', address: '', updatedAt: now,
+/** La copia íntegra de lo que la persona ha leído, contestado y firmado. */
+export function buildRecord(profile: BusinessProfile, studio: Studio, form: ConsentForm, consentId: string, meta: SignMeta & { now: Date }): SignedRecord {
+  const { lang, person, guardian, service } = form;
+  const texts = signableTexts(profile, studio, service, lang);
+  const fullName = `${person.firstName} ${person.lastName}`;
+  const common = profile.consent.sections.length;
+  // El apartado para menores va antes de los comunes, donde lo enseña el formulario.
+  const information = form.age < 18
+    ? [...texts.information.slice(0, -common || undefined), texts.minors, ...(common ? texts.information.slice(-common) : [])]
+    : texts.information;
+  const at = meta.now.toISOString();
+  return {
+    esquema: 2,
+    id: consentId,
+    idioma: lang,
+    version_textos: textsVersion(profile),
+    estudio: studioRecord(studio),
+    servicio: {
+      clave: service.key, nombre: tr(service.label, lang), profesional: form.artist,
+      zona: { pregunta: tr(service.zone.label, lang), respuesta: form.zone },
+      descripcion: { pregunta: tr(service.description.label, lang), respuesta: form.description },
+      datos: form.fields.map((f) => ({ clave: f.key, pregunta: f.question, respuesta: f.answer })),
+    },
+    persona: {
+      nombre: person.firstName, apellidos: person.lastName, tipo_documento: person.documentType, documento: person.document,
+      nacimiento: person.birthDate, edad: form.age, telefono: person.phone, correo: person.email, direccion: person.address,
+    },
+    representante: guardian && {
+      motivo: guardian.reason, nombre: guardian.name, tipo_documento: guardian.documentType, documento: guardian.document,
+      relacion: guardian.relation, escrito_madurez: guardian.maturityCert,
+    },
+    salud: form.health.map((h) => ({ clave: h.question.key, pregunta: tr(h.question.label, lang), respuesta: h.yes, detalle: h.detail })),
+    informacion: information,
+    declaraciones: [
+      ...texts.declarations.map((texto, i) => ({ clave: `declaracion_${i + 1}`, texto, obligatoria: true, aceptada: true })),
+      { clave: 'lectura', texto: texts.read, obligatoria: true, aceptada: true },
+      { clave: 'datos_salud', texto: texts.privacy, obligatoria: true, aceptada: true },
+      ...(profile.options.marketing ? [{ clave: 'promociones', texto: texts.marketing, obligatoria: false, aceptada: form.marketing }] : []),
+      ...(profile.options.images ? [{ clave: 'imagenes', texto: texts.images, obligatoria: false, aceptada: form.images }] : []),
+    ],
+    firmas: [
+      { firmante: 'persona', nombre: fullName, documento: person.document, trazo: form.signature },
+      ...(guardian && form.guardianSignature ? [{ firmante: 'representante' as const, nombre: guardian.name, documento: guardian.document, trazo: form.guardianSignature }] : []),
+    ],
+    evidencias: {
+      firmado: at, hora_local: fmtInstant(at), zona_horaria: APP_TZ, ip: meta.ip ?? '', dispositivo: str(meta.userAgent, 300),
+      lugar: form.kiosk ? 'mostrador' : 'movil',
+    },
   };
-  Object.assign(client, {
-    firstName: data.firstName, lastName: data.lastName, dni: data.dni, birthDate: data.birthDate,
-    email: data.email, phone: data.phone, address: data.address, updatedAt: now,
-  });
-  // El consentimiento de marketing más reciente es el que vale (se puede retirar).
-  if (checks.marketing !== client.marketing) {
-    client.marketing = checks.marketing;
-    client.marketingAt = now;
-    client.marketingSource = 'formulario';
-  }
-  await store.saveClient(client);
-  return client;
 }
 
-export type CreateResult = { errors: FormErrors } | { consent: Consent; client: Client };
+/** Ficha que se crea al firmar por primera vez. No cuenta como comprobada hasta que el equipo ve el documento. */
+export function clientFromRecord(record: SignedRecord, studioId: string): Client {
+  const p = record.persona;
+  return {
+    id: id('cl_'), studioId, firstName: p.nombre, lastName: p.apellidos, dni: p.documento, birthDate: p.nacimiento,
+    email: p.correo, phone: p.telefono, address: p.direccion, lang: record.idioma,
+    // El permiso de promociones no vale hasta comprobar que es quien dice ser.
+    marketing: false, marketingAt: null, marketingSource: null, verifiedAt: null, blockedAt: null,
+    createdAt: record.evidencias.firmado, updatedAt: record.evidencias.firmado,
+  };
+}
+
+export type CreateResult = { errors: FormErrors } | { consent: Consent; record: SignedRecord; repeated: boolean };
+
+export const submissionKey = (studioId: string, body: unknown): string => sha256(`${studioId}:${canonicalJson(body)}`);
 
 export async function createConsent(deps: Deps, studio: Studio, body: unknown, meta: SignMeta = {}): Promise<CreateResult> {
-  const date = meta.now ?? new Date();
-  const v = validateConsent(studio, body, date);
-  if (Object.keys(v.errors).length || v.age === null) return { errors: v.errors };
-  const b = obj(body);
+  const now = meta.now ?? new Date();
+  const v = validateConsent(deps.profile, studio, body, now);
+  if ('errors' in v) return v;
+  const { form } = v;
 
-  const now = date.toISOString();
-  const client = await upsertClient(deps.store, studio, v.data, v.checks, now);
-  const consent: Consent = {
-    id: id('cs_'),
-    studioId: studio.id,
-    clientId: client.id,
-    createdAt: now,
-    service: v.data.service as ServiceKey,
-    zone: v.data.zone,
-    description: v.data.description,
-    artist: v.data.artist,
-    ageAtSigning: v.age,
-    health: v.health,
-    healthNotes: v.data.healthNotes,
-    checks: v.checks,
-    minor: v.minor,
-    signature: normalizeSignature(b.signature as Signature),
-    tutorSignature: v.minor ? normalizeSignature(b.tutorSignature as Signature) : null,
-    annex: null,
-    publicToken: id(),
-    evidence: {
-      signedAt: now,
-      ip: meta.ip ?? '',
-      userAgent: str(meta.userAgent, 300),
-      consentVersion: CONSENT_VERSION,
-      signHash: '',
-    },
-    pdfVersion: 0,
-    pdfFile: '',
-    pdfHash: '',
+  const consentId = id('cs_');
+  const record = buildRecord(deps.profile, studio, form, consentId, { ...meta, now });
+  const text = recordText(record);
+  const signHash = hashOf(text);
+  const pdf = await buildConsentPdf(record, signHash, { accent: studio.color, logo: printLogo(deps.profile, studio, deps.brandDir) });
+  const at = now.toISOString();
+  const consent: Omit<Consent, 'clientId'> = {
+    id: consentId, studioId: studio.id, signedAt: at, schema: 2, status: 'pendiente',
+    service: form.service.key, zone: form.zone, artist: form.artist, lang: form.lang,
+    signerName: `${form.person.firstName} ${form.person.lastName}`, signerDocument: form.person.document,
+    ageAtSigning: form.age, represented: form.guardian?.reason ?? null,
+    permissions: { marketing: form.marketing, images: form.images }, textsVersion: record.version_textos, signHash,
   };
-  consent.evidence.signHash = sha256(canonicalJson(signedPayload(studio, consent, v.data)));
-
-  await renderAndStore(consent, studio, client, deps.pdfs);
-  await deps.store.saveConsent(consent);
-  return { consent, client };
-}
-
-/**
- * Guarda el anexo del aplicador (tintas, lotes, material) y regenera el PDF.
- * No toca nada de lo firmado: evidence.signHash se queda igual.
- */
-export async function updateAnnex(deps: Deps, consent: Consent, rawBody: unknown, now = new Date()): Promise<Consent> {
-  const body = obj(rawBody);
-  const keys = ['brand', 'color', 'lot', 'expiry', 'aemps'] as const;
-  const col = (k: string, i: number): unknown => {
-    const v = body[k];
-    return Array.isArray(v) ? v[i] : undefined;
-  };
-  const n = Math.max(0, ...keys.map((k) => { const v = body[k]; return Array.isArray(v) ? v.length : 0; }));
-  const inks: Ink[] = [];
-  for (let i = 0; i < n; i++) {
-    const ink: Ink = {
-      brand: str(col('brand', i), 60), color: str(col('color', i), 40), lot: str(col('lot', i), 40),
-      expiry: str(col('expiry', i), 10), aemps: str(col('aemps', i), 40),
-    };
-    if (Object.values(ink).some(Boolean)) inks.push(ink);
+  const name = `${consentId}.pdf`;
+  const saved = await deps.store.saveSigned({
+    consent, recordText: text, client: clientFromRecord(record, studio.id), submission: meta.submission ?? null,
+    document: { name, kind: 'firmado', session: null, version: null, bytes: pdf, sha256: sha256(pdf) },
+    // Primer eslabón: ata la copia y el PDF a una clave que no está en la base de datos.
+    event: { kind: 'firmado', at, actor: null, data: { huella_datos: signHash, documento: name, huella_documento: sha256(pdf) } },
+  });
+  if (saved.repeated) {
+    const signed = await deps.store.signedRecord(saved.consent);
+    return { consent: saved.consent, record: signed?.record ?? record, repeated: true };
   }
-  const annex: Annex = {
-    inks,
-    needles: str(body.needles, 300),
-    notes: str(body.notes, 1000),
-    applicator: str(body.applicator, 80) || consent.artist,
-    updatedAt: now.toISOString(),
-  };
-  const studio = await deps.store.studioById(consent.studioId);
-  const client = await deps.store.clientById(consent.studioId, consent.clientId);
-  if (!studio || !client) throw new Error('Consentimiento sin estudio o sin cliente');
-  const updated: Consent = { ...consent, annex };
-  await renderAndStore(updated, studio, client, deps.pdfs);
-  await deps.store.saveConsent(updated);
-  return updated;
+  return { consent: saved.consent, record, repeated: false };
 }
 
-/** El PDF guardado no coincide con la huella registrada: no se entrega. */
+/** El PDF guardado no coincide con la huella que se anotó al guardarlo: no se entrega. */
 export class PdfIntegrityError extends Error {
-  constructor(consentId: string) {
-    super(`El PDF guardado del consentimiento ${consentId} no coincide con su huella`);
+  constructor(readonly consentId: string, name: string) {
+    super(`El documento ${name} del consentimiento ${consentId} no coincide con su huella`);
   }
 }
 
-/** Días que vale el enlace del cliente a su copia (decidido: 30). Después, la pide al estudio. */
-export const PUBLIC_LINK_DAYS = 30;
-
-export function publicLinkExpired(consent: Consent, now = new Date()): boolean {
-  return now.getTime() - new Date(consent.evidence.signedAt).getTime() > PUBLIC_LINK_DAYS * 86400000;
+/** Un documento guardado, tras comprobar su huella. null si no existe (nunca se vuelve a generar). */
+export async function openDocument(deps: Pick<Deps, 'pdfs'>, consentId: string, name: string): Promise<Buffer | null> {
+  let doc;
+  try {
+    doc = await deps.pdfs.get(consentId, name);
+  } catch {
+    // El cifrado está autenticado: si alguien ha cambiado un solo byte, no se puede descifrar.
+    throw new PdfIntegrityError(consentId, name);
+  }
+  if (doc?.info.sha256 && sha256(doc.bytes) !== doc.info.sha256) throw new PdfIntegrityError(consentId, name);
+  return doc?.bytes ?? null;
 }
 
 /**
- * Devuelve el PDF guardado tras comprobar que coincide con su huella (pdfHash).
- * Si falta, lo genera de nuevo (como el mockup); si no coincide, lanza PdfIntegrityError.
+ * El consentimiento que se entrega: el PDF con sello de tiempo si ya lo tiene y, si no, el firmado.
+ * En los anteriores a la versión 1.0, la última versión que se generó.
  */
-export async function consentPdf(deps: Deps, consent: Consent): Promise<Buffer> {
-  const stored = await deps.pdfs.get(consent.pdfFile);
-  if (stored) {
-    if (sha256(stored) !== consent.pdfHash) throw new PdfIntegrityError(consent.id);
-    return stored;
-  }
-  const studio = await deps.store.studioById(consent.studioId);
-  const client = await deps.store.clientById(consent.studioId, consent.clientId);
-  if (!studio || !client) throw new Error('Consentimiento sin estudio o sin cliente');
-  const bytes = await renderAndStore(consent, studio, client, deps.pdfs);
-  await deps.store.saveConsent(consent);
-  return bytes;
-}
-
-/** ¿El PDF guardado coincide con la huella registrada? */
-export async function verifyPdf(deps: Deps, consent: Consent): Promise<boolean> {
-  const bytes = await deps.pdfs.get(consent.pdfFile);
-  return !!bytes && sha256(bytes) === consent.pdfHash;
+export async function signedDocument(deps: Pick<Deps, 'pdfs'>, consentId: string): Promise<DocumentInfo | null> {
+  const docs = (await deps.pdfs.list(consentId)).filter((d) => d.kind !== 'justificante');
+  return docs.find((d) => d.kind === 'sellado') ?? docs.at(-1) ?? null;
 }

@@ -1,8 +1,8 @@
 {
   "name": "anax-firma",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "ANAX Firma: consentimientos informados digitales para estudios de tatuaje, piercing y micropigmentación",
+  "description": "ANAX Firma: consentimientos informados con firma digital para estudios de tatuaje, piercing, micropigmentación y láser",
   "type": "module",
   "main": "dist/src/server.js",
   "engines": {
@@ -17,8 +17,14 @@
     "keys:new": "tsx scripts/keys.ts new",
     "keys:rotate": "tsx scripts/keys.ts rotate",
     "estudio": "tsx scripts/estudios.ts",
+    "negocio": "tsx scripts/negocio.ts",
     "alerta": "tsx scripts/alerta.ts",
     "conservacion": "tsx scripts/conservacion.ts",
+    "copia": "tsx scripts/copia.ts",
+    "correo": "tsx scripts/correo.ts",
+    "listo": "tsx scripts/listo.ts",
+    "sello": "tsx scripts/sello.ts",
+    "carga": "node --import tsx --test test/e2e/load.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",
@@ -27,6 +33,7 @@
   "license": "UNLICENSED",
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
+    "nodemailer": "^11.4.1",
     "pdf-lib": "^1.17.1",
     "pg": "^8.23.1",
     "qrcode-generator": "^2.0.4"
@@ -34,9 +41,12 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.19.5",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
+    "@types/smtp-server": "^3.5.13",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
+    "smtp-server": "^3.23.5",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0"

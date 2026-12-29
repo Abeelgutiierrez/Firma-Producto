@@ -18,7 +18,7 @@ const servers: http.Server[] = [];
 
 /** Arranca una instancia nueva de la app sobre la misma base (como un reinicio o un despliegue). */
 async function startApp(): Promise<string> {
-  const config = { ...readConfig({}), publicDir: path.resolve('public') };
+  const config = { ...readConfig({}), publicDir: path.resolve('public'), brandDir: deps.brandDir };
   const handler = createApp({ config, ...deps, mailer: new SimulatedMailer(), sessions: new DbSessions(deps.db, { secure: false }), limiter: new RateLimiter(deps.db), log: () => {} });
   const server = http.createServer((rq, rs) => { void handler(rq, rs); });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

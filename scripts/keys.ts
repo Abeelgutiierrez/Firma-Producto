@@ -5,8 +5,7 @@ import path from 'node:path';
 import { loadEnvFile, readConfig } from '../src/config.js';
 import { KeyRing } from '../src/crypto/keys.js';
 import { openStore } from '../src/storage/open-store.js';
-import { reencryptPdfs } from '../src/storage/pdf-storage.js';
-import { reencryptHealth } from '../src/storage/pg-store.js';
+import { reencryptAll } from '../src/storage/reencrypt.js';
 
 async function main(): Promise<void> {
   const [cmd, arg] = process.argv.slice(2);
@@ -18,9 +17,12 @@ async function main(): Promise<void> {
   if (cmd === 'rotate') {
     loadEnvFile(path.resolve(process.cwd(), '.env'));
     const { db, keys } = await openStore(readConfig());
-    const health = await reencryptHealth(db, keys);
-    const pdfs = await reencryptPdfs(db, keys);
-    console.log(`  Clave vigente: ${keys.current.id}. Vueltos a cifrar: ${health} registros de salud y ${pdfs} PDFs.`);
+    const { changed, broken } = await reencryptAll(db, keys);
+    console.log(`  Clave vigente: ${keys.current.id}. Vueltos a cifrar: ${Object.entries(changed).map(([k, n]) => `${n} ${k}`).join(', ')}.`);
+    if (broken.length) {
+      console.log(`  ⚠ El historial de estos consentimientos no cuadra y se ha dejado como estaba. No retires la clave antigua: ${broken.join(', ')}`);
+      process.exitCode = 1;
+    }
     await db.close();
     return;
   }

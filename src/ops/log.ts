@@ -1,5 +1,5 @@
 // Registro del servidor (AF-31): una línea JSON por evento, con contexto técnico y sin datos personales ni de salud.
-// Solo se registran identificadores internos (st_, cl_, co_, em_…), rutas sin tokens y errores depurados.
+// Solo se registran identificadores internos (st_, cl_, cs_, em_…), rutas sin tokens y errores depurados.
 
 export type LogLevel = 'info' | 'warn' | 'error';
 
