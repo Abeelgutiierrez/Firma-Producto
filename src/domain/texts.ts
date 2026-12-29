@@ -2,7 +2,7 @@
 // El formulario y la copia firmada usan esta misma función: lo que se enseña es lo que se firma.
 import { fill, tr } from '../profile/types.js';
 import type { BusinessProfile, InfoSection, Lang, ServiceDefinition, Text } from '../profile/types.js';
-import type { ServiceKey, Studio } from './types.js';
+import type { ServiceKey, Studio, WorkSession } from './types.js';
 import { canonicalJson, sha256 } from './util.js';
 
 export interface TextSection {
@@ -25,6 +25,19 @@ export interface SignableTexts {
 
 export function serviceOf(profile: BusinessProfile, key: ServiceKey): ServiceDefinition | null {
   return profile.services.find((s) => s.key === key) ?? null;
+}
+
+/**
+ * Lo anotado en una sesión, para el panel, que está en castellano. Se guarda en el idioma en que se firmó, porque así
+ * sale en el justificante; si el perfil ya no tiene ese dato, se enseña como se guardó.
+ */
+export function workAnswers(profile: BusinessProfile, service: ServiceKey, fields: WorkSession['fields']): Array<{ label: string; answer: string }> {
+  const known = serviceOf(profile, service)?.work.fields ?? [];
+  return fields.map((f) => {
+    const field = known.find((k) => k.key === f.clave);
+    const option = field?.options?.find((o) => Object.values(o.label).includes(f.respuesta));
+    return { label: field ? tr(field.label, 'es') : f.pregunta, answer: option ? tr(option.label, 'es') : f.respuesta };
+  });
 }
 
 /** Servicios que ofrece un estudio, en el orden del perfil. */

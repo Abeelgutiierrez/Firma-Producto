@@ -1,5 +1,5 @@
 // Consentimientos en el panel: lista, ficha completa, comprobación previa y registro de la sesión.
-import { artistsFor, serviceLabel, serviceOf } from '../domain/texts.js';
+import { artistsFor, serviceLabel, serviceOf, workAnswers } from '../domain/texts.js';
 import type { TextSection } from '../domain/texts.js';
 import { isBlocked, isBlockedConsent } from '../domain/blocking.js';
 import { bodyHtml } from '../domain/body.js';
@@ -17,8 +17,9 @@ import type { IntegrityReport } from '../domain/verify.js';
 import { REGISTRATION_FORMAT, REGISTRATION_NOTICE } from '../domain/work.js';
 import type { SessionDraft } from '../domain/work.js';
 import { PRODUCT_COLUMNS, tr } from '../profile/types.js';
+import type { BusinessProfile } from '../profile/types.js';
 import type { Page } from '../storage/store.js';
-import { checkbox, errorLine, field, input, refText, select, STATUS_LABELS, statusLine, stroke, textarea } from './layout.js';
+import { checkbox, errorLine, field, input, refText, select, STATUS_LABELS, statusBadge, textarea } from './layout.js';
 import { consentTable, facts, fullName, pager, plural, productDetail, searchBox, value, when } from './panel.js';
 import type { FormErrors, FormValues, PanelContext, PanelView } from './panel.js';
 
@@ -29,7 +30,7 @@ export function consentsList({ profile }: PanelContext, d: { page: Page<Consent>
   const filter = `<label class="sr" for="estado">Estado</label><select id="estado" name="estado">${options.map(([v, label]) => `<option value="${v}"${v === d.status ? ' selected' : ''}>${label}</option>`).join('')}</select>`;
   const filtered = Boolean(d.q || d.status);
   return {
-    title: 'Consentimientos', sub: filtered ? plural(d.page.total, 'resultado', 'resultados') : plural(d.page.total, 'consentimiento', 'consentimientos'),
+    title: 'Consentimientos', sub: filtered ? plural(d.page.total, 'resultado', 'resultados') : plural(d.page.total, 'consentimiento', 'consentimientos'), card: true,
     content: `${searchBox('/panel/consentimientos', d.q, 'Nombre, documento, zona o profesional', filter)}
 ${consentTable(profile, d.page.rows, { empty: filtered ? 'No hay ninguno con esa búsqueda. Prueba con menos letras o quita el estado.' : 'Todavía no ha firmado nadie. Imprime el código QR y déjalo en el mostrador.' })}
 ${pager(d.page, '/panel/consentimientos', { q: d.q, estado: d.status })}`,
@@ -111,21 +112,21 @@ export function accessHistory(list: AccessRecord[]): string {
 }
 
 /** Firmado, comprobado y terminado, con su fecha y quién. */
-function journey({ profile }: PanelContext, c: Consent, events: ConsentEvent[]): string {
+function journey(c: Consent, events: ConsentEvent[]): string {
   const last = (kind: ConsentEvent['kind']): ConsentEvent | undefined => events.findLast((e) => e.kind === kind);
   const checked = c.status === 'aplazado' || c.status === 'pendiente' ? undefined : last('comprobado');
   const work = last('sesion');
   const by = (e: ConsentEvent): string => `${when(e.at)}${e.userName ? `, ${e.userName}` : ''}`;
   if (c.status === 'revocado' || c.status === 'anulado') {
     const e = last(c.status);
-    return `<div class="journey stopped">${statusLine(c.status)}<p>${esc([e ? by(e) : '', e ? text(e, 'motivo') : ''].filter(Boolean).join('. '))}</p></div>`;
+    return `<div class="journey stopped">${statusBadge(c.status)}<p>${esc([e ? by(e) : '', e ? text(e, 'motivo') : ''].filter(Boolean).join('. '))}</p></div>`;
   }
   const step = (e: ConsentEvent): string => `<span class="whole">${esc(when(e.at))}</span>${e.userName ? `, ${esc(e.userName)}` : ''}`;
-  const percent = { pendiente: 4, aplazado: 4, listo: 50, en_curso: 72, terminado: 100 }[c.status];
-  return `<div class="journey">${stroke(profile.brand.theme, percent)}<ol>
-<li class="on"><b>Firmado</b><span>${esc(when(c.signedAt))}</span></li>
-<li class="${percent >= 50 ? 'on' : ''}"><b>${c.status === 'aplazado' ? 'Aplazado' : percent >= 50 ? 'Comprobado' : 'Por comprobar'}</b><span>${checked ? step(checked) : ''}</span></li>
-<li class="${percent === 100 ? 'on' : ''}"><b>${c.status === 'terminado' ? 'Terminado' : c.status === 'en_curso' ? 'Quedan sesiones' : 'Por hacer'}</b><span>${work ? step(work) : ''}</span></li></ol></div>`;
+  const done = { pendiente: 1, aplazado: 1, listo: 2, en_curso: 2, terminado: 3 }[c.status];
+  const item = (n: number, label: string, detail: string): string => `<li class="${n <= done ? 'on' : n === 3 && c.status === 'en_curso' ? 'half' : ''}"><b>${label}</b><span>${detail}</span></li>`;
+  return `<ol class="journey">${item(1, 'Firmado', esc(when(c.signedAt)))}
+${item(2, c.status === 'aplazado' ? 'Aplazado' : done >= 2 ? 'Comprobado' : 'Por comprobar', checked ? step(checked) : '')}
+${item(3, c.status === 'terminado' ? 'Terminado' : c.status === 'en_curso' ? 'Quedan sesiones' : 'Por hacer', work ? step(work) : '')}</ol>`;
 }
 
 function verification(report: IntegrityReport): string {
@@ -155,12 +156,12 @@ ${stamp}${send}
 ${can(user, 'datos') ? `<p><a class="btn line" href="${at}/expediente">Descargar el expediente</a></p><p class="help">Todo lo que hay de este consentimiento en un ZIP, para una inspección o una reclamación.</p>` : ''}</section>`;
 }
 
-export function sessionFacts(w: WorkSession): string {
+function sessionFacts(profile: BusinessProfile, service: string, w: WorkSession): string {
   const products = w.products.length ? `<ul class="lots">${w.products.map((p) => `<li><b>${esc([p.brand, p.name].filter(Boolean).join(' '))}</b><small>${productDetail(p)}</small></li>`).join('')}</ul>` : '';
-  return `${products}${facts([...w.fields.map((f) => [f.pregunta, f.respuesta] as [string, string]), ['Observaciones', w.notes]])}`;
+  return `${products}${facts([...workAnswers(profile, service, w.fields).map((f) => [f.label, f.answer] as [string, string]), ['Observaciones', w.notes]])}`;
 }
 
-function sessions(d: ConsentDetail): string {
+function sessions({ profile }: PanelContext, d: ConsentDetail): string {
   if (!d.sessions.length) return '';
   const numbers = [...new Set(d.sessions.map((s) => s.session))];
   return `<section><h2>${numbers.length > 1 ? 'Sesiones' : 'Sesión'}</h2>${numbers.map((n) => {
@@ -168,7 +169,7 @@ function sessions(d: ConsentDetail): string {
     const w = versions.at(-1);
     if (!w) return '';
     return `<article class="session"><div class="session-head"><h3>${numbers.length > 1 ? `Sesión ${n}, ` : ''}${esc(fmtDate(w.date))}, por ${esc(w.applicator)}</h3>
-${isBlockedConsent(d.consent, d.client) ? '' : `<a href="/panel/consentimientos/${esc(d.consent.id)}/sesion?n=${n}">Corregir</a>`}</div>${sessionFacts(w)}
+${isBlockedConsent(d.consent, d.client) ? '' : `<a href="/panel/consentimientos/${esc(d.consent.id)}/sesion?n=${n}">Corregir</a>`}</div>${sessionFacts(profile, d.consent.service, w)}
 ${versions.length > 1 ? `<p class="help">Corregida. Se conservan las ${versions.length} versiones.</p>` : ''}</article>`;
   }).join('')}</section>`;
 }
@@ -236,13 +237,16 @@ export function consentDetail(ctx: PanelContext, d: ConsentDetail): PanelView {
   const nextSession = Math.max(0, ...d.sessions.map((s) => s.session)) + 1;
   const main = blocked ? '' : c.status === 'pendiente' || c.status === 'aplazado' ? `<a class="btn" href="${at}/comprobar">Comprobar antes de empezar</a>`
     : c.status === 'listo' || c.status === 'en_curso' ? `<a class="btn" href="${at}/sesion">${nextSession > 1 ? `Registrar la sesión ${nextSession}` : 'Registrar la sesión'}</a>` : '';
+  // En el estudio miran la pantalla mientras la persona firma: que se vea que ha llegado.
+  const justArrived = c.status === 'pendiente' && Date.now() - new Date(c.signedAt).getTime() < 15 * 60000 ? '<p class="notice info"><b>Acaba de llegar.</b> Firmado hace un momento. El PDF ya está guardado con su huella.</p>' : '';
   const failed = d.mails.find((m) => m.status === 'error');
   const content = `${blocked ? `<p class="notice bad"><b>Bloqueado el ${esc(fmtDate(client.blockedAt))}.</b> Pidió que se borraran sus datos. Consúltalo solo si lo pide una inspección, un juez o la propia persona.</p>` : ''}
-${journey(ctx, c, d.events)}
+${journey(c, d.events)}
+${justArrived}
 ${d.verify ? verification(d.verify) : ''}
 ${failed && failed === d.mails[0] ? `<p class="notice bad">El último correo a ${esc(failed.to)} no ha salido. Revisa la dirección en su ficha y vuelve a enviarlo.</p>` : ''}
 <div class="columns"><div>
-${sessions(d)}
+${sessions(ctx, d)}
 ${record ? signed(record) : '<p class="notice bad">No se puede leer la copia de lo firmado. Usa «Comprobar que no se ha cambiado» y avisa a ANAX.</p>'}
 </div><aside>
 ${documents(ctx, d)}
@@ -278,7 +282,7 @@ ${plan.yes.length ? field('valoracion', 'Por qué se puede hacer, o con qué pre
 ${differences}
 <section><h2>Confirma lo que has visto</h2>${plan.items.map((i) => checkbox(i.key, esc(i.label), { checked: values[i.key] === 'on', error: errors[i.key] })).join('')}</section>
 <div class="actions"><button class="btn">Todo correcto: se puede empezar</button></div></form>
-<details class="wide"${errors.motivo ? ' open' : ''}><summary>Hoy no se hace</summary><form method="post" action="${at}/aplazar"><p>El consentimiento se guarda. Otro día se puede volver a comprobar.</p>
+<details class="card wide"${errors.motivo ? ' open' : ''}><summary>Hoy no se hace</summary><form method="post" action="${at}/aplazar"><p>El consentimiento se guarda. Otro día se puede volver a comprobar.</p>
 ${field('motivo', 'Por qué', textarea('rows="2" maxlength="1000"', value(values, 'motivo')), { error: errors.motivo })}<button class="btn line">Aplazar</button></form></details>`;
   return {
     title: `Comprobar a ${c.signerName}`, sub: `${serviceLabel(ctx.profile, c.service)}, ${c.zone}, con ${c.artist}. Firmado ${when(c.signedAt)}`, content,

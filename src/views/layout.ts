@@ -1,10 +1,10 @@
-// Lo común a todas las páginas: cabecera del documento, la línea de la marca y los campos de formulario.
+// Lo común a todas las páginas: cabecera del documento, el logo de ANAX, los iconos y los campos de formulario.
 import { reference } from '../domain/record.js';
 import type { ConsentStatus, Studio } from '../domain/types.js';
 import { esc } from '../domain/util.js';
-import { HEX_RE, inkFor } from '../profile/color.js';
-import { accentVars } from '../profile/theme.js';
-import type { BusinessProfile, Lang, Theme } from '../profile/types.js';
+import { HEX_RE } from '../profile/color.js';
+import { brandVars } from '../profile/theme.js';
+import type { BusinessProfile, Lang } from '../profile/types.js';
 
 export interface PageOptions {
   profile: BusinessProfile;
@@ -12,31 +12,35 @@ export interface PageOptions {
   body: string;
   lang?: Lang;
   /** Color del estudio, si no es el del perfil. */
-  accent?: string | undefined;
+  brand?: string | undefined;
   bodyClass?: string;
-  /** Página pública: el navegador del móvil toma el color de la cabecera. */
-  open?: boolean;
+  /** Color de lo que hay arriba del todo, para la barra del navegador del móvil. Por defecto, el de la marca. */
+  top?: string;
   /** Ficheros de public/ que necesita la página. */
   scripts?: string[];
   head?: string;
 }
 
-const favicon = (color: string, line = inkFor(color)): string => `data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='${color}'/><path d='M6 21c3-11 7-12 8-6s2 6 5 1 4-3 7 2' stroke='${line}' stroke-width='2.6' fill='none' stroke-linecap='round'/></svg>`)}`;
+/** El icono de ANAX: su X, con el trazo azul. */
+const FAVICON = `data:image/svg+xml,${encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='15' fill='#0b0b0d'/><path d='M19 19 28.5 30.5M35.5 39 45 45' stroke='#fff' stroke-width='9' stroke-linecap='round'/><path d='M19 45 45 19' stroke='#2e7bff' stroke-width='9' stroke-linecap='round'/></svg>")}`;
 
-export function page({ profile, title, body, lang = 'es', accent, bodyClass = '', open = false, scripts = [], head = '' }: PageOptions): string {
+/** «ANAX | Firma»: quien presta el programa. En la portada, en el panel y al pie de lo que ve el cliente. */
+export const anaxLogo = (): string => `<span class="anax"><svg viewBox="48 148 830 205" role="img" aria-label="ANAX"><path d="M74 327 148 174 222 327M284 174V327L432 174V327M494 327 568 174 642 327M706 174 756 236M800 291 852 327"/><path class="x" d="M706 327 852 174"/></svg><span>Firma</span></span>`;
+
+export function page({ profile, title, body, lang = 'es', brand, bodyClass = '', top, scripts = [], head = '' }: PageOptions): string {
   const { theme } = profile.brand;
-  const own = accent && HEX_RE.test(accent) && accent.toLowerCase() !== theme.colors.accent.toLowerCase() ? accent : null;
-  const style = own ? ` style="${Object.entries(accentVars(own, theme)).map(([k, v]) => `${k}:${v}`).join(';')}"` : '';
+  const own = brand && HEX_RE.test(brand) && brand.toLowerCase() !== theme.colors.brand.toLowerCase() ? brand : null;
+  const style = own ? ` style="${Object.entries(brandVars(own, theme)).map(([k, v]) => `${k}:${v}`).join(';')}"` : '';
   return `<!doctype html>
 <html lang="${lang}"${style}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="${(open && theme.header?.paper) || theme.colors.paper}">
+<meta name="theme-color" content="${top ?? own ?? theme.colors.brand}">
 <meta name="robots" content="noindex">
 <title>${esc(title)}</title>
-<link rel="icon" href="${own || !theme.header ? favicon(own ?? theme.colors.accent) : favicon(theme.header.paper, theme.header.accent)}">
+<link rel="icon" href="${FAVICON}">
 <link rel="stylesheet" href="/tema.css">
 <link rel="stylesheet" href="/static/styles.css">
 ${head}</head>
@@ -52,41 +56,36 @@ export function jsonScript(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16));
 }
 
-const STROKES: Record<Theme['stroke'], string> = {
-  recta: 'M0 10H1000',
-  onda: 'M0 11C70 11 90 2 170 3S270 17 350 17S470 4 560 4S660 16 740 16S870 6 1000 9',
+const ICONS = {
+  hoy: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+  consentimientos: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+  clientes: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/>',
+  qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
+  cumpleanos: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9"/><path d="M12 8S10.5 3 8 3a2.5 2.5 0 0 0 0 5M12 8s1.5-5 4-5a2.5 2.5 0 0 1 0 5"/>',
+  correos: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  ajustes: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  registro: '<path d="M5 4a2 2 0 0 1 2-2h12v20H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h12M9 7h6"/>',
+  usuarios: '<circle cx="8" cy="15" r="5"/><path d="M11.5 11.5 20 3M16 7l3 3"/>',
+  externo: '<path d="M7 17 17 7M9 7h8v8"/>',
+  hecho: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
 };
-/** En la portada la línea cruza toda la pantalla y es mucho más alta: menos ondas y más largas. */
-const COVER_WAVE = 'M0 15C110 16 150 2 290 2S470 19 640 18S850 7 1000 9';
+export type Icon = keyof typeof ICONS;
+/** Icono de trazo, siempre al lado de un texto que dice lo mismo. */
+export const icon = (name: Icon): string => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 
-/**
- * La línea de la marca. En el formulario avanza con los pasos y al final es donde se firma: `percent` dice hasta
- * dónde está dibujada. Es decorativa: el paso también está escrito.
- */
-export function stroke(theme: Theme, percent: number, cover = false): string {
-  const d = cover && theme.stroke === 'onda' ? COVER_WAVE : STROKES[theme.stroke];
-  const svg = (c: string): string => `<svg class="${c}" viewBox="0 0 1000 20" preserveAspectRatio="none"><path d="${d}" vector-effect="non-scaling-stroke"/></svg>`;
-  return `<div class="stroke${cover ? ' draw' : ''}" style="--done:${percent}%" aria-hidden="true">${svg('stroke-base')}<span class="light">${svg('stroke-ink')}</span></div>`;
-}
+/** Barritas del avance: las hechas, del color de la marca. Son decorativas: el paso también está escrito. */
+export const bars = (total: number, done: number): string => `<div class="bars" aria-hidden="true">${Array.from({ length: total }, (_, i) => `<i${i < done ? ' class="on"' : ''}></i>`).join('')}</div>`;
 
-// ── Estado de un consentimiento: la misma línea, con tres puntos (firmado, comprobado, terminado) ──────────
+// ── Estado de un consentimiento ─────────────────────────────────────────────
 
 export const STATUS_LABELS: Record<ConsentStatus, string> = {
   pendiente: 'Por comprobar', aplazado: 'Aplazado', listo: 'Se puede empezar', en_curso: 'Quedan sesiones',
   terminado: 'Terminado', revocado: 'Revocado', anulado: 'Anulado',
 };
-/** Cuántos de los tres puntos están hechos. */
-const PROGRESS: Record<ConsentStatus, number> = { pendiente: 1, aplazado: 1, listo: 2, en_curso: 2, terminado: 3, revocado: 0, anulado: 0 };
-
-export function statusLine(status: ConsentStatus): string {
-  const done = PROGRESS[status];
-  const cut = done === 0;
-  const dots = [6, 32, 58].map((x, i) => `<circle cx="${x}" cy="7" r="4" class="${i < done ? 'on' : ''}"/>`).join('');
-  const track = cut
-    ? '<path class="off" d="M6 7H58"/><path class="cut" d="M27 2l10 10M37 2l-10 10"/>'
-    : `<path class="off" d="M6 7H58"/><path class="on" d="M6 7H${[6, 6, 32, 58][done] ?? 6}"/>${status === 'en_curso' ? '<path class="on half" d="M32 7H45"/>' : ''}${dots}`;
-  return `<span class="status" data-status="${status}"><svg viewBox="0 0 64 14" aria-hidden="true">${track}</svg>${STATUS_LABELS[status]}</span>`;
-}
+const STATUS_TONE: Record<ConsentStatus, '' | 'info' | 'ok' | 'warn' | 'bad'> = {
+  pendiente: '', aplazado: 'warn', listo: 'info', en_curso: 'info', terminado: 'ok', revocado: 'bad', anulado: 'bad',
+};
+export const statusBadge = (status: ConsentStatus): string => `<span class="badge ${STATUS_TONE[status]}" data-status="${status}">${STATUS_LABELS[status]}</span>`;
 
 // ── Formularios ─────────────────────────────────────────────────────────────
 
@@ -138,7 +137,7 @@ export function checkbox(name: string, labelHtml: string, o: CheckOptions = {}):
 ${errorLine(id, o.error)}</div>`;
 }
 
-/** Marca de un estudio: su logo o, si no tiene, el nombre escrito. */
+/** Marca de un estudio: su logo o, si no tiene, el nombre escrito. `plate`: el logo se hizo para fondo claro. */
 export function brandMark(logo: string | null, name: string, plate = false): string {
   return logo ? `<img src="${esc(logo)}" alt="${esc(name)}"${plate ? ' class="plate"' : ''}>` : `<b>${esc(name)}</b>`;
 }

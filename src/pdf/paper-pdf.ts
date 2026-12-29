@@ -25,7 +25,7 @@ export async function buildPaperForm(profile: BusinessProfile, studio: Studio, s
   const optional = (label: string): string => `${label} (${paper.optional})`;
   const w = await Writer.create({ title: `${title}. ${paper.name}`, author: studio.name, lang, date: new Date(), keywords: [service.key, lang, version], accent: look.accent });
   const head = { logo: look.logo, name: studio.name, lines: [...(look.logo ? [studio.name] : []), ...letterhead(studioRecord(studio), t.authorization)] };
-  await w.header({ ...head, title, reference: paper.lead });
+  await w.header({ ...head, title, note: paper.lead });
 
   w.heading(t.person).blanks([
     t.fullName, `${t.document} (${[t.documentTypes.dni, t.documentTypes.nie, t.documentTypes.otro.toLocaleLowerCase(lang)].join(', ')})`, t.birth, t.phone, optional(t.email),
@@ -70,7 +70,7 @@ export async function buildPaperForm(profile: BusinessProfile, studio: Studio, s
   // Última hoja: el justificante, para fotocopiarla y dársela a la persona.
   const { products, fields } = service.work;
   w.breakPage();
-  await w.header({ ...head, title: t.receiptTitle(tr(service.label, lang).toLocaleLowerCase(lang)), reference: t.receiptLead });
+  await w.header({ ...head, title: t.receiptTitle(tr(service.label, lang).toLocaleLowerCase(lang)), note: t.receiptLead });
   w.heading(t.receiptClient).blanks([t.fullName, t.document]);
   w.heading(t.receiptDone).blanks([t.receiptApplicator, t.receiptDate, tr(service.zone.label, lang), t.receiptSession]);
   if (products) {

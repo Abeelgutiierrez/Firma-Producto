@@ -88,7 +88,7 @@ describe('felicitación de cumpleaños', () => {
 
   it('lleva el logo del estudio sin deformarlo o, si no tiene, su nombre', () => {
     const html = (logo: string | null): string => birthdayEmail(look(testStudio({ logo })), { firstName: 'Ana', lang: 'es' }, 'https://firma.example/baja/x', NEW_YEAR).html;
-    assert.match(html('data:image/png;base64,AA'), /<img src="[^"]+\/s\/estudio-prueba\/logo" alt="Estudio de Prueba"[^>]+width:auto;height:auto;max-width:220px;max-height:44px/);
+    assert.match(html('data:image/png;base64,AA'), /<img src="[^"]+\/s\/estudio-prueba\/logo" alt="Estudio de Prueba"[^>]+width:auto;height:auto;max-width:200px;max-height:44px/);
     assert.match(html(null), /<span[^>]+>Estudio de Prueba<\/span>/);
   });
 

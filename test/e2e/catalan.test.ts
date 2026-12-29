@@ -5,8 +5,8 @@ import { after, before, describe, it } from 'node:test';
 import { unsubscribeToken } from '../../src/domain/unsubscribe.js';
 import type { Consent } from '../../src/domain/types.js';
 import { dict } from '../../src/i18n/index.js';
-import { accept, current, fakeDni, minorBody, reviewBody, sessionBody, validBody } from '../helpers.js';
-import { pdfText } from '../pdf.js';
+import { accept, current, fakeDni, minorBody, review, reviewBody, sessionBody, sign, validBody, work } from '../helpers.js';
+import { pdfText, says } from '../pdf.js';
 import { birthForm, startApp } from '../server.js';
 import type { FormData, TestApp } from '../server.js';
 
@@ -31,7 +31,7 @@ describe('en catalán, de principio a fin', () => {
     const s = `/s/${app.studio.slug}`;
     const page = await app.text(`${s}?lang=ca`);
     assert.match(page, /<html lang="ca"/);
-    assert.ok(page.includes('Pas 1 de 5: Les teves dades') && page.includes(ca.form.sign.submit));
+    assert.ok(page.includes('Pas 1 de 5') && page.includes(ca.form.who.title) && page.includes(ca.form.sign.submit));
     noSpanish(page, 'formulario');
     const phone = await app.req(s, { headers: { 'Accept-Language': 'ca-ES,ca;q=0.9,es;q=0.8' } });
     assert.match(await phone.text(), /<html lang="ca"/);
@@ -90,7 +90,7 @@ describe('en catalán, de principio a fin', () => {
     noSpanish(documents, 'documentos');
     const pdf = await opened.get(`${id}.pdf`);
     const text = await pdfText(Buffer.from(await pdf.arrayBuffer()));
-    assert.ok(text.includes('Consentiment informat per a') && !/Consentimiento informado/.test(text));
+    assert.ok(says(text, 'Consentiment informat per a') && !says(text, 'Consentimiento informado'));
   });
 
   it('el justificante y las curas, también', async () => {
@@ -104,7 +104,7 @@ describe('en catalán, de principio a fin', () => {
     const pdf = await (await app.open(app.mailer.link('copia'))).get(`${id}-justificante-1.pdf`);
     assert.match(pdf.headers.get('content-disposition') ?? '', /justificante-/);
     const text = await pdfText(Buffer.from(await pdf.arrayBuffer()));
-    assert.ok(text.includes('Justificant') && text.includes('Tintes utilitzades'));
+    assert.ok(says(text, 'Justificant') && says(text, 'Tintes utilitzades'));
     const [event] = (await app.deps.store.eventsOf(id)).filter((e) => e.kind === 'copia_descargada');
     assert.ok(event);
   });
@@ -125,6 +125,17 @@ describe('en catalán, de principio a fin', () => {
     const minor = await app.sign(minorBody(16, { relation: 'Mare' }, { lang: 'ca', document: fakeDni(5) }));
     const signed = await app.deps.store.signedRecord(await current(app.deps, { id: minor.id } as Consent));
     assert.equal(signed?.record.representante?.relacion, 'Mare');
+  });
+
+  it('en el panel, lo anotado en la sesión sale en castellano aunque el justificante vaya en catalán', async () => {
+    const { consent } = await sign(app.deps, app.studio, { lang: 'ca', service: 'laser', document: fakeDni(6) });
+    const done = await work(app.deps, app.studio, await review(app.deps, consent), { f_modo: 'suave' });
+    await app.login('dueño');
+    for (const path of [`/panel/consentimientos/${done.id}`, '/panel/registro', '/panel/registro.csv']) {
+      const page = await app.text(path);
+      assert.ok(page.includes('Aparato') && page.includes('Suave'), path);
+      assert.ok(!page.includes('Aparell') && !page.includes('Suau'), path);
+    }
   });
 
   it('un enlace que no vale lo dice en el idioma del móvil', async () => {

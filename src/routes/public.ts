@@ -7,6 +7,7 @@ import { createConsent, openDocument, submissionKey } from '../domain/consents.j
 import { clientDocuments, COPY_TOKEN_RE, copyLinkExpired, createLink, downloadName, hashCopyToken, OPEN_MINUTES, openPass, THANKS_MINUTES, validPass } from '../domain/copy.js';
 import { completeReset, requestReset, RESET_SENT, userForReset } from '../domain/passwords.js';
 import type { Consent, CopyLink, Studio } from '../domain/types.js';
+import { reference } from '../domain/record.js';
 import { unsubscribe, verifyUnsubscribeToken } from '../domain/unsubscribe.js';
 import { authenticate, LOGIN_ERROR } from '../domain/users.js';
 import { dayFromParts, str } from '../domain/util.js';
@@ -145,7 +146,7 @@ async function thanks(kit: Kit, c: Call): Promise<void> {
   }
   const signed = await kit.store.signedRecord(consent);
   if (!signed) return badLink(kit, c);
-  return html(c.res, pub.thanks(v, { name: signed.record.persona.nombre, artist: consent.artist, email: signed.record.persona.correo, url: `/copia/${param(c, 1)}` }));
+  return html(c.res, pub.thanks(v, { name: signed.record.persona.nombre, artist: consent.artist, email: signed.record.persona.correo, url: `/copia/${param(c, 1)}`, signedAt: consent.signedAt, reference: reference(consent.id) }));
 }
 
 async function documents(kit: Kit, c: Call): Promise<void> {

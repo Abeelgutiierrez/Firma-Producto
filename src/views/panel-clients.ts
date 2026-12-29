@@ -3,7 +3,7 @@ import { isBlocked, isBlockedConsent } from '../domain/blocking.js';
 import { LEGAL_MONTHS } from '../domain/clients.js';
 import type { ErasePlan } from '../domain/clients.js';
 import { letterhead, studioRecord } from '../domain/record.js';
-import { serviceLabel, serviceOf } from '../domain/texts.js';
+import { serviceLabel, serviceOf, workAnswers } from '../domain/texts.js';
 import type { AccessRecord, Client, Consent, ConsentEvent, Mail, MarketingSource, Studio } from '../domain/types.js';
 import { can } from '../domain/users.js';
 import { ageOn, daysToBirthday, esc, fmtDate, fmtDateTime, fmtLongDate } from '../domain/util.js';
@@ -23,7 +23,7 @@ export function clientsList({ user }: PanelContext, d: { page: Page<Client & { c
   const table = rows ? `<table class="table"><thead><tr><th scope="col">Cliente</th><th scope="col">Contacto</th><th scope="col">Nacimiento</th><th scope="col">Consentimientos</th></tr></thead><tbody>${rows}</tbody></table>`
     : `<p class="empty">${d.q ? 'No hay nadie con esa búsqueda.' : d.blocked ? 'No hay ninguna ficha bloqueada.' : 'La ficha se crea sola la primera vez que alguien firma.'}</p>`;
   return {
-    title: d.blocked ? 'Fichas bloqueadas' : 'Clientes', sub: plural(d.page.total, 'persona', 'personas'),
+    title: d.blocked ? 'Fichas bloqueadas' : 'Clientes', sub: plural(d.page.total, 'persona', 'personas'), card: true,
     content: `${d.blocked ? `<p class="notice">Pidieron que se borraran sus datos. Se guardan solo por si los reclama una inspección o un juez, y se borran solas al acabar el plazo legal.</p>` : ''}
 ${searchBox('/panel/clientes', d.q, 'Nombre, documento, teléfono o correo', d.blocked ? '<input type="hidden" name="bloqueados" value="1">' : '')}
 ${table}${pager(d.page, '/panel/clientes', { q: d.q, bloqueados: d.blocked ? '1' : '' })}
@@ -81,7 +81,7 @@ export function clientEdit(_ctx: PanelContext, { client: c, errors = {}, values 
   const at = `/panel/clientes/${esc(c.id)}`;
   const f = (key: keyof Client & string, label: string, extra = 'maxlength="200"'): string => field(key, label, input(extra, value(values, key, String(c[key] ?? ''))), { error: errors[key] });
   return {
-    title: `Corregir los datos de ${c.firstName}`,
+    title: `Corregir los datos de ${c.firstName}`, card: true,
     content: `<form method="post" action="${at}/editar" class="wide"><p>Cambia la ficha y los correos de ahora en adelante. Los consentimientos ya firmados no cambian.</p>
 <div class="pair">${f('firstName', 'Nombre')}${f('lastName', 'Apellidos')}</div>
 <div class="pair">${f('dni', 'Documento')}${f('birthDate', 'Nacimiento', 'type="date"')}</div>
@@ -100,7 +100,7 @@ export function clientErase(_ctx: PanelContext, { client: c, plan }: { client: C
 <p>Contéstale que has bloqueado sus datos y hasta cuándo.</p></div>`
     : `<div class="reading"><p>No hay nada de ${esc(fullName(c))} que la ley obligue a guardar. Se borrarán su ficha, sus consentimientos, sus documentos y sus correos.</p><p><b>No se puede deshacer.</b></p></div>`;
   return {
-    title: blocked ? 'Bloquear sus datos' : 'Borrar sus datos', sub: fullName(c),
+    title: blocked ? 'Bloquear sus datos' : 'Borrar sus datos', sub: fullName(c), card: true,
     content: `<form method="post" action="${at}/borrar" class="wide">${body}
 <div class="actions"><button class="btn">${blocked ? 'Bloquear sus datos' : 'Borrarlo todo'}</button> <a class="btn plain" href="${at}">Cancelar</a></div></form>`,
   };
@@ -131,7 +131,7 @@ export function registerPage({ profile, user, studio }: PanelContext, d: Registe
   const rows = d.page.rows.map((r) => {
     const service = serviceOf(profile, r.service);
     const materials = r.products.length ? `<ul class="plain">${r.products.map((p) => `<li>${esc([p.brand, p.name].filter(Boolean).join(' '))}<small>${productDetail(p)}</small></li>`).join('')}</ul>`
-      : r.fields.filter((f) => f.respuesta).map((f) => `${esc(f.pregunta)}: ${esc(f.respuesta)}`).join('<br>') || (service?.work.products?.required ? 'Sin anotar' : '');
+      : workAnswers(profile, r.service, r.fields).filter((f) => f.answer).map((f) => `${esc(f.label)}: ${esc(f.answer)}`).join('<br>') || (service?.work.products?.required ? 'Sin anotar' : '');
     return `<tr><td>${esc(fmtDate(r.date))}</td><td><a href="/panel/consentimientos/${esc(r.consentId)}">${esc(r.signerName)}</a><small>${esc(r.signerDocument)}</small></td>
 <td>${esc(serviceLabel(profile, r.service))}<small>Sesión ${r.session}${r.version > 1 ? ', corregida' : ''}</small></td><td data-label="Aplicador">${esc(r.applicator)}</td><td>${materials}</td></tr>`;
   }).join('');
@@ -142,8 +142,8 @@ ${d.reactions.map((e) => `<tr><td data-label="Empezó">${esc(fmtDate(String(e.da
   return {
     title: 'Libro de registro', sub: 'Cada sesión con quién la hizo y los productos y lotes utilizados. La ley obliga a guardarlo 3 años.',
     actions: `${can(user, 'datos') ? `<a class="btn line" href="/panel/registro.csv${params ? `?${esc(params)}` : ''}">Descargar para Excel</a>` : ''}<button type="button" class="btn line" data-print>Imprimir</button>`,
-    content: `${printedHead(studio, d)}${searchBox('/panel/registro', d.q, 'Lote, marca, registro o persona', filters)}
+    content: `${printedHead(studio, d)}<div class="card">${searchBox('/panel/registro', d.q, 'Lote, marca, registro o persona', filters)}
 ${rows ? `<table class="table register"><thead><tr><th scope="col">Fecha</th><th scope="col">Persona</th><th scope="col">Servicio</th><th scope="col">Aplicador</th><th scope="col">Productos y datos</th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="empty">${params ? 'No hay ninguna sesión con esa búsqueda.' : 'Las sesiones aparecen aquí al registrarlas.'}</p>`}
-${pager(d.page, '/panel/registro', query)}${reactions}`,
+${pager(d.page, '/panel/registro', query)}</div>${reactions}`,
   };
 }

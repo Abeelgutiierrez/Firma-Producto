@@ -122,22 +122,12 @@ export interface FontFamily {
   fallback: string;
 }
 
-/** Colores de la cabecera y de la portada cuando no van sobre el papel: una pared pintada, un color de marca… */
-export interface HeaderTheme {
-  paper: string;
-  ink: string;
-  soft: string;
-  /** La línea. */
-  accent: string;
-  /** Color del halo, si la línea brilla como una tira de luz. */
-  glow?: string;
-}
-
+/** El aspecto ANAX: barra y cabeceras negras, fondo gris azulado, tarjetas blancas y un azul para lo que importa. */
 export interface Theme {
   colors: {
-    /** Fondo de la página. */
+    /** Fondo de la página y de los bloques dentro de una tarjeta. */
     paper: string;
-    /** Fondo de campos y bloques. */
+    /** Fondo de las tarjetas y de los campos. */
     surface: string;
     /** Texto. */
     ink: string;
@@ -145,23 +135,18 @@ export interface Theme {
     soft: string;
     /** Bordes y separadores. */
     line: string;
-    /** Color de marca: la línea de progreso, los enlaces y el foco. */
+    /** Cabecera del formulario, botones, correos y PDF. Cada estudio puede poner el suyo en Ajustes. */
+    brand: string;
+    /** Enlaces, foco y lo que se quiere destacar. */
     accent: string;
-    /** Botón principal. Por defecto, la tinta. */
-    button?: string;
   };
-  header?: HeaderTheme;
-  /** `display` es la de los titulares grandes y el nombre; los títulos pequeños van en la del texto, que se lee mejor. */
+  /** `display` es la de los titulares y el nombre del estudio. */
   fonts: { text: FontFamily; display: FontFamily };
   /** Peso y espaciado de los titulares. */
   displayWeight: number;
   displayTracking: string;
-  /** Grosor añadido a los titulares («0.45px»), si la letra tiene trazos tan finos que en pantalla se pierden. */
-  displayStroke?: string;
-  /** Redondeo de campos y botones. */
+  /** Redondeo de los campos y los bloques. Las tarjetas llevan un poco más. */
   corner: string;
-  /** Trazo de la línea de progreso: recta o en onda. */
-  stroke: 'recta' | 'onda';
 }
 
 export interface Brand {
@@ -169,7 +154,7 @@ export interface Brand {
   name: string;
   /** Logo para la web (.svg o .png) dentro de negocio/marca/. null: el nombre escrito. */
   logo: string | null;
-  /** El logo para la cabecera (.svg o .png), si `theme.header` tiene un fondo en el que el otro no se lee. */
+  /** El logo para la cabecera (.svg o .png), que va sobre `colors.brand`. Sin él, `logo` sale sobre una placa clara. */
   logoHeader?: string;
   /** Logo en PNG o JPG para los correos y el PDF, que no admiten SVG. */
   logoImage: string | null;

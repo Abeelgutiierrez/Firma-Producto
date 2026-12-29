@@ -22,6 +22,7 @@
     "conservacion": "tsx scripts/conservacion.ts",
     "copia": "tsx scripts/copia.ts",
     "sello": "tsx scripts/sello.ts",
+    "carga": "node --import tsx --test test/e2e/load.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",

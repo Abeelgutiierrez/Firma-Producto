@@ -23,7 +23,7 @@ export async function buildConsentPdf(record: SignedRecord, signHash: string, lo
   });
   await w.header({
     logo: look.logo, name: estudio.nombre, lines: [...(look.logo ? [estudio.nombre] : []), ...letterhead(estudio, t.authorization)],
-    title, reference: `${t.reference}: ${ref}. ${t.signedAt}: ${ev.hora_local}`,
+    title, reference: `${t.reference}: ${ref}`, note: `${t.signedAt}: ${ev.hora_local}`,
   });
 
   w.heading(t.person).fields([

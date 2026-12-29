@@ -7,7 +7,7 @@ export { laser } from './services/laser.js';
 export { micropigmentation } from './services/micropigmentation.js';
 export { piercing } from './services/piercing.js';
 export { tattoo } from './services/tattoo.js';
-export { ATKINSON, THEME } from './theme.js';
+export { INSTRUMENT_SANS, THEME, UNBOUNDED } from './theme.js';
 
 /** Cambios sobre un servicio del catálogo. Lo que no se indique se queda como está. */
 export interface ServiceChanges extends Partial<Omit<ServiceDefinition, 'key' | 'information' | 'health'>> {

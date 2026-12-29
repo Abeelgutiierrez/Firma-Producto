@@ -9,7 +9,7 @@ import { esc, fmtDateTime, fmtLongDate } from '../domain/util.js';
 import { dict } from '../i18n/index.js';
 import { tr } from '../profile/types.js';
 import type { BusinessProfile, HealthQuestion, Lang, ServiceDefinition } from '../profile/types.js';
-import { brandMark, checkbox, errorLine, field, input, jsonScript, page, select, stroke, studioTitle, textarea } from './layout.js';
+import { anaxLogo, bars, brandMark, checkbox, errorLine, field, icon, input, jsonScript, page, select, studioTitle, textarea } from './layout.js';
 
 /** Lo que necesita cualquier página de un estudio. */
 export interface StudioView {
@@ -18,31 +18,35 @@ export interface StudioView {
   lang: Lang;
 }
 
-function masthead({ profile, studio, lang }: StudioView, languages = false, query = ''): string {
-  const langs = languages && profile.languages.length > 1
-    ? `<nav class="langs" aria-label="${esc(dict(lang).form.language)}">${profile.languages.map((l) => `<a href="?${query}lang=${l}" lang="${l}" hreflang="${l}"${l === lang ? ' aria-current="true"' : ''}>${esc(dict(l).name)}</a>`).join('')}</nav>`
-    : '';
-  return `<header class="masthead">${mark(profile, studio)}${langs}</header>`;
+function languageLinks(profile: BusinessProfile, lang: Lang, query = ''): string {
+  if (profile.languages.length < 2) return '';
+  return `<nav class="langs" aria-label="${esc(dict(lang).form.language)}">${profile.languages.map((l) => `<a href="?${query}lang=${l}" lang="${l}" hreflang="${l}"${l === lang ? ' aria-current="true"' : ''}>${esc(dict(l).name)}</a>`).join('')}</nav>`;
 }
 
-/** Nombre o logo de la cabecera: el del estudio o, sin estudio, el de la plataforma. */
-function mark(profile: BusinessProfile, studio: Studio | null): string {
+/** Logo o nombre del estudio. */
+function mark(profile: BusinessProfile, studio: Studio): string {
   const logo = headerLogo(profile, studio);
-  return `<span class="mark">${brandMark(logo?.src ?? null, studio?.name ?? profile.brand.name, logo?.plate)}</span>`;
+  return `<span class="mark">${brandMark(logo?.src ?? null, studio.name, logo?.plate)}</span>`;
+}
+
+/** Cabecera del color de la marca, con el nombre del estudio. La tarjeta de debajo se monta sobre ella. */
+function banner({ profile, studio, lang }: StudioView, o: { languages?: boolean; query?: string; heading?: boolean } = {}): string {
+  const tag = o.heading ? 'h1' : 'p';
+  return `<header class="banner">${o.languages ? languageLinks(profile, lang, o.query) : ''}<${tag}>${mark(profile, studio)} <span class="kicker">${esc(dict(lang).form.kicker)}</span></${tag}></header>`;
 }
 
 function footer({ studio, lang }: StudioView): string {
   const t = dict(lang).legal;
   const at = `/s/${esc(studio.slug)}`;
-  return `<footer class="foot"><span>${esc([studio.name, studio.address, studio.city].filter(Boolean).join(', '))}</span>
-<a href="${at}/privacidad?lang=${lang}">${esc(t.privacy)}</a> <a href="${at}/aviso-legal?lang=${lang}">${esc(t.notice)}</a></footer>`;
+  return `<footer class="foot"><p>${esc([studio.name, studio.address, studio.city].filter(Boolean).join(', '))}</p>
+<p><a href="${at}/privacidad?lang=${lang}">${esc(t.privacy)}</a> <a href="${at}/aviso-legal?lang=${lang}">${esc(t.notice)}</a></p>${anaxLogo()}</footer>`;
 }
 
-/** Página corta de un estudio: la línea completa y un mensaje. */
-function studioPage(v: StudioView, title: string, main: string, o: { languages?: boolean; kiosk?: boolean; head?: string } = {}): string {
+/** Página corta de un estudio: un mensaje en la tarjeta. */
+function studioPage(v: StudioView, title: string, main: string, o: { languages?: boolean; kiosk?: boolean; head?: string; cls?: string } = {}): string {
   return page({
-    profile: v.profile, lang: v.lang, title: studioTitle(title, v.studio), accent: v.studio.color, bodyClass: `public${o.kiosk ? ' kiosk' : ''}`, open: true, head: o.head ?? '',
-    body: `<div class="band">${masthead(v, o.languages)}${stroke(v.profile.brand.theme, 100)}</div><main class="sheet">${main}</main>${o.kiosk ? '' : footer(v)}`,
+    profile: v.profile, lang: v.lang, title: studioTitle(title, v.studio), brand: v.studio.color, bodyClass: `public${o.kiosk ? ' kiosk' : ''}`, head: o.head ?? '',
+    body: `${banner(v, { languages: o.languages ?? false })}<main class="sheet ${o.cls ?? ''}">${main}</main>${o.kiosk ? `<footer class="foot">${anaxLogo()}</footer>` : footer(v)}`,
   });
 }
 
@@ -62,26 +66,27 @@ export interface LandingInput {
 export function landing({ profile, lang, studio, demo, legal }: LandingInput): string {
   const { brand } = profile;
   const { welcome } = brand;
-  const langs = profile.languages.length > 1
-    ? `<nav class="langs" aria-label="${esc(dict(lang).form.language)}">${profile.languages.map((l) => `<a href="?lang=${l}" lang="${l}" hreflang="${l}"${l === lang ? ' aria-current="true"' : ''}>${esc(dict(l).name)}</a>`).join('')}</nav>` : '';
   const start = { es: 'Empezar', ca: 'Començar' }[lang];
   const panel = { es: 'Panel del estudio', ca: 'Panell de l’estudi' }[lang];
   const actions = studio
-    ? `<a class="btn" href="/s/${esc(studio.slug)}?lang=${lang}">${start}</a> <a class="btn plain" href="/panel">${panel}</a>`
+    ? `<a class="btn" href="/s/${esc(studio.slug)}?lang=${lang}">${start}</a> <a class="btn line" href="/panel">${panel}</a>`
     : `<a class="btn" href="/panel">${{ es: 'Entrar al panel', ca: 'Entrar al panell' }[lang]}</a>`;
   const demoList = demo.length ? `<section class="demo"><h2>Demostración</h2>
 <p>Los datos son ficticios. Abre el formulario en el móvil, firma y mira cómo llega al panel.</p>
-<ul>${demo.map((s) => `<li style="--accent:${esc(s.color)}"><b>${esc(s.name)}</b><span><a href="/s/${esc(s.slug)}">Formulario</a> <a href="/panel/login">Panel</a></span></li>`).join('')}</ul></section>` : '';
+<ul>${demo.map((d) => `<li><b>${esc(d.name)}</b><span><a href="/s/${esc(d.slug)}">Formulario</a> <a href="/panel/login">Panel</a></span></li>`).join('')}</ul></section>` : '';
   const image = welcome.image ? `<img class="welcome-image" src="/marca/${encodeURI(welcome.image.src)}" alt="${esc(tr(welcome.image.alt, lang))}">` : '';
-  const body = `<header class="masthead">${mark(profile, studio)}${langs}</header>
+  const legalLinks = studio ? `<a href="/s/${esc(studio.slug)}/privacidad?lang=${lang}">${esc(dict(lang).legal.privacy)}</a> <a href="/s/${esc(studio.slug)}/aviso-legal?lang=${lang}">${esc(dict(lang).legal.notice)}</a>` : legal ? PLATFORM_LINKS : '';
+  // La portada es de ANAX: negra. Con un solo estudio, arriba va su nombre y ANAX firma al pie.
+  const body = `<header class="masthead">${studio ? mark(profile, studio) : anaxLogo()}${languageLinks(profile, lang)}</header>
 <main class="welcome${welcome.image ? ' with-image' : ''}">
 <div><h1>${esc(tr(welcome.title, lang)).replace(/\n/g, '\n<br>')}</h1>
-${stroke(brand.theme, 100, true)}
 <p>${esc(tr(welcome.text, lang))}</p>
 <div class="actions">${actions}</div></div>
-${image}</main>${demoList}${studio ? footer({ profile, studio, lang }) : legal ? platformFooter() : ''}`;
-  return page({ profile, lang, title: studio?.name ?? brand.name, body, accent: studio?.color, bodyClass: 'public landing band', open: true });
+${image}</main>${demoList}<footer class="foot">${studio ? anaxLogo() : ''}${legalLinks ? `<p>${legalLinks}</p>` : ''}</footer>`;
+  return page({ profile, lang, title: studio?.name ?? brand.name, body, brand: studio?.color, bodyClass: 'landing', top: '#000000' });
 }
+
+const PLATFORM_LINKS = '<a href="/privacidad">Privacidad</a> <a href="/aviso-legal">Aviso legal</a>';
 
 // ── Formulario de consentimiento ────────────────────────────────────────────
 
@@ -124,6 +129,8 @@ function birthField(lang: Lang, o: { autocomplete?: boolean; error?: string } = 
 <div class="birth-parts">${part('birthDay', w.day, 'bday-day', 2)}${part('birthMonth', w.month, 'bday-month', 2)}${part('birthYear', w.year, 'bday-year', 4)}</div>${errorLine('birthDate', o.error)}</div>`;
 }
 
+const STEPS = 5;
+
 export function consentForm(v: StudioView & { kiosk: boolean }): string {
   const { profile, studio, lang, kiosk } = v;
   const t = dict(lang);
@@ -139,11 +146,12 @@ ${field(`${prefix}documentType`, f.who.documentType, select([['dni', f.who.dni],
 ${field(`${prefix}document`, key ? f.guardian.document : f.who.document, input('maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false"'), { field: `${key}document` })}</div>`;
   const questions = [...new Map(services.flatMap((s) => s.health).map((q) => [q.key, q])).values()];
   const step = (n: number, title: string, lead: string, body: string): string => `<section class="step" data-step="${n}" aria-labelledby="step-${n}"${n ? ' hidden' : ''}>
-<div class="step-head"><h2 id="step-${n}" tabindex="-1">${esc(title)}</h2>${lead ? `<p>${esc(lead)}</p>` : ''}</div>
+<h2 id="step-${n}" tabindex="-1">${esc(title)}</h2>${lead ? `<p class="lead">${esc(lead)}</p>` : ''}
 <div class="step-body">${body}</div></section>`;
   const pad = (key: string, label: string): string => `<div class="signature" data-field="${key}">
-<div class="signature-label"><b id="${key}-label">${esc(label)}</b><button type="button" class="btn plain" data-clear="${key}">${esc(f.sign.clear)}</button></div>
-<div class="pad" id="${key}-pad"><canvas role="img" aria-labelledby="${key}-label" aria-describedby="${key}-error"></canvas>${stroke(profile.brand.theme, 100)}<span class="pad-hint">${esc(f.sign.here)}</span></div>
+<b class="label" id="${key}-label">${esc(label)}</b>
+<div class="pad" id="${key}-pad"><canvas role="img" aria-labelledby="${key}-label" aria-describedby="${key}-error"></canvas><span class="pad-hint">${esc(f.sign.here)}</span></div>
+<div class="pad-foot"><span data-today></span><button type="button" class="btn plain" data-clear="${key}">${esc(f.sign.clear)}</button></div>
 ${errorLine(key)}</div>`;
 
   const who = `${`<div class="pair">${field('firstName', f.who.firstName, input(`maxlength="80" ${auto('given-name')}`))}${field('lastName', f.who.lastName, input(`maxlength="120" ${auto('family-name')}`))}</div>`}
@@ -166,7 +174,7 @@ ${services.map((s) => `<label class="service"><input type="radio" name="service"
 ${errorLine('service')}</div>
 ${services.map((s) => serviceFields(s, studio, lang)).join('')}`;
 
-  const info = `<div class="reading">${services.map((s) => {
+  const info = `<div class="reading scroll" id="info" role="region" tabindex="0" aria-labelledby="step-3">${services.map((s) => {
     const list = texts.get(s.key);
     if (!list) return '';
     const own = common ? list.information.slice(0, -common) : list.information;
@@ -192,7 +200,7 @@ ${pad('signature', f.sign.yours)}
 
   const config = {
     slug: studio.slug, lang, kiosk, idle: options.kioskIdleSeconds,
-    steps: f.steps.map((name, i) => `${f.stepOf(i + 1, f.steps.length)}: ${name}`),
+    steps: Array.from({ length: STEPS }, (_, i) => f.stepOf(i + 1, STEPS)),
     services: Object.fromEntries(services.map((s) => [s.key, {
       label: tr(s.label, lang), minAge: s.minAge, tooYoung: t.errors.minAge(tr(s.label, lang), s.minAge),
       health: s.health.map((h) => h.key), description: s.description.required, fields: s.fields.filter((x) => x.required).map((x) => x.key),
@@ -203,9 +211,8 @@ ${pad('signature', f.sign.yours)}
     errors: Object.fromEntries(Object.entries(t.errors).filter(([, x]) => typeof x === 'string')),
   };
   const idle = kiosk ? `<dialog id="idle"><h2>${esc(f.idle.title)}</h2><p id="idle-text"></p><button type="button" class="btn">${esc(f.idle.stay)}</button></dialog>` : '';
-  const body = `<div class="band">${masthead(v, true, kiosk ? 'modo=mostrador&amp;' : '')}
-<div class="progress">${stroke(profile.brand.theme, 100 / f.steps.length)}<p id="progress" aria-live="polite">${esc(config.steps[0] ?? '')}</p></div></div>
-<main><h1 class="form-title">${esc(f.title(studio.name))}</h1>
+  const body = `${banner(v, { languages: true, query: kiosk ? 'modo=mostrador&amp;' : '', heading: true })}
+<main class="sheet">${bars(STEPS, 1)}<p class="step-of" id="progress" aria-live="polite">${esc(config.steps[0] ?? '')}</p>
 <noscript><p class="notice bad">${esc(f.noScript)}</p></noscript>
 <form id="consent" novalidate hidden>
 ${step(0, f.who.title, f.who.lead, who)}
@@ -214,21 +221,25 @@ ${step(2, f.health.title, f.health.lead, questions.map((q) => healthQuestion(q, 
 ${step(3, f.info.title, f.info.lead, info)}
 ${step(4, f.sign.title, '', sign)}
 <div class="nav"><div><p class="notice bad" id="failed" role="alert" hidden></p>
-<button type="button" class="btn" id="next">${esc(f.next)}</button> <button type="button" class="btn plain" id="back" hidden>${esc(f.back)}</button></div></div>
+<button type="button" class="btn line" id="back" hidden>${esc(f.back)}</button> <button type="button" class="btn" id="next">${esc(f.next)}</button></div></div>
 </form></main>${idle}${footer(v)}
 <script type="application/json" id="config">${jsonScript(config)}</script>`;
-  return page({ profile, lang, title: f.title(studio.name), body, accent: studio.color, bodyClass: `public form${kiosk ? ' kiosk' : ''}`, open: true, scripts: ['signature-pad.js', 'form.js'] });
+  return page({ profile, lang, title: f.title(studio.name), body, brand: studio.color, bodyClass: `public form${kiosk ? ' kiosk' : ''}`, scripts: ['signature-pad.js', 'form.js'] });
 }
 
 // ── Después de firmar ───────────────────────────────────────────────────────
 
+const DONE = `<div class="tick">${icon('hecho')}</div>`;
+
 /** En el móvil de la persona: qué pasa ahora y un enlace a lo firmado, que vale una hora. */
-export function thanks(v: StudioView, d: { name: string; artist: string; email: string; url: string }): string {
+export function thanks(v: StudioView, d: { name: string; artist: string; email: string; url: string; signedAt: string; reference: string }): string {
   const t = dict(v.lang).thanks;
-  return studioPage(v, t.title(d.name), `<h1>${esc(t.title(d.name))}</h1>
+  return studioPage(v, t.title(d.name), `${DONE}<h1>${esc(t.title(d.name))}</h1>
+<p>${esc(t.done(fmtDateTime(d.signedAt)))}</p>
+<p><span class="badge">${esc(`${t.reference} ${d.reference}`)}</span></p>
 <p class="big">${esc(t.next(d.artist))}</p>
 <p>${esc(d.email ? t.copyTo(d.email) : t.noEmail)}</p>
-<p><a class="btn" href="${esc(d.url)}">${esc(t.viewCopy)}</a></p>`);
+<p><a class="btn" href="${esc(d.url)}">${esc(t.viewCopy)}</a></p>`, { cls: 'done' });
 }
 
 /** Segundos que la tableta enseña el aviso antes de quedar lista para la siguiente persona. */
@@ -238,11 +249,11 @@ export const KIOSK_RESET_SECONDS = 25;
 export function thanksKiosk(v: StudioView): string {
   const t = dict(v.lang).thanks;
   const again = `/s/${v.studio.slug}?modo=mostrador`;
-  return studioPage(v, t.kioskTitle, `<h1>${esc(t.kioskTitle)}</h1>
+  return studioPage(v, t.kioskTitle, `${DONE}<h1>${esc(t.kioskTitle)}</h1>
 <p class="big">${esc(t.kiosk)}</p>
 <p>${esc(t.kioskCopy)}</p>
 <p class="help">${esc(t.kioskReset(KIOSK_RESET_SECONDS))}</p>
-<p><a class="btn" href="${esc(again)}">${esc(t.again)}</a></p>`, { kiosk: true, head: `<meta http-equiv="refresh" content="${KIOSK_RESET_SECONDS};url=${esc(again)}">\n` });
+<p><a class="btn" href="${esc(again)}">${esc(t.again)}</a></p>`, { kiosk: true, cls: 'done', head: `<meta http-equiv="refresh" content="${KIOSK_RESET_SECONDS};url=${esc(again)}">\n` });
 }
 
 export function documentsPage(v: StudioView, d: { signedAt: string; documents: DocumentInfo[]; url: string; expiresAt: string }): string {
@@ -265,7 +276,7 @@ const contactOfStudio = (studio: Studio): string => [studio.phone, studio.email]
 export function documentsGate(v: StudioView, d: { url: string; error?: string; locked?: boolean }): string {
   const t = dict(v.lang).documents;
   if (d.locked) return studioPage(v, t.lockedTitle, `<h1>${esc(t.lockedTitle)}</h1><p>${esc(t.locked(v.studio.name, contactOfStudio(v.studio)))}</p>`);
-  return studioPage(v, t.openTitle, `<form method="post" action="${esc(d.url)}" class="narrow"><h1>${esc(t.openTitle)}</h1>
+  return studioPage(v, t.openTitle, `<form method="post" action="${esc(d.url)}" class="stack"><h1>${esc(t.openTitle)}</h1>
 <p>${esc(t.openText)}</p>
 ${birthField(v.lang, d.error ? { error: d.error } : {})}
 <div class="actions"><button class="btn">${esc(t.open)}</button></div></form>`);
@@ -289,14 +300,12 @@ export function unsubscribePage(v: StudioView, { action, done }: { action: strin
 export function legalPage(v: StudioView, d: { title: string; sections: TextSection[]; updated: string }): string {
   return studioPage(v, d.title, `<article class="reading"><h1>${esc(d.title)}</h1>
 <p class="help">${esc(dict(v.lang).legal.updated(fmtLongDate(d.updated, v.lang)))}</p>
-${infoHtml(d.sections)}</article>`, { languages: true });
+${infoHtml(d.sections)}</article>`, { languages: true, cls: 'long' });
 }
-
-const platformFooter = (): string => '<footer class="foot"><a href="/privacidad">Privacidad</a> <a href="/aviso-legal">Aviso legal</a></footer>';
 
 /** Avisos de la empresa que presta el programa. */
 export function platformLegalPage(profile: BusinessProfile, d: { title: string; sections: TextSection[]; updated: string }): string {
-  return plain(profile, d.title, `<article class="reading"><h1>${esc(d.title)}</h1><p class="help">Última actualización: ${esc(fmtLongDate(d.updated))}</p>${infoHtml(d.sections)}</article>`);
+  return plain(profile, d.title, `<article class="reading"><h1>${esc(d.title)}</h1><p class="help">Última actualización: ${esc(fmtLongDate(d.updated))}</p>${infoHtml(d.sections)}</article>`, 'es', 'long');
 }
 
 export function studioNotice(v: StudioView, title: string, text: string): string {
@@ -305,8 +314,8 @@ export function studioNotice(v: StudioView, title: string, text: string): string
 
 // ── Avisos sin estudio y acceso al panel ────────────────────────────────────
 
-function plain(profile: BusinessProfile, title: string, main: string, lang: Lang = 'es'): string {
-  return page({ profile, lang, title, bodyClass: 'public', open: true, body: `<div class="band"><header class="masthead">${mark(profile, null)}</header>${stroke(profile.brand.theme, 100)}</div><main class="sheet">${main}</main>` });
+function plain(profile: BusinessProfile, title: string, main: string, lang: Lang = 'es', cls = ''): string {
+  return page({ profile, lang, title, bodyClass: 'public platform', top: '#000000', body: `<header class="banner"><p>${anaxLogo()}</p></header><main class="sheet ${cls}">${main}</main>` });
 }
 
 export function notice(profile: BusinessProfile, title: string, text: string, link: [href: string, label: string] | null = ['/', 'Ir al inicio'], lang: Lang = 'es'): string {
@@ -321,7 +330,7 @@ export function notFound(profile: BusinessProfile, lang: Lang = 'es'): string {
 const message = (type: 'ok' | 'bad', text: string | undefined): string => (text ? `<p class="notice ${type}" role="${type === 'bad' ? 'alert' : 'status'}">${esc(text)}</p>` : '');
 
 export function login(profile: BusinessProfile, { error, email = '', demoEmails, info }: { error?: string; email?: string; demoEmails: string[]; info?: string }): string {
-  return plain(profile, 'Entrar al panel', `<form method="post" action="/panel/login" class="narrow"><h1>Entrar al panel</h1>
+  return plain(profile, 'Entrar al panel', `<form method="post" action="/panel/login" class="stack"><h1>Entrar al panel</h1>
 ${message('bad', error)}${message('ok', info)}
 ${field('email', 'Correo', input('type="email" autocomplete="username" required autofocus', email))}
 ${field('password', 'Contraseña', input('type="password" autocomplete="current-password" required'))}
@@ -332,7 +341,7 @@ ${demoEmails.length ? `<p class="notice">Cuentas de la demostración: ${demoEmai
 export function forgotPassword(profile: BusinessProfile, { sent, error }: { sent?: string; error?: string } = {}): string {
   const title = 'Recuperar el acceso';
   if (sent) return plain(profile, title, `<h1>${title}</h1>${message('ok', sent)}<p><a class="btn" href="/panel/login">Volver a la entrada</a></p>`);
-  return plain(profile, title, `<form method="post" action="/panel/recuperar" class="narrow"><h1>${title}</h1>
+  return plain(profile, title, `<form method="post" action="/panel/recuperar" class="stack"><h1>${title}</h1>
 <p>Escribe el correo con el que entras al panel. Te enviaremos un enlace para crear una contraseña nueva.</p>
 ${message('bad', error)}
 ${field('email', 'Correo', input('type="email" autocomplete="username" required autofocus'))}
@@ -341,7 +350,7 @@ ${field('email', 'Correo', input('type="email" autocomplete="username" required 
 
 export function resetPassword(profile: BusinessProfile, { token, name, errors = {} }: { token: string; name: string; errors?: Record<string, string> }): string {
   const title = 'Contraseña nueva';
-  return plain(profile, title, `<form method="post" action="/panel/restablecer/${esc(token)}" class="narrow"><h1>${title}</h1>
+  return plain(profile, title, `<form method="post" action="/panel/restablecer/${esc(token)}" class="stack"><h1>${title}</h1>
 <p>Hola, ${esc(name)}. Elige una de al menos ${MIN_PASSWORD} caracteres. Al guardarla se cerrarán tus sesiones abiertas.</p>
 ${field('password', 'Contraseña nueva', input(`type="password" autocomplete="new-password" minlength="${MIN_PASSWORD}" required autofocus`), { error: errors.password })}
 ${field('repeat', 'Repítela', input('type="password" autocomplete="new-password" required'), { error: errors.repeat })}

@@ -1,5 +1,5 @@
 // Pantallas del panel sobre el propio estudio: cartel del QR, cumpleaños, correos, ajustes y cuentas.
-import { webLogo } from '../domain/brand.js';
+import { headerLogo } from '../domain/brand.js';
 import { artistsFor, offeredServices } from '../domain/texts.js';
 import type { Mail, MailKind, Studio, StudioUser } from '../domain/types.js';
 import { MIN_PASSWORD } from '../domain/users.js';
@@ -7,7 +7,7 @@ import { esc, fmtDate, fmtDateTime } from '../domain/util.js';
 import { tr } from '../profile/types.js';
 import type { Lang } from '../profile/types.js';
 import type { Page } from '../storage/store.js';
-import { brandMark, checkbox, errorLine, field, input, stroke, textarea } from './layout.js';
+import { anaxLogo, brandMark, checkbox, errorLine, field, input, textarea } from './layout.js';
 import { facts, fullName, pager, plural, value } from './panel.js';
 import type { FormErrors, FormValues, PanelContext, PanelView, Upcoming } from './panel.js';
 
@@ -21,11 +21,13 @@ const POSTER: Record<Lang, { title: string; text: string }> = {
 };
 
 export function qrPage({ profile, studio }: PanelContext, d: { url: string; svg: string; note: string }): PanelView {
+  const logo = headerLogo(profile, studio);
   return {
     title: 'Código QR y tableta', actions: '<button type="button" class="btn" data-print>Imprimir el cartel</button>',
-    content: `<div class="columns"><div class="poster"><p class="mark">${brandMark(webLogo(profile, studio), studio.name)}</p>
-${stroke(profile.brand.theme, 100)}${profile.languages.map((l, i) => (i ? `<p class="also" lang="${l}">${esc(POSTER[l].title)}</p>` : `<h2 lang="${l}">${esc(POSTER[l].title)}</h2>`)).join('')}
-<div class="qr">${d.svg}</div>${profile.languages.map((l) => `<p lang="${l}">${esc(POSTER[l].text)}</p>`).join('')}</div>
+    content: `<div class="columns"><div class="poster"><p class="mark">${brandMark(logo?.src ?? null, studio.name, logo?.plate)}</p>
+<div class="qr">${d.svg}</div>
+${profile.languages.map((l, i) => (i ? `<p class="also" lang="${l}">${esc(POSTER[l].title)}</p>` : `<h2 lang="${l}">${esc(POSTER[l].title)}</h2>`)).join('')}
+${profile.languages.map((l) => `<p lang="${l}">${esc(POSTER[l].text)}</p>`).join('')}${anaxLogo()}</div>
 <aside class="no-print"><section><h2>En el móvil del cliente</h2><p>Imprime el cartel y déjalo en el mostrador. Cada persona lo escanea y firma en su móvil.</p>
 <p class="hash">${esc(d.url)}</p>${d.note ? `<p class="notice">${esc(d.note)}</p>` : ''}</section>
 <section><h2>En una tableta del estudio</h2><p>Abre el formulario en la tableta y déjalo abierto. Se borra solo entre una persona y la siguiente, y si nadie lo toca en ${plural(Math.round(profile.options.kioskIdleSeconds / 60), 'minuto', 'minutos')}.</p>
@@ -47,7 +49,7 @@ ${field(`subject_${l}`, 'Asunto', input('maxlength="150"', b.translations?.[l]?.
   return {
     title: 'Cumpleaños', sub: 'Un correo con un descuento, solo a quien aceptó recibir promociones',
     actions: '<a class="btn line" href="/panel/cumpleanos/vista-previa" target="_blank" rel="noopener">Ver cómo queda</a>',
-    content: `<div class="columns"><form method="post" action="/panel/cumpleanos">
+    content: `<div class="columns"><form method="post" action="/panel/cumpleanos" class="card">
 ${checkbox('enabled', 'Enviar la felicitación el día del cumpleaños', { checked: b.enabled })}
 <div class="pair even">${field('discount', 'Descuento (%)', input('type="number" min="1" max="100"', b.discount))}${field('validDays', 'Días que vale el código', input('type="number" min="1" max="730"', b.validDays))}</div>
 ${field('subject', 'Asunto', input('maxlength="150"', b.subject))}
@@ -75,7 +77,7 @@ ${mails.map((m) => `<tr data-href="/panel/correos/${esc(m.id)}"><td><a href="/pa
 
 export function mailsPage(_ctx: PanelContext, d: { page: Page<Mail>; live: boolean }): PanelView {
   return {
-    title: 'Correos', sub: plural(d.page.total, 'correo', 'correos'),
+    title: 'Correos', sub: plural(d.page.total, 'correo', 'correos'), card: true,
     content: `${d.live ? '' : '<p class="notice"><b>Los correos no salen todavía.</b> Se guardan aquí para que veas cómo quedarán. Para enviarlos hace falta configurar el servicio de correo.</p>'}
 ${mailRows(d.page.rows)}${pager(d.page, '/panel/correos')}`,
   };
@@ -84,8 +86,8 @@ ${mailRows(d.page.rows)}${pager(d.page, '/panel/correos')}`,
 export function mailPage(_ctx: PanelContext, m: Mail): PanelView {
   return {
     title: MAIL_KINDS[m.kind], sub: fmtDateTime(m.createdAt), actions: '<a class="btn line" href="/panel/correos">Todos los correos</a>',
-    content: `${facts([['Para', m.to], ['Asunto', m.subject], ['Código', m.code && `${m.code}, hasta el ${fmtDate(m.validUntil)}`], ['Enlace hasta', !m.code && m.validUntil ? fmtDate(m.validUntil) : ''], ['Estado', { html: mailStatus(m) }], ['Motivo', m.error]])}
-<iframe class="mail" sandbox="" srcdoc="${esc(m.html)}" title="El correo"></iframe>`,
+    content: `<section>${facts([['Para', m.to], ['Asunto', m.subject], ['Código', m.code && `${m.code}, hasta el ${fmtDate(m.validUntil)}`], ['Enlace hasta', !m.code && m.validUntil ? fmtDate(m.validUntil) : ''], ['Estado', { html: mailStatus(m) }], ['Motivo', m.error]])}</section>
+<iframe class="mail" sandbox="allow-same-origin" srcdoc="${esc(m.html)}" title="El correo"></iframe>`,
   };
 }
 
@@ -120,7 +122,7 @@ export function settingsPage(ctx: PanelContext, { errors = {} }: { errors?: Form
 <section data-field="services" class="${errors.services ? 'bad' : ''}"><h2>Servicios</h2>${profile.services.map((x) => checkbox('services[]', `<b>${esc(tr(x.label, 'es'))}</b> ${esc(tr(x.summary, 'es'))}`, { id: `service-${x.key}`, value: x.key, checked: s.services.includes(x.key) })).join('')}${errorLine('services', errors.services)}</section>
 ${team(ctx, errors.artists)}
 <section><h2>Marca</h2>
-<div class="field"><label for="color">Color</label><p class="help" id="color-help">Para la línea, los enlaces y los botones de los correos. En los textos se oscurece si hace falta para que se lea.</p><input type="color" id="color" name="color" value="${esc(s.color)}" aria-describedby="color-help"></div>
+<div class="field"><label for="color">Color</label><p class="help" id="color-help">Para la cabecera del formulario, los botones, los correos y los documentos.</p><input type="color" id="color" name="color" value="${esc(s.color)}" aria-describedby="color-help"></div>
 <div class="field"><label for="logo-file">Logo</label><p class="help" id="logo-help">PNG o JPG, hasta 400 KB. Mejor con fondo transparente.</p>
 <div id="logo-preview">${s.logo ? `<img src="${esc(s.logo)}" alt="Logo actual">` : ''}</div>
 <input type="file" id="logo-file" accept="image/png,image/jpeg" aria-describedby="logo-help logo-error"><input type="hidden" name="logo" id="logo-data" value="${esc(s.logo ?? '')}">
@@ -134,7 +136,7 @@ ${team(ctx, errors.artists)}
 export function usersPage({ user: me }: PanelContext, { users, errors = {}, values = {} }: { users: StudioUser[]; errors?: FormErrors; values?: FormValues }): PanelView {
   return {
     title: 'Usuarios', sub: 'Quién puede entrar al panel',
-    content: `<div class="columns"><div><table class="table"><thead><tr><th scope="col">Persona</th><th scope="col">Rol</th><th scope="col">Acceso</th><th scope="col"><span class="sr">Acciones</span></th></tr></thead><tbody>
+    content: `<div class="columns"><div class="card"><table class="table"><thead><tr><th scope="col">Persona</th><th scope="col">Rol</th><th scope="col">Acceso</th><th scope="col"><span class="sr">Acciones</span></th></tr></thead><tbody>
 ${users.map((u) => `<tr><td><b>${esc(u.name)}</b>${u.id === me.id ? ' (tú)' : ''}<small>${esc(u.email)}</small></td><td>${u.role === 'dueño' ? 'Dueño' : 'Empleado'}</td><td>${u.active ? 'Activo' : 'Retirado'}</td>
 <td>${u.role === 'empleado' ? `<form method="post" action="/panel/usuarios/${esc(u.id)}/${u.active ? 'baja' : 'alta'}"><button class="btn line">${u.active ? 'Retirar el acceso' : 'Devolver el acceso'}<span class="sr"> a ${esc(u.name)}</span></button></form>` : ''}</td></tr>`).join('')}</tbody></table>
 <p class="help">Los empleados comprueban, registran sesiones y consultan clientes y el libro de registro. No ven los correos, los cumpleaños ni los ajustes, y no pueden descargar ni borrar los datos de nadie.</p></div>
@@ -149,7 +151,7 @@ ${field('password', 'Contraseña para la primera vez', input(`type="password" mi
 export function accountPage({ user }: PanelContext, { errors = {} }: { errors?: FormErrors } = {}): PanelView {
   return {
     title: 'Mi cuenta', sub: `${user.name}, ${user.email}`,
-    content: `<form method="post" action="/panel/cuenta/contrasena" class="narrow"><h2>Cambiar la contraseña</h2><p>Se cerrará la sesión en los demás dispositivos.</p>
+    content: `<form method="post" action="/panel/cuenta/contrasena" class="card narrow"><h2>Cambiar la contraseña</h2><p>Se cerrará la sesión en los demás dispositivos.</p>
 ${field('current', 'Contraseña actual', input('type="password" autocomplete="current-password" required'), { error: errors.current })}
 ${field('password', 'Contraseña nueva', input(`type="password" autocomplete="new-password" minlength="${MIN_PASSWORD}" required`), { error: errors.password, help: `Al menos ${MIN_PASSWORD} caracteres.` })}
 ${field('repeat', 'Repite la nueva', input('type="password" autocomplete="new-password" required'), { error: errors.repeat })}

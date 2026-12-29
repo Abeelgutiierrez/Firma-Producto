@@ -77,7 +77,7 @@ function legalReview(profile: BusinessProfile, config: Config, lang: Lang): stri
 async function samples(profile: BusinessProfile, brandDir: string, dir: string): Promise<number> {
   const studio = demoStudio({
     slug: profile.singleStudio ?? 'estudio-de-ejemplo', name: profile.singleStudio ? profile.brand.name : 'Estudio de Ejemplo', legalName: 'Titular Ficticio, S.L.', cif: 'B00000000',
-    authorization: 'PROVA-0001/2026', color: profile.brand.theme.colors.accent, address: 'Carrer de l’Exemple, 12', city: '08700 Igualada', phone: '938 00 00 00', email: 'hola@demo.example',
+    authorization: 'PROVA-0001/2026', color: profile.brand.theme.colors.brand, address: 'Carrer de l’Exemple, 12', city: '08700 Igualada', phone: '938 00 00 00', email: 'hola@demo.example',
     artists: ['Artista Ficticio'], services: profile.services.map((s) => s.key),
   });
   const look = { accent: studio.color, logo: printLogo(profile, studio, brandDir) };

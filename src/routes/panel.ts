@@ -15,7 +15,7 @@ import { reference } from '../domain/record.js';
 import type { SignedRecord } from '../domain/record.js';
 import { completeReview, postpone, reviewPlan } from '../domain/review.js';
 import { updateBirthday, updateStudio } from '../domain/settings.js';
-import { offeredServices, serviceLabel } from '../domain/texts.js';
+import { offeredServices, serviceLabel, workAnswers } from '../domain/texts.js';
 import { CONSENT_STATUSES, STATUS_GROUPS } from '../domain/types.js';
 import type { AccessAction, Actor, Client, Consent, ConsentStatus, StatusGroup, Studio, StudioUser, WorkSession } from '../domain/types.js';
 import { unsubscribe } from '../domain/unsubscribe.js';
@@ -114,14 +114,16 @@ function upcoming(clients: Client[], withinDays: number): Upcoming[] {
 async function today(kit: Kit, c: PanelCall): Promise<void> {
   const { store, profile } = kit;
   const birthdays = profile.options.marketing && can(c.user, 'cumpleanos');
-  const [stats, toReview, toWork, clients] = await Promise.all([
+  const [stats, toReview, toWork, latest, people, clients] = await Promise.all([
     store.consentStats(c.studio.id),
     store.searchConsents(c.studio.id, { statuses: STATUS_GROUPS.esperando, size: 12 }),
     store.searchConsents(c.studio.id, { statuses: STATUS_GROUPS.trabajo, size: 12 }),
+    store.searchConsents(c.studio.id, { size: 6 }),
+    store.searchClients(c.studio.id, { size: 1 }),
     birthdays ? store.marketingClients(c.studio.id) : [],
   ]);
   render(kit, c, 'hoy', panel.today(context(kit, c), {
-    stats, toReview, toWork, birthdays: upcoming(clients, 7), gaps: can(c.user, 'ajustes') ? studioViews.studioGaps(c.studio) : [],
+    stats, toReview, toWork, latest: latest.rows, clients: people.total, birthdays: upcoming(clients, 7), gaps: can(c.user, 'ajustes') ? studioViews.studioGaps(c.studio) : [],
   }));
 }
 
@@ -355,7 +357,7 @@ async function registerCsv(kit: Kit, c: PanelCall): Promise<void> {
     const p = await kit.store.register(c.studio.id, { ...filter, page, size: 500 });
     for (const w of p.rows) {
       const start = [fmtDate(w.date), w.signerName, w.signerDocument, serviceLabel(kit.profile, w.service), w.session, w.version, w.applicator];
-      const end = [w.fields.filter((f) => f.respuesta).map((f) => `${f.pregunta}: ${f.respuesta}`).join(' / '), w.notes, reference(w.consentId)];
+      const end = [workAnswers(kit.profile, w.service, w.fields).filter((f) => f.answer).map((f) => `${f.label}: ${f.answer}`).join(' / '), w.notes, reference(w.consentId)];
       const products = w.products.length ? w.products : [{ brand: '', name: '', lot: '', expiry: '', registration: '' }];
       for (const x of products) rows.push([...start, x.brand, x.name, x.lot, fmtDate(x.expiry) || x.expiry, x.registration, ...end]);
     }

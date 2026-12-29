@@ -42,7 +42,7 @@ export function birthdayEmail(look: Omit<EmailLook, 'lang'>, client: Pick<Client
   const c = mailColors(look);
   const html = brandedEmail({ ...look, lang: text.lang }, subject, [
     mailTitle(t.birthdayTitle(client.firstName)), mailText(paragraphs),
-    `<tr><td style="padding:6px 0 10px"><div style="border-left:3px solid ${c.brand};padding:4px 0 4px 18px">
+    `<tr><td style="padding:6px 0 10px"><div style="background:${c.paper};border-radius:14px;padding:18px 20px;text-align:center">
 <div style="font-size:14px;color:${c.soft}">${esc(t.gift)}</div>
 <div style="font-size:28px;font-weight:700;line-height:1.3">${esc(t.discount(cfg.discount))}</div>
 <div style="font-size:18px;font-weight:700;padding-top:4px">${esc(code)}</div>
