@@ -78,17 +78,20 @@ npm run check                      # tipos, estilo, pruebas y compilación
 
 Después, míralo con tus ojos: `npm run dev` con `DEMO_DATA=true`, en el móvil y en una tableta.
 
-### 5. Textos con el asesor
+### 5. Visto bueno a los textos
 
-Los textos de la plantilla son un borrador fundado en la norma, no un dictamen. Manda al asesor del negocio lo que genera `-- textos` y pasa sus cambios a `perfil.ts` (AF-23).
+Los textos de la plantilla son un borrador fundado en la norma, no un dictamen. Alguien tiene que leer lo que genera `-- textos` y darlos por buenos (AF-23):
 
-Cuando los dé por buenos, guarda su respuesta fuera del repositorio y anota en `perfil.ts` qué versión revisó y cuándo:
+- **Un asesor.** Es lo recomendable. Pasa sus cambios a `perfil.ts` y anota `by: 'asesor'`.
+- **El negocio y ANAX**, si no hay asesor. Los leen, asumen la decisión y firman la [aprobación](../docs/legal/aprobacion-textos.md). Se anota `by: 'negocio'`, y la app dice siempre que no los ha revisado un asesor.
+
+Guarda la respuesta o el documento firmado fuera del repositorio y anota en `perfil.ts` quién, qué versión y cuándo:
 
 ```ts
-textsReview: { version: 'plantilla-0123456789ab', date: '2027-01-31' },
+textsReview: { by: 'asesor', version: 'plantilla-0123456789ab', date: '2027-01-31' },
 ```
 
-Mientras no esté, `npm run negocio` y el arranque del servidor avisan de que los textos son un borrador. También avisan si después cambia una palabra, por ejemplo al traer mejoras de la plantilla: entonces, que vea los cambios.
+Mientras no esté, `npm run negocio` y el arranque del servidor avisan de que los textos son un borrador. También avisan si después cambia una palabra, por ejemplo al traer mejoras de la plantilla: entonces hay que volver a darlos por buenos.
 
 ### 6. Dar de alta el estudio
 
@@ -107,7 +110,7 @@ Solo puede haber conflictos en `negocio/perfil.ts`: quédate con lo del negocio 
 ## Antes de entregarlo
 
 - [ ] `npm run negocio` sin errores, y los avisos entendidos.
-- [ ] El asesor ha dado el visto bueno a los textos, a la edad mínima de cada servicio y a los plazos, y está anotado en `textsReview`.
+- [ ] Un asesor, o el negocio con ANAX, ha dado el visto bueno a los textos, a la edad mínima de cada servicio y a los plazos, y está anotado en `textsReview`.
 - [ ] Hay permiso para usar el logo, las fotos y las tipografías.
 - [ ] En «Ajustes» están el titular, el NIF, la dirección, el n.º de autorización y el equipo, con lo que hace cada uno (el panel avisa si falta algo).
 - [ ] El láser, solo si la Administración ha contestado que puede hacerlo ([laser.md](../docs/laser.md)).

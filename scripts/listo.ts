@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { perfil } from '../negocio/perfil.js';
-import { draftReason, hasOperator } from '../src/catalogue/legal.js';
+import { approvalNote, draftReason, hasOperator } from '../src/catalogue/legal.js';
 import { loadEnvFile, readConfig } from '../src/config.js';
 import type { Config } from '../src/config.js';
 import { mailerFor, testMessage } from '../src/domain/mailer.js';
@@ -88,7 +88,7 @@ async function main(): Promise<void> {
       if (errors.length) throw new Error(errors.join(' '));
       return perfil.brand.name;
     }],
-    ['Textos legales', () => { const draft = draftReason(perfil); need(!draft, draft ?? ''); return 'revisados por el asesor.'; }],
+    ['Textos legales', () => { const draft = draftReason(perfil); need(!draft, draft ?? ''); return `${perfil.textsReview ? approvalNote(perfil.textsReview) : ''}.`; }],
     ['Base y estudio', () => studios(config)],
     ['Dirección pública', () => { need(config.publicUrl.startsWith('https://'), 'PUBLIC_URL tiene que ser la dirección definitiva, con https://'); return config.publicUrl; }],
     ['Correos', () => mail(config, to)],
