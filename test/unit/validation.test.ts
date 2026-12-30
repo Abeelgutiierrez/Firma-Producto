@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { validateConsent } from '../../src/domain/consents.js';
 import type { ConsentForm, FormErrors } from '../../src/domain/consents.js';
-import { cleanDocument, documentType } from '../../src/domain/identity.js';
+import { cleanDocument, documentType, isTaxId } from '../../src/domain/identity.js';
 import { hasForeignLetters, toPrintable } from '../../src/domain/latin.js';
 import { normalizeSignature, signatureProblem, signatureSvg } from '../../src/domain/signature.js';
 import type { Signature } from '../../src/domain/types.js';
@@ -64,6 +64,15 @@ describe('la persona y el servicio', () => {
     assert.equal(type('12', 'otro'), null);
     assert.match(errorsOf(validBody({ document: '12345678A' })).document ?? '', /letra no corresponde/);
     assert.match(errorsOf(validBody({ document: '??', documentType: 'otro' })).document ?? '', /número del documento/);
+  });
+
+  it('un documento vacío pide escribirlo, no revisar la letra', () => {
+    assert.equal(errorsOf(validBody({ document: ' ' })).document, 'Escribe tu documento');
+  });
+
+  it('el NIF de un negocio lleva bien su control', () => {
+    for (const ok of ['B00000000', 'A58818501', 'B99999997', 'P0800000B', '12345678Z', 'X1234567L']) assert.ok(isTaxId(ok), ok);
+    for (const bad of ['', '123', 'B99999999', 'A58818502', '12345678A', 'I00000000', 'B0000000']) assert.ok(!isTaxId(bad), bad);
   });
 
   it('rechaza fechas imposibles y edades que no pueden ser', () => {

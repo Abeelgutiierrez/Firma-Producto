@@ -4,6 +4,7 @@ import { tr } from '../profile/types.js';
 import type { BusinessProfile, Lang } from '../profile/types.js';
 import { EMAIL_RE, list, obj } from './consents.js';
 import type { FormErrors } from './consents.js';
+import { cleanDocument, isTaxId, TAX_ID_ERROR } from './identity.js';
 import { artistsFor, offeredServices } from './texts.js';
 import type { BirthdayConfig, ServiceKey, Studio } from './types.js';
 import { str } from './util.js';
@@ -33,13 +34,14 @@ export function updateStudio(profile: BusinessProfile, studio: Studio, rawBody: 
   const keys = profile.services.map((s) => s.key);
   const next: Studio = {
     ...studio, ...readTeam(keys, b),
-    name: str(b.name, 80), legalName: str(b.legalName, 120), cif: str(b.cif, 20).toUpperCase(), authorization: str(b.authorization, 60),
+    name: str(b.name, 80), legalName: str(b.legalName, 120), cif: cleanDocument(b.cif), authorization: str(b.authorization, 60),
     address: str(b.address, 120), city: str(b.city, 60), phone: str(b.phone, 30), email: str(b.email, 120).toLowerCase(),
     color: HEX_RE.test(color) ? color : studio.color,
     services: keys.filter((k) => chosen.includes(k)), adultsOnly: b.adultsOnly === 'on',
     logo: !logo ? null : goodLogo ? logo : studio.logo,
   };
   if (!next.name) errors.name = 'Escribe el nombre del estudio';
+  if (next.cif && !isTaxId(next.cif)) errors.cif = TAX_ID_ERROR;
   if (next.email && !EMAIL_RE.test(next.email)) errors.email = 'Revisa el correo: tiene que ser como nombre@dominio.com';
   if (logo && !goodLogo) errors.logo = 'El logo tiene que ser PNG o JPG y pesar menos de 400 KB';
   if (!next.services.length) errors.services = 'Elige al menos un servicio';

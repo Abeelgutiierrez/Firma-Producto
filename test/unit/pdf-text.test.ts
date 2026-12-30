@@ -58,7 +58,7 @@ describe('el PDF del consentimiento (AF-35)', () => {
     const record = recordFor(validBody({ ...yesTo({ alergias: 'Al látex, me salen ronchas' }), ...accept({ images: true }) }));
     const text = await pdfText(await consentPdf(record));
     for (const part of [
-      'Consentimiento informado para tatuaje', 'Titular Ficticia, S.L., B99999999', 'N.º de autorización: AUT-0000/2026', 'CS-00AA11BB22CC', '01/07/2026 12:00:00 (UTC+02:00)',
+      'Consentimiento informado para tatuaje', 'Titular Ficticia, S.L., B99999997', 'N.º de autorización: AUT-0000/2026', 'CS-00AA11BB22CC', '01/07/2026 12:00:00 (UTC+02:00)',
       'Ana Prueba Ficticia', '12345678Z', 'Artista Uno', 'Antebrazo', 'Línea fina', 'Pequeño', '¿Tienes alguna alergia?', 'Al látex, me salen ronchas',
       'Apartado «riesgos»', 'Autorizo a Estudio de Prueba a hacerme el servicio.', '192.0.2.10', hashOf(recordText(record)),
     ]) assert.ok(says(text, part), `falta «${part}»`);
@@ -92,7 +92,7 @@ describe('el justificante (AF-39)', () => {
     const record = recordFor(validBody(yesTo({ alergias: 'Al látex, me salen ronchas' })));
     const text = await pdfText(await buildReceiptPdf({ record, studio, session: session(), products: testService().work.products }, LOOK));
     for (const part of [
-      'Titular Ficticia, S.L., B99999999', 'AUT-0000/2026', 'CS-00AA11BB22CC/1', 'Ana Prueba Ficticia', '12345678Z', 'Artista Dos', '01/07/2026', 'Antebrazo',
+      'Titular Ficticia, S.L., B99999997', 'AUT-0000/2026', 'CS-00AA11BB22CC/1', 'Ana Prueba Ficticia', '12345678Z', 'Artista Dos', '01/07/2026', 'Antebrazo',
       'Tintas utilizadas', 'Marca Ficticia', 'L-77', '31/01/2028', '901-PE', '3RL', 'Texto de prueba de cuidados',
     ]) assert.ok(says(text, part), `falta «${part}»`);
     for (const secret of ['látex', 'alergia', 'Nota interna', '192.0.2.10', 'ana@persona.example']) assert.ok(!text.includes(secret), `sobra «${secret}»`);

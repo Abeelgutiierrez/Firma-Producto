@@ -21,7 +21,7 @@ import { themeCss } from '../profile/theme.js';
 import { landing as landingPage } from '../views/landing.js';
 import * as pub from '../views/public.js';
 import type { StudioView } from '../views/public.js';
-import { callLang, TOO_MANY, tooMany } from './kit.js';
+import { callLang, sendsMail, TOO_MANY, tooMany } from './kit.js';
 import type { Call, Kit, Method } from './kit.js';
 
 export type PublicRoute = [method: Method, path: RegExp, handler: (kit: Kit, c: Call) => Promise<void> | void];
@@ -40,7 +40,7 @@ async function withStudio(kit: Kit, c: Call, then: (v: StudioView) => Promise<vo
   const studio = await kit.store.studioBySlug(param(c));
   const lang = callLang(kit, c, isKiosk(c));
   if (!studio || (!active && studio.status === 'baja')) return html(c.res, pub.notFound(kit.profile, lang), 404);
-  const v: StudioView = { profile: kit.profile, studio, lang };
+  const v: StudioView = { profile: kit.profile, studio, lang, mails: sendsMail(kit) };
   // Solo los estudios activos (con contrato de encargado registrado, AF-32) reciben consentimientos.
   if (active && studio.status !== 'activo') {
     const t = dict(lang).notices;
@@ -140,7 +140,7 @@ async function thanks(kit: Kit, c: Call): Promise<void> {
   const found = await byToken(kit, param(c, 1));
   if (!found || found.studio.slug !== param(c)) return badLink(kit, c);
   const { link, studio, consent } = found;
-  const v: StudioView = { profile: kit.profile, studio, lang: consent.lang };
+  const v: StudioView = { profile: kit.profile, studio, lang: consent.lang, mails: sendsMail(kit) };
   if (copyLinkExpired(link)) {
     const t = dict(consent.lang).notices;
     return html(c.res, pub.studioNotice(v, t.startTitle, t.startText), 410);
@@ -155,7 +155,7 @@ async function documents(kit: Kit, c: Call): Promise<void> {
   const found = await byToken(kit, token);
   if (!found) return badLink(kit, c);
   const { link, studio, consent } = found;
-  const v: StudioView = { profile: kit.profile, studio, lang: consent.lang };
+  const v: StudioView = { profile: kit.profile, studio, lang: consent.lang, mails: sendsMail(kit) };
   const url = `/copia/${token}`;
   if (copyLinkExpired(link)) return html(c.res, pub.documentsExpired(v), 410);
   if (!validPass(kit.keys, token, parseCookies(c.req)[DOCUMENTS_COOKIE])) return c.params[1] ? redirect(c.res, url) : html(c.res, pub.documentsGate(v, { url }));
@@ -179,7 +179,7 @@ async function openDocuments(kit: Kit, c: Call): Promise<void> {
   const found = await byToken(kit, token);
   if (!found) return badLink(kit, c);
   const { link, studio, consent } = found;
-  const v: StudioView = { profile: kit.profile, studio, lang: consent.lang };
+  const v: StudioView = { profile: kit.profile, studio, lang: consent.lang, mails: sendsMail(kit) };
   const t = dict(v.lang);
   const url = `/copia/${token}`;
   if (copyLinkExpired(link)) return html(c.res, pub.documentsExpired(v), 410);
@@ -207,7 +207,7 @@ async function leaveMarketing(kit: Kit, c: Call): Promise<void> {
   const client = ids ? await kit.store.clientById(ids.studioId, ids.clientId) : null;
   const studio = client ? await kit.store.studioById(client.studioId) : null;
   if (!client || !studio) return html(c.res, pub.notice(kit.profile, 'Este enlace de baja no es válido', 'Para dejar de recibir promociones, responde al correo con la palabra BAJA y te daremos de baja.', null), 404);
-  const v: StudioView = { profile: kit.profile, studio, lang: client.lang };
+  const v: StudioView = { profile: kit.profile, studio, lang: client.lang, mails: sendsMail(kit) };
   if (c.req.method !== 'POST') return html(c.res, pub.unsubscribePage(v, { action: c.path, done: !client.marketing }));
   const body = await readForm(c.req);
   await unsubscribe(kit.store, client, body['List-Unsubscribe'] === 'One-Click' ? 'cabecera' : 'enlace', { ip: c.ip });

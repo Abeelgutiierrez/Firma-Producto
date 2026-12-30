@@ -23,7 +23,7 @@ const PASSWORD = 'ficticia-larga-123';
 const input = (over: Partial<NewStudioInput> = {}): NewStudioInput => ({
   name: 'Tinta Ficticia', slug: 'tinta-ficticia', ownerName: 'Dueña Ficticia', ownerEmail: OWNER,
   color: '#336699', services: ['tatuaje', 'piercing'], artists: ['Artista Uno'], city: '00000 Ciudad',
-  legalName: 'Titular Ficticio, S.L.', cif: 'B99999990', authorization: 'PROVA-1', phone: '900000001', email: 'hola@tinta.example', ...over,
+  legalName: 'Titular Ficticio, S.L.', cif: 'B99999997', authorization: 'PROVA-1', phone: '900000001', email: 'hola@tinta.example', ...over,
 });
 
 before(async () => {

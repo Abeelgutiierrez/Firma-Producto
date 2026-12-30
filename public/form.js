@@ -49,8 +49,9 @@
 
   // ── Comprobar ───────────────────────────────────────────────────────────
   const clean = (v) => v.toUpperCase().replace(/[\s.\-_/]/g, '');
-  function documentError(type, value) {
+  function documentError(type, value, missing) {
     const doc = clean(value);
+    if (!doc) return missing;
     if (type === 'otro') return /^[A-Z0-9]{5,20}$/.test(doc) ? null : E.documentOther;
     const m = /^([XYZ]?)(\d{7,8})([A-Z])$/.exec(doc);
     const ok = m && m[2].length === (m[1] ? 7 : 8) && 'TRWAGMYFPDXBNJZSQVHLCKE'[Number((m[1] ? 'XYZ'.indexOf(m[1]) : '') + m[2]) % 23] === m[3];
@@ -61,7 +62,7 @@
     (err) => {
       if (!val('firstName')) err.firstName = E.firstName;
       if (!val('lastName')) err.lastName = E.lastName;
-      err.document = documentError(val('documentType'), val('document'));
+      err.document = documentError(val('documentType'), val('document'), E.document);
       const a = age();
       if (a === null || a < 0 || a > 115) err.birthDate = E.birthDate;
       else if (CFG.adultsOnly && a < 18) err.birthDate = E.adultsOnly;
@@ -71,7 +72,7 @@
       if (!why) return;
       if (val('g_name').split(/\s+/).length < 2) err['guardian.name'] = E.guardianName;
       if (!val('g_relation')) err['guardian.relation'] = E.relation;
-      err['guardian.document'] = documentError(val('g_documentType'), val('g_document'))
+      err['guardian.document'] = documentError(val('g_documentType'), val('g_document'), E.guardianDocument)
         ?? (clean(val('g_document')) === clean(val('document')) ? E.guardianSame : null);
       if (why === 'menor' && a < 16 && !on('g_maturityCert')) err['guardian.maturityCert'] = E.maturityCert;
     },

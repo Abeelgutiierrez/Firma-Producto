@@ -78,7 +78,7 @@ export async function emptyTestDb(): Promise<Db> {
 
 export function testStudio(overrides: Partial<Studio> = {}): Studio {
   return {
-    id: id('st_'), slug: 'estudio-prueba', name: 'Estudio de Prueba', legalName: 'Titular Ficticia, S.L.', cif: 'B99999999', authorization: 'AUT-0000/2026',
+    id: id('st_'), slug: 'estudio-prueba', name: 'Estudio de Prueba', legalName: 'Titular Ficticia, S.L.', cif: 'B99999997', authorization: 'AUT-0000/2026',
     color: '#224466', services: ['tatuaje', 'piercing', 'laser'], artists: ['Artista Uno', 'Artista Dos'], artistServices: {},
     city: '00000 Ciudad', address: 'Calle Falsa, 1', phone: '900 000 000', email: 'hola@estudio.example', logo: null,
     birthday: { ...DEFAULT_BIRTHDAY }, createdAt: '2026-01-01T10:00:00.000Z', status: 'activo', dpa: null, textsApproved: null, closedAt: null, adultsOnly: false,
