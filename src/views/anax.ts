@@ -7,8 +7,8 @@ import type { Level, Piece, Problem } from '../ops/status.js';
 import type { StudioUsage } from '../storage/store.js';
 import { tr } from '../profile/types.js';
 import type { BusinessProfile } from '../profile/types.js';
-import { anaxLogo, checkbox, errorLine, field, input, page, textarea } from './layout.js';
-import { value } from './panel.js';
+import { checkbox, errorLine, field, input, page, seal, textarea } from './layout.js';
+import { frame, value } from './panel.js';
 import type { Flash, FormErrors, FormValues, PanelView } from './panel.js';
 import { passwordForm } from './panel-studio.js';
 
@@ -18,26 +18,11 @@ export type AnaxNav = 'negocios' | 'alta' | 'cuenta';
 const CONTRACT = 'DPA-2027-01';
 
 export function shell(profile: BusinessProfile, user: AnaxUser, active: AnaxNav, view: PanelView, flash: Flash | null): string {
-  const link = (key: AnaxNav, href: string, label: string): string => `<li><a href="${href}"${key === active ? ' aria-current="page"' : ''}>${label}</a></li>`;
-  const body = `<a class="skip" href="#main">Ir al contenido</a>
-<div class="panel">
-<header class="side">
-<a class="home" href="/anax">${anaxLogo()}</a>
-<button type="button" class="btn line menu" aria-expanded="false" aria-controls="menu">Menú</button>
-<nav id="menu" aria-label="Área de ANAX">
-<div class="studio"><p><b>Equipo de ANAX</b><small>${esc(user.name)}</small></p></div>
-<ul>${link('negocios', '/anax', 'Resumen')}${link('alta', '/anax/negocios/nuevo', 'Dar de alta')}</ul>
-<div class="me"><a href="/anax/cuenta"${active === 'cuenta' ? ' aria-current="page"' : ''}>Mi cuenta</a>
-<form method="post" action="/anax/salir"><button class="btn line">Cerrar sesión</button></form></div>
-</nav>
-</header>
-<main id="main">
-${flash ? `<p class="notice ${flash.type}" role="${flash.type === 'bad' ? 'alert' : 'status'}">${esc(flash.text)}</p>` : ''}
-<div class="title"><div><h1>${esc(view.title)}</h1>${typeof view.sub === 'string' ? `<p>${esc(view.sub)}</p>` : ''}</div>${view.actions ? `<div class="actions">${view.actions}</div>` : ''}</div>
-${view.content}
-</main>
-</div>`;
-  return page({ profile, title: `${view.title}. ANAX Firma`, body, bodyClass: 'app', top: '#000000', scripts: ['panel.js'] });
+  const body = frame({
+    home: '/anax', label: 'Área de ANAX', links: [['/anax', 'Resumen', active === 'negocios'], ['/anax/negocios/nuevo', 'Dar de alta', active === 'alta']],
+    account: ['/anax/cuenta', active === 'cuenta'], logout: '/anax/salir', who: `<p><b>Equipo de ANAX</b><small>${esc(user.name)}</small></p>`,
+  }, view, flash);
+  return page({ profile, title: `${view.title}. ANAX Firma`, body, bodyClass: 'app', top: '#b3bcd8', scripts: ['panel.js'] });
 }
 
 const STATUS: Record<StudioStatus, [label: string, tone: string]> = { pendiente: ['Falta el contrato', 'warn'], activo: ['Abierto', 'ok'], baja: ['De baja', 'bad'] };
@@ -96,8 +81,8 @@ export function overviewPage({ rows, weeks, pieces, now }: { rows: OverviewRow[]
   return {
     title: 'Resumen', sub: 'Cómo va cada negocio y qué hay que mirar. Aquí no sale ningún dato de sus clientes.',
     actions: '<a class="btn" href="/anax/negocios/nuevo">Dar de alta un negocio</a>',
-    content: `<div class="status ${failing ? 'falla' : ''}"><h2>${headline}</h2><p>${check ? `${things(check)} por revisar o completar.` : 'Tampoco queda nada por revisar.'} Mirado a las ${esc(fmtDateTime(now.toISOString()).slice(-5))}.</p>
-<p>${signed(sum('week'))} en 7 días, con ${open === 1 ? '1 negocio abierto' : `${num(open)} negocios abiertos`}. ${signed(sum('total'))} en total.</p></div>
+    content: `<div class="status">${seal(failing ? 'bad' : 'ok', headline, `Mirado a las ${esc(fmtDateTime(now.toISOString()).slice(-5))}`, 'h2')}<div><p>${check ? `${things(check)} por revisar o completar.` : 'Tampoco queda nada por revisar.'}</p>
+<p>${signed(sum('week'))} en 7 días, con ${open === 1 ? '1 negocio abierto' : `${num(open)} negocios abiertos`}. ${signed(sum('total'))} en total.</p></div></div>
 ${issues.length ? `<section><h2>Qué hay que mirar</h2><ul class="issues">${issues.map((i) => `<li>${levelBadge(i.level)}<p><b>${i.where}</b>${i.found.map((p) => esc(p.text)).join('. ')}.</p></li>`).join('')}</ul></section>` : ''}
 <section><h2>Negocios</h2>${rows.length ? `<div class="table-scroll"><table class="table"><thead><tr><th scope="col">Negocio</th><th scope="col">Cómo está</th><th scope="col">Firmas en 7 días</th><th scope="col">En 30 días</th><th scope="col">Última firma</th><th scope="col">Último uso del panel</th></tr></thead><tbody>
 ${sorted.map((r) => { const { studio: s, usage: u } = r; return `<tr data-href="/anax/negocios/${esc(s.id)}"><td><a href="/anax/negocios/${esc(s.id)}">${esc(s.name)}</a><small>/s/${esc(s.slug)}</small></td><td>${s.status === 'activo' ? levelBadge(level(r)) : badge(s)}</td><td data-label="Firmas en 7 días">${num(u.week)}<small>${trend(u)}</small></td><td data-label="En 30 días">${num(u.month)}</td><td data-label="Última firma">${ago(u.lastSigned, now)}</td><td data-label="Último uso del panel">${ago(u.lastUse, now)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="empty">Todavía no hay ninguno. Al dar de alta el primero te daremos su usuario y su contraseña.</p>'}</section>

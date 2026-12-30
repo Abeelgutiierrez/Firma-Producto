@@ -89,12 +89,30 @@ export function figurePicker(key: FigureKey, lang: Lang): string {
   return `<div class="picker" data-figure aria-hidden="true">${FIGURES[key].map((v) => `<figure>${svg(v, shapes(v, lang), () => false, crop(v), true)}${FIGURES[key].length > 1 ? `<figcaption>${esc(tr(v.label, lang))}</figcaption>` : ''}</figure>`).join('')}</div>`;
 }
 
+/** Cómo se llama a mano a algunas partes, en los dos idiomas. */
+const ALIASES: Array<[RegExp, string]> = [[/ (lobulo|lobul|helix|tragus|cartilago|cartilag) /g, ' oreja '], [/ (omoplato|omoplat|espalda|esquena) /g, ' espalda alta ']];
+const LEFT = / (izquierd|esquerr)/, RIGHT = / (derech|dret)/;
+
+/** Zona escrita con otras palabras o sin decir el lado: «Lóbulo derecho», «Costillas». Sin lado, se marcan los dos. */
+function loosely(v: View, zone: string): ((s: Shape) => boolean) | null {
+  const text = ALIASES.reduce((t, [from, to]) => t.replace(from, to), ` ${plain(zone)} `);
+  const parts = v.parts.filter((x) => !x.name.es.includes('~') && [tr(x.name, 'es'), tr(x.name, 'ca')].some((n) => text.includes(` ${plain(n)} `)));
+  if (!parts.length) return null;
+  const sides = ([['left', LEFT], ['right', RIGHT]] as const).filter(([, re]) => re.test(text)).map(([side]) => side);
+  const names = new Set(parts.flatMap((x) => (x.gender && !PAIRS.has(x.name.es) ? (sides.length ? sides : ['left', 'right'] as const).map((side) => named(x, side, 'es')) : [named(x, null, 'es')])));
+  return (s) => names.has(s.name);
+}
+
 /** Para enseñar en el panel dónde es. Si no se reconoce la zona, no sale nada. */
 export function figureOf(key: FigureKey | undefined, zone: string): string {
   if (!key) return '';
   for (const v of FIGURES[key]) {
     const list = shapes(v, 'es');
     if (list.some((s) => says(zone, s))) return svg(v, list, (s) => says(zone, s), crop(v), false);
+  }
+  for (const v of FIGURES[key]) {
+    const on = loosely(v, zone);
+    if (on) return svg(v, shapes(v, 'es'), on, crop(v), false);
   }
   return '';
 }

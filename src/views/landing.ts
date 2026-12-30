@@ -6,7 +6,7 @@ import { esc } from '../domain/util.js';
 import { dict } from '../i18n/index.js';
 import { tr } from '../profile/types.js';
 import type { BusinessProfile, Lang } from '../profile/types.js';
-import { anaxLogo, icon, page } from './layout.js';
+import { anaxLogo, icon, LOGO_TUBES, page } from './layout.js';
 import { languageLinks, mark, PLATFORM_LINKS } from './public.js';
 
 export interface LandingInput {
@@ -133,9 +133,6 @@ function team(t: typeof es): string {
 <ul>${people.map(([name, role, on]) => `<li${on ? '' : ' class="off"'}><i>${esc(name.split(' ').map((w) => w[0]).join(''))}</i><span><b>${esc(name)}</b>${esc(role)}</span><em>${esc(on ? x.active : x.removed)}</em></li>`).join('')}</ul>
 <p class="window-add">${esc(x.add)}</p></div></div></section>`;
 }
-
-/** El logo del final, en tubos con volumen, como en el vídeo. */
-const LOGO_TUBES = `<svg class="logo-3d" viewBox="36 136 854 230" role="img" aria-label="ANAX">${['l1', 'l2', 'l3'].map((c) => `<g class="${c}"><path d="M74 327 148 174 222 327M284 327V174L432 327V174M494 327 568 174 642 327M706 174 852 327"/></g>`).join('')}${['x1', 'x2', 'x3'].map((c) => `<path class="${c}" d="M706 327 852 174"/>`).join('')}</svg>`;
 
 export function landing({ profile, lang, studio, demo, legal, url }: LandingInput): string {
   const { brand } = profile;

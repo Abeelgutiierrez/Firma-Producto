@@ -18,6 +18,10 @@ describe('figura de la zona', () => {
   it('entiende lo que se escribe a mano y no inventa si no lo reconoce', () => {
     assert.match(figureOf('cuerpo', 'antebrazo izquierdo, por dentro'), /class="on"/);
     assert.match(figureOf('joyas', 'Hélix de la oreja izquierda'), /class="on"/);
+    const marked = (key: FigureKey, zone: string): number => figureOf(key, zone).split('class="on"').length - 1;
+    assert.equal(marked('joyas', 'Lòbul dret (segon forat)'), 1);
+    assert.equal(marked('cuerpo', 'Espalda (omóplato)'), 1);
+    assert.equal(marked('cuerpo', 'Costillas'), 2, 'sin decir el lado, los dos');
     assert.equal(figureOf('cuerpo', 'donde quedamos'), '');
     assert.equal(figureOf(undefined, 'Antebrazo izquierdo'), '');
   });
