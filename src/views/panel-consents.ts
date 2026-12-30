@@ -70,7 +70,7 @@ function describe(e: ConsentEvent): { title: string; detail: string[] } {
       detail: [text(e, 'correccion') && `Motivo: ${text(e, 'correccion')}`, `${fmtDate(text(e, 'fecha'))}, por ${text(e, 'aplicador')}`],
     };
     case 'sellado': return { title: 'Sello de tiempo', detail: [`${text(e, 'autoridad')}, ${fmtDateTime(text(e, 'momento'))}`] };
-    case 'copia_enviada': return { title: `Enviado por correo: ${text(e, 'documento')}`, detail: [`${text(e, 'correo')}${d.resultado === 'error' ? '. No ha salido: vuelve a intentarlo' : d.resultado === 'simulado' ? ' (simulado)' : ''}`] };
+    case 'copia_enviada': return { title: `${d.resultado === 'enviado' ? 'Enviado por correo' : 'Correo que no ha salido'}: ${text(e, 'documento')}`, detail: [`${text(e, 'correo')}${d.resultado === 'error' ? '. No ha salido: vuelve a intentarlo' : d.resultado === 'simulado' ? ' (simulado)' : ''}`] };
     case 'copia_descargada': return { title: 'La persona ha abierto su copia', detail: [text(e, 'documento')] };
     case 'revocado': return { title: 'Revocado', detail: [text(e, 'motivo')] };
     case 'anulado': return { title: 'Anulado', detail: [text(e, 'motivo')] };
@@ -142,13 +142,15 @@ export function documentName(d: DocumentInfo): string {
   return `Justificante de la sesión ${d.session ?? 1}${(d.version ?? 1) > 1 ? `, versión ${d.version}` : ''}`;
 }
 
-function documents({ user }: PanelContext, d: ConsentDetail): string {
+function documents({ user, mails }: PanelContext, d: ConsentDetail): string {
   const { consent: c, client } = d;
   const at = `/panel/consentimientos/${esc(c.id)}`;
   const stamp = c.schema === 1 || d.documents.some((x) => x.kind === 'sellado') ? ''
     : d.stamp?.status === 'error' ? `<p class="help">Sello de tiempo: ${plural(d.stamp.attempts, 'intento', 'intentos')} sin respuesta. Se vuelve a pedir solo.</p>`
       : d.stamp ? '<p class="help">El sello de tiempo está pedido. Tarda unos minutos.</p>' : '';
-  const send = isBlocked(client) || isBlockedConsent(c, client) ? '' : client.email
+  const send = isBlocked(client) || isBlockedConsent(c, client) ? '' : client.email && !mails
+    ? '<p class="help">El correo todavía no está conectado: dale los documentos en papel.</p>'
+    : client.email
     ? `<form method="post" action="${at}/copia"><button class="btn line">Enviar a ${esc(client.email)}</button><p class="help">Le llega un enlace nuevo, que pide su fecha de nacimiento. Los anteriores dejan de valer.</p></form>`
     : '<p class="help">No ha dado su correo: dale los documentos en papel.</p>';
   return `<section><h2>Documentos</h2><ul class="documents">${d.documents.map((x) => `<li><a href="${at}/documentos/${esc(x.name)}" target="_blank" rel="noopener">${esc(documentName(x))}</a><small>${esc(fmtDateTime(x.createdAt))}</small></li>`).join('')}</ul>
@@ -343,8 +345,8 @@ ${table}
 ${extra ? `<section><h2>Datos de la sesión</h2><div class="pair">${extra}</div></section>` : ''}
 <section><h2>Para terminar</h2>${field('notes', 'Observaciones', textarea('rows="2" maxlength="1000"', value(back, 'notes', prev?.notes ?? '')), { optional: 'no salen en el justificante' })}
 ${field('more', '¿Queda alguna sesión más?', select([['no', 'No, está terminado'], ['si', 'Sí, volverá']], value(back, 'more', prev && c.status === 'en_curso' ? 'si' : 'no')))}</section>
-<div class="actions"><button class="btn">${d.client.email ? 'Guardar y enviar el justificante' : 'Guardar'}</button></div>
-<p class="help">${d.client.email ? `Se envía a ${esc(d.client.email)} con los productos y los cuidados.` : 'No ha dado su correo: imprime el justificante y dáselo. Es obligatorio entregarlo.'}</p></form>`;
+<div class="actions"><button class="btn">${d.client.email && ctx.mails ? 'Guardar y enviar el justificante' : 'Guardar'}</button></div>
+<p class="help">${d.client.email && !ctx.mails ? 'El correo todavía no está conectado: imprime el justificante y dáselo. Es obligatorio entregarlo.' : d.client.email ? `Se envía a ${esc(d.client.email)} con los productos y los cuidados.` : 'No ha dado su correo: imprime el justificante y dáselo. Es obligatorio entregarlo.'}</p></form>`;
   return {
     title: prev ? `Corregir la sesión ${draft.session}` : draft.session > 1 ? `Registrar la sesión ${draft.session}` : 'Registrar la sesión',
     sub: `${c.signerName}. ${serviceLabel(profile, c.service)}, ${c.zone}`, content,

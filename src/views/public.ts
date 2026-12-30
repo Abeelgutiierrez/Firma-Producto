@@ -16,6 +16,8 @@ export interface StudioView {
   profile: BusinessProfile;
   studio: Studio;
   lang: Lang;
+  /** Los correos salen de verdad. Si no, no se promete ninguno. */
+  mails: boolean;
 }
 
 export function languageLinks(profile: BusinessProfile, lang: Lang, query = ''): string {
@@ -122,7 +124,7 @@ ${errorLine(key)}</div>`;
 ${documentFields('', '')}
 ${birthField(lang, { autocomplete: !kiosk })}
 <div class="pair even">${field('phone', f.who.phone, input(`type="tel" maxlength="30" ${auto('tel')}`))}
-${field('email', f.who.email, input(`type="email" maxlength="160" ${auto('email')}`), { help: f.who.emailHelp, optional: f.optional })}</div>
+${field('email', f.who.email, input(`type="email" maxlength="160" ${auto('email')}`), { ...(v.mails ? { help: f.who.emailHelp } : {}), optional: f.optional })}</div>
 ${options.askAddress ? field('address', f.who.address, input(`maxlength="200" ${auto('street-address')}`), { optional: f.optional }) : ''}
 ${options.supportedAdults ? checkbox('supported', `${esc(f.who.supported)}`, { help: f.who.supportedHelp }) : ''}
 <div id="guardian" class="aside" hidden>
@@ -202,7 +204,7 @@ export function thanks(v: StudioView, d: { name: string; artist: string; email: 
 <p>${esc(t.done(fmtDateTime(d.signedAt)))}</p>
 <p><span class="badge">${esc(`${t.reference} ${d.reference}`)}</span></p>
 <p class="big">${esc(t.next(d.artist))}</p>
-<p>${esc(d.email ? t.copyTo(d.email) : t.noEmail)}</p>
+<p>${esc(d.email && v.mails ? t.copyTo(d.email) : t.noEmail)}</p>
 <p><a class="btn" href="${esc(d.url)}">${esc(t.viewCopy)}</a></p>`, { cls: 'done' });
 }
 

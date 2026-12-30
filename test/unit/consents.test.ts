@@ -54,7 +54,7 @@ describe('la copia firmada', () => {
     const texts = signableTexts(TEST_PROFILE, studio, testService(), 'es');
     assert.deepEqual(record.informacion, texts.information);
     assert.ok(record.informacion.every((s) => !/\{\w+\}/.test(s.texto)), 'sin huecos por rellenar');
-    assert.ok(record.informacion.at(-1)?.texto.includes('Titular Ficticia, S.L. (B99999999), Calle Falsa, 1, 00000 Ciudad'));
+    assert.ok(record.informacion.at(-1)?.texto.includes('Titular Ficticia, S.L. (B99999997), Calle Falsa, 1, 00000 Ciudad'));
     assert.equal(record.declaraciones[0]?.texto, 'He leído la información sobre tatuaje.');
     assert.equal(accepted(record, 'promociones'), true);
     assert.equal(accepted(record, 'imagenes'), false);

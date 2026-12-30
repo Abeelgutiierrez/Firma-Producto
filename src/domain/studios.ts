@@ -11,6 +11,7 @@ import type { Deps } from './consents.js';
 import { csv } from './csv.js';
 import { buildDossier } from './dossier.js';
 import { brandedEmail, mailButton, mailButtonStored, mailSmall, mailText, mailTitle } from './email-layout.js';
+import { cleanDocument, isTaxId, TAX_ID_ERROR } from './identity.js';
 import { deliver } from './mailer.js';
 import type { MailDeps } from './mailer.js';
 import { hashResetToken } from './passwords.js';
@@ -87,6 +88,7 @@ export async function validateNewStudio(store: Store, profile: BusinessProfile, 
   const known = profile.services.map((s) => s.key);
   const bad = (input.services ?? []).filter((s) => !known.includes(s));
   if (bad.length) errors.services = `Servicios desconocidos: ${bad.join(', ')} (los del perfil: ${known.join(', ')}).`;
+  if (input.cif?.trim() && !isTaxId(cleanDocument(input.cif))) errors.cif = `${TAX_ID_ERROR}.`;
   if (input.email && !EMAIL_RE.test(input.email)) errors.email = 'El correo del estudio no es válido.';
   return errors;
 }
@@ -135,7 +137,7 @@ export async function registerStudio(deps: Pick<MailDeps, 'store' | 'profile'>, 
     authorization: input.authorization?.trim() ?? '', color: input.color ?? profile.brand.theme.colors.brand,
     services: input.services?.length ? input.services : profile.services.map((s) => s.key),
     artists: (input.artists ?? []).map((a) => a.trim()).filter(Boolean), artistServices: {},
-    city: input.city?.trim() ?? '', address: input.address?.trim() ?? '', cif: input.cif?.trim() ?? '',
+    city: input.city?.trim() ?? '', address: input.address?.trim() ?? '', cif: cleanDocument(input.cif),
     phone: input.phone?.trim() ?? '', email: input.email?.trim().toLowerCase() ?? '',
     logo: input.logoFile ? logoFromFile(input.logoFile) : null,
     birthday: { ...DEFAULT_BIRTHDAY }, createdAt: now.toISOString(),

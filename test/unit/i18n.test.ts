@@ -86,7 +86,7 @@ describe('privacidad y aviso legal (AF-26)', () => {
       const pages = [studioPrivacy(TEST_PROFILE, studio, operator, lang), studioNotice(studio, operator, lang)].map((p) => JSON.stringify(p));
       for (const p of pages) assert.ok(!/undefined|\{\w+\}|\[object/.test(p), p.slice(0, 200));
       assert.ok(pages[0]?.includes('Titular Ficticia, S.L.') && pages[0].includes('hola@estudio.example'));
-      assert.ok(pages[1]?.includes('B99999999'));
+      assert.ok(pages[1]?.includes('B99999997'));
     }
     assert.ok(JSON.stringify(platformPrivacy(operator)).includes('legal@anax.example') && JSON.stringify(platformNotice(operator)).includes('Empresa Ficticia, S.L.'));
   });

@@ -43,7 +43,7 @@ import * as studioViews from '../views/panel-studio.js';
 import * as panel from '../views/panel.js';
 import type { Flash, NavKey, PanelView, Upcoming } from '../views/panel.js';
 import * as pub from '../views/public.js';
-import { TOO_MANY, tooMany } from './kit.js';
+import { sendsMail, TOO_MANY, tooMany } from './kit.js';
 import type { Call, Kit, Method } from './kit.js';
 
 export interface PanelCall extends Call {
@@ -61,14 +61,18 @@ export type PanelRoute = [method: Method, path: RegExp, permission: Permission |
 const FLASH: Record<string, Flash> = {
   comprobado: { type: 'ok', text: 'Comprobado: ya se puede empezar.' },
   comprobado_correo: { type: 'ok', text: 'Comprobado: ya se puede empezar. Le enviamos su copia por correo.' },
+  comprobado_sin_correo: { type: 'ok', text: 'Comprobado: ya se puede empezar. No le llega ninguna copia: el correo todavía no está conectado. Si la quiere, imprímela.' },
   aplazado: { type: 'ok', text: 'Aplazado. Cuando vuelva, se puede comprobar otra vez.' },
   sesion: { type: 'ok', text: 'Sesión guardada. Imprime el justificante y dáselo: no ha dado su correo.' },
   sesion_correo: { type: 'ok', text: 'Sesión guardada. Le enviamos el justificante por correo.' },
+  sesion_sin_correo: { type: 'ok', text: 'Sesión guardada. Imprime el justificante y dáselo: el correo todavía no está conectado.' },
+  sesion_sin_correo_registro: { type: 'ok', text: `Sesión guardada. Imprime el justificante y dáselo: el correo todavía no está conectado. ${REGISTRATION_NOTICE} Si está mal, corrige la sesión.` },
   sesion_registro: { type: 'ok', text: `Sesión guardada. Imprime el justificante y dáselo: no ha dado su correo. ${REGISTRATION_NOTICE} Si está mal, corrige la sesión.` },
   sesion_correo_registro: { type: 'ok', text: `Sesión guardada. Le enviamos el justificante por correo. ${REGISTRATION_NOTICE} Si está mal, corrige la sesión.` },
   anotado: { type: 'ok', text: 'Guardado en el historial.' },
   conflicto: { type: 'bad', text: 'No se ha guardado: alguien ha cambiado este consentimiento mientras lo tenías abierto. Revísalo y repite.' },
   copia_ok: { type: 'ok', text: 'Enviado con un enlace nuevo. Los enlaces anteriores ya no sirven.' },
+  copia_simulada: { type: 'bad', text: 'No ha salido ningún correo: todavía no está conectado, o esa dirección es de ejemplo. Dale los documentos en papel.' },
   copia_error: { type: 'bad', text: 'El correo no ha salido. Revisa la dirección en su ficha y vuelve a intentarlo.' },
   cliente: { type: 'ok', text: 'Datos corregidos. Lo que ya estaba firmado no cambia.' },
   bloqueado: { type: 'ok', text: 'Datos bloqueados. Ya no salen en las listas.' },
@@ -91,9 +95,9 @@ const bad = (text: string): Flash => ({ type: 'bad', text });
 const REVIEW_FORM = bad('Falta algo por completar.');
 
 function render(kit: Kit, c: PanelCall, active: NavKey, view: PanelView, flash: Flash | null = FLASH[c.url.searchParams.get('msg') ?? ''] ?? null, status = 200): void {
-  html(c.res, withCsrf(panel.shell({ profile: kit.profile, studio: c.studio, user: c.user }, active, view, flash), c.csrf), status);
+  html(c.res, withCsrf(panel.shell({ profile: kit.profile, studio: c.studio, user: c.user, mails: sendsMail(kit) }, active, view, flash), c.csrf), status);
 }
-const context = (kit: Kit, c: PanelCall): panel.PanelContext => ({ profile: kit.profile, studio: c.studio, user: c.user });
+const context = (kit: Kit, c: PanelCall): panel.PanelContext => ({ profile: kit.profile, studio: c.studio, user: c.user, mails: sendsMail(kit) });
 const missing = (kit: Kit, c: PanelCall): void => html(c.res, pub.notice(kit.profile, 'No está aquí', 'Puede que se haya borrado o que la dirección esté mal.', ['/panel', 'Ir al panel']), 404);
 const audit = (kit: Kit, c: PanelCall, action: AccessAction, target: string): Promise<void> =>
   kit.store.logAccess({ studioId: c.studio.id, userId: c.user.id, action, target, ip: c.ip });
@@ -187,6 +191,9 @@ async function detail(kit: Kit, c: PanelCall, { consent, client }: OwnConsent, o
   }), flash, status);
 }
 
+/** Final del mensaje: si le llega por correo, o si hay que dárselo en papel aunque lo haya dado. */
+const mailNote = (kit: Kit, client: Client): string => !client.email ? '' : sendsMail(kit) ? '_correo' : '_sin_correo';
+
 /** Envía los documentos sin hacer esperar. Un fallo queda en la ficha y en el registro, y se puede repetir. */
 function sendLater(kit: Kit, c: PanelCall, consent: Consent, record: SignedRecord, client: Client, session: WorkSession | null): void {
   kit.background(sendDocuments(kit.mail, { studio: c.studio, consent, record, client, session, actor: c.actor })
@@ -209,7 +216,7 @@ const review = withRecord(async (kit, c, { consent, client, record }) => {
   await audit(kit, c, 'comprobar', consent.id);
   // La copia sale ahora, y no al firmar: ya se sabe que el correo es de quien ha firmado.
   if (result.client.email) sendLater(kit, c, consent, record, result.client, null);
-  return redirect(c.res, `${consentUrl(consent)}?msg=${result.client.email ? 'comprobado_correo' : 'comprobado'}`);
+  return redirect(c.res, `${consentUrl(consent)}?msg=comprobado${mailNote(kit, result.client)}`);
 });
 
 const delay = withRecord(async (kit, c, { consent, client, record }) => {
@@ -235,7 +242,7 @@ const work = withRecord(async (kit, c, { consent, client, record }) => {
   if ('errors' in result) return render(kit, c, 'consentimientos', await page({ errors: result.errors, values: c.form }), REVIEW_FORM, 422);
   await audit(kit, c, 'registrar_sesion', consent.id);
   if (client.email) sendLater(kit, c, consent, record, client, result.session);
-  return redirect(c.res, `${consentUrl(consent)}?msg=${client.email ? 'sesion_correo' : 'sesion'}${oddRegistration(result.session.products) ? '_registro' : ''}`);
+  return redirect(c.res, `${consentUrl(consent)}?msg=sesion${mailNote(kit, client)}${oddRegistration(result.session.products) ? '_registro' : ''}`);
 });
 
 const change = withOpenConsent(async (kit, c, own) => {
@@ -254,7 +261,7 @@ const resend = withRecord(async (kit, c, { consent, client, record }) => {
   const session = (await kit.store.sessionsOf(consent.id)).filter((w) => w.document).at(-1) ?? null;
   const sent = await sendDocuments(kit.mail, { studio: c.studio, consent, record, client, session, actor: c.actor, manual: true });
   if ('error' in sent) return detail(kit, c, { consent, client }, {}, bad(sent.error), 422);
-  return redirect(c.res, `${consentUrl(consent)}?msg=${sent.mail.status === 'error' ? 'copia_error' : 'copia_ok'}`);
+  return redirect(c.res, `${consentUrl(consent)}?msg=${{ enviado: 'copia_ok', simulado: kit.config.demo ? 'copia_ok' : 'copia_simulada', error: 'copia_error' }[sent.mail.status]}`);
 });
 
 const document = withConsent(async (kit, c, { consent }) => {

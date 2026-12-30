@@ -76,7 +76,7 @@ export function validateConsent(profile: BusinessProfile, studio: Studio, rawBod
   };
   if (!person.firstName) errors.firstName = e.firstName;
   if (!person.lastName) errors.lastName = e.lastName;
-  if (!docType) errors.document = body.documentType === 'otro' ? e.documentOther : e.documentDni;
+  if (!docType) errors.document = !document ? e.document : body.documentType === 'otro' ? e.documentOther : e.documentDni;
   const age = ageOn(person.birthDate, now);
   if (age === null || age < 0 || age > 115) errors.birthDate = e.birthDate;
   else if (studio.adultsOnly && age < 18) errors.birthDate = e.adultsOnly;
@@ -94,7 +94,7 @@ export function validateConsent(profile: BusinessProfile, studio: Studio, rawBod
     const relations = reason === 'menor' ? t.form.guardian.minorRelations : t.form.guardian.supportRelations;
     guardian = { reason, name: str(g.name, 200), documentType: gType ?? 'otro', document: gDocument, relation: str(g.relation, 60), maturityCert: g.maturityCert === true };
     if (guardian.name.split(/\s+/).length < 2) errors['guardian.name'] = e.guardianName;
-    if (!gType) errors['guardian.document'] = g.documentType === 'otro' ? e.documentOther : e.documentDni;
+    if (!gType) errors['guardian.document'] = !gDocument ? e.guardianDocument : g.documentType === 'otro' ? e.documentOther : e.documentDni;
     // El representante no puede ser la misma persona.
     else if (gDocument === document) errors['guardian.document'] = e.guardianSame;
     if (!relations.includes(guardian.relation)) errors['guardian.relation'] = e.relation;

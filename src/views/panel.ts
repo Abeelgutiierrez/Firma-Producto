@@ -14,6 +14,8 @@ export interface PanelContext {
   profile: BusinessProfile;
   studio: Studio;
   user: StudioUser;
+  /** Los correos salen de verdad. Si no, no se promete ninguno: los documentos se dan en papel. */
+  mails: boolean;
 }
 
 export interface PanelView {

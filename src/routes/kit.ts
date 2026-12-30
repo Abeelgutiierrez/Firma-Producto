@@ -56,6 +56,9 @@ export function makeKit(deps: AppDeps): Kit {
   };
 }
 
+/** Si a la gente le llegan los correos. En la demo se hace como que sí: es para enseñarlo. */
+export const sendsMail = (kit: Kit): boolean => kit.mailer.live || kit.config.demo;
+
 /** Una petición. `params`: lo que capturan los paréntesis de la ruta. */
 export interface Call {
   req: IncomingMessage;
