@@ -288,7 +288,7 @@ export function studioNotice(v: StudioView, title: string, text: string): string
 // ── Avisos sin estudio y acceso al panel ────────────────────────────────────
 
 export function plain(profile: BusinessProfile, title: string, main: string, lang: Lang = 'es', cls = ''): string {
-  return page({ profile, lang, title, bodyClass: 'public platform', top: '#000000', body: `<header class="banner"><p>${anaxLogo()}</p></header><div class="page"><main class="sheet ${cls}">${main}</main></div>` });
+  return page({ profile, lang, title, bodyClass: 'public platform', top: '#b3bcd8', body: `<header class="banner"><p>${anaxLogo()}</p></header><div class="page"><main class="sheet ${cls}">${main}</main></div>` });
 }
 
 export function notice(profile: BusinessProfile, title: string, text: string, link: [href: string, label: string] | null = ['/', 'Ir al inicio'], lang: Lang = 'es'): string {

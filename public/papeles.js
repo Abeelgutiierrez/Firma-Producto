@@ -1,5 +1,5 @@
 /* Los consentimientos en papel que vuelan por la portada. WebGL a mano: hojas que se curvan, con luz de arriba a la derecha.
-   Un lienzo va detrás de la hoja que se firma y otro delante. Se paran solos: solo se mueven al llegar, al desplazar la página o al firmar. */
+   Un lienzo va detrás del móvil y otro delante. Se paran solos: solo se mueven al llegar, al desplazar la página o al firmar. */
 (() => {
   'use strict';
 
@@ -27,24 +27,25 @@
   void main() {
     vec3 n = normalize(normal); bool face = n.z > 0.; if (!face) n = -n;
     float light = dot(n, normalize(vec3(.55, .6, .6)));
-    vec3 tone = mix(vec3(.55, .66, .92), vec3(1.), smoothstep(-.15, .85, light));
+    vec3 tone = mix(vec3(.68, .74, .87), vec3(1.), smoothstep(-.15, .85, light));
     float text = texture(ink, vec2(uv.x, 1. - uv.y), look.x).r;
     float mark = face ? text : mix(1., text, .13);
     vec3 c = tone * mix(vec3(.30, .33, .42), vec3(1.), mark);
-    c = mix(c, vec3(.50, .69, 1.), look.y);
+    c = mix(c, vec3(.77, .82, .93), look.y);
     color = vec4(c, 1.);
   }`;
 
-  /* x, y y z respecto a la hoja, en alturas de hoja; tamaño; giro en x, y, z; dirección y fuerza de la curva. */
+  /* x, y y z respecto al móvil, en alturas de móvil; tamaño; giro en x, y, z; dirección y fuerza de la curva. */
   const BACK = [
     [-.50, .36, -.5, .30, -.5, .5, .5, .3, 2.6], [.50, .42, -.6, .34, .4, -.6, -.4, 1.2, 2.2], [.62, .02, -.8, .30, -.3, .7, .9, .5, 2.8],
     [-.44, -.10, -.7, .30, .6, .4, -.5, 1.4, 2.4], [.50, -.40, -.4, .34, -.6, -.3, .3, .2, 2.0], [.18, .54, -.9, .28, .9, .2, 1.1, .9, 3.0],
     [.88, .26, -1., .32, .3, -.8, .2, 1.1, 2.4], [-.62, -.48, -.9, .28, -.8, .5, 1.3, .4, 2.6], [.92, -.24, -1.1, .30, .5, .6, -.8, .8, 2.2],
-    [-.26, .58, -1.1, .26, -.4, -.7, -1., .2, 2.8],
+    [-.26, .58, -1.1, .26, -.4, -.7, -1., .2, 2.8], [-.74, .14, -.8, .30, .5, -.5, .8, 1.0, 2.6], [.70, -.50, -.7, .30, .7, .4, -1.2, .6, 2.4],
+    [-.98, .44, -1.2, .30, .4, .7, -.6, .3, 2.6], [1.14, .52, -1.3, .30, -.6, -.5, .9, .8, 2.4], [-1.02, -.20, -1.2, .30, -.7, .3, -.9, 1.2, 2.8],
   ];
   const FRONT = [
-    [.48, .34, .35, .26, .5, -.5, .5, .6, 2.6], [-.52, -.40, .35, .30, -.6, .5, -.4, 1.0, 2.2], [.52, -.12, .5, .24, .4, .9, -.7, .4, 3.0],
-    [-.47, .16, .3, .20, -.8, -.6, .9, 1.3, 2.8],
+    [.40, .30, .35, .26, .5, -.5, .5, .6, 2.6], [-.40, -.36, .35, .32, -.6, .5, -.4, 1.0, 2.2], [.46, -.12, .5, .24, .4, .9, -.7, .4, 3.0],
+    [-.42, .20, .3, .20, -.8, -.6, .9, 1.3, 2.8],
   ];
 
   const text = (title) => {
@@ -147,8 +148,9 @@
     const ease = (v) => 1 - (1 - v) ** 3;
 
     const paint = () => {
+      // La caja del escenario, no la del móvil: esta última cambia mientras sube.
       const r = stage.getBoundingClientRect();
-      const h = stage.querySelector('.leaf').offsetHeight;
+      const h = stage.querySelector('.phone').offsetHeight;
       state.phone = { x: r.left + r.width / 2, y: r.top + h / 2, h };
       for (const l of layers) l.draw(state);
     };

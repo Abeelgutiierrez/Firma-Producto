@@ -152,7 +152,11 @@ input[type="file"]::file-selector-button { min-height: 44px; margin-right: 12px;
 /* ── Páginas públicas: a un lado el estudio y lo que se firma; al otro, lo que hay que hacer ── */
 .public { display: flex; flex-direction: column; }
 .banner { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 0 16px; padding: 18px var(--gutter) 26px; background: var(--brand); color: var(--brand-ink); }
-.platform .banner { background: var(--black); color: #fff; }
+/* La luz del vídeo de ANAX, la misma que en la portada. */
+.platform .banner {
+  color: var(--night);
+  background: radial-gradient(34rem 30rem at 96% 8%, #fff 0, rgb(240 246 255 / .9) 28%, transparent 72%), linear-gradient(#b3bcd8, #c4cfea 62%, #d3def4);
+}
 .platform .anax svg { height: 24px; }
 .banner > :is(h1, p) { grid-column: 1; grid-row: 1; font: 400 1rem/1.4 var(--text-font); letter-spacing: 0; }
 .mark { display: block; }

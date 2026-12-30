@@ -1,4 +1,4 @@
-/* Portada: la firma de prueba. Se dibuja aquí y no sale del navegador. */
+/* Portada: la firma de prueba del móvil. Se dibuja aquí y no sale del navegador. */
 (() => {
   'use strict';
 
@@ -8,6 +8,7 @@
   const lines = [...own.querySelectorAll('path')];
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const papers = window.anaxPapers(stage, still);
+  const seen = new Set();
   let strokes = [];
   let current = null;
   let timer = 0;
@@ -43,10 +44,10 @@
   else {
     stage.classList.remove('signed');
     label(false);
-    timer = setTimeout(sign, 3000);
+    timer = setTimeout(sign, 4100);
   }
 
-  // offsetX ya descuenta la inclinación de la hoja.
+  // offsetX ya descuenta la inclinación del móvil.
   const at = (e) => [Math.round(e.offsetX / pad.clientWidth * 2400) / 10, Math.round(e.offsetY / pad.clientHeight * 1120) / 10];
   const touch = pad.querySelector('.touch');
   touch.addEventListener('pointerdown', (e) => {
@@ -69,4 +70,9 @@
     (await papers).sweep();
   });
   clear.addEventListener('click', reset);
+
+  const reveal = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting && !seen.has(e.target)) { seen.add(e.target); e.target.classList.add('seen'); reveal.unobserve(e.target); }
+  }, { threshold: .3 });
+  for (const el of document.querySelectorAll('[data-reveal]')) { el.classList.add('waiting'); reveal.observe(el); }
 })();
