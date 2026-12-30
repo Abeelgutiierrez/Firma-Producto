@@ -561,6 +561,7 @@ aside .facts > div { grid-template-columns: 7rem 1fr; }
 @media (max-width: 479px) { .facts > div { grid-template-columns: 7.5rem 1fr; } }
 .at-zone { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: start; }
 .at-zone .figure { width: 104px; }
+@media (max-width: 479px) { .at-zone { gap: 12px; } .at-zone .figure { width: 64px; } .at-zone .facts > div { grid-template-columns: 1fr; gap: 0; } }
 
 ol.journey { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; margin-bottom: 2.4rem; }
 .journey li { display: grid; align-content: start; gap: 1px; color: var(--soft); }
