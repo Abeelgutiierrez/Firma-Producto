@@ -28,6 +28,9 @@ const FAVICON = `data:image/svg+xml,${encodeURIComponent(
 /** «ANAX | Firma»: quien presta el programa. En la portada, en el panel y al pie de lo que ve el cliente. */
 export const anaxLogo = (): string => `<span class="anax"><svg viewBox="48 148 830 205" role="img" aria-label="ANAX"><path d="M74 327 148 174 222 327M284 174V327L432 174V327M494 327 568 174 642 327M706 174 756 236M800 291 852 327"/><path class="x" d="M706 327 852 174"/></svg><span>Firma</span></span>`;
 
+/** El logo en tubos con volumen, como en el vídeo: al final de la portada y arriba en el panel. */
+export const LOGO_TUBES = `<svg class="logo-3d" viewBox="36 136 854 230" role="img" aria-label="ANAX">${['l1', 'l2', 'l3'].map((c) => `<g class="${c}"><path d="M74 327 148 174 222 327M284 327V174L432 327V174M494 327 568 174 642 327M706 174 852 327"/></g>`).join('')}${['x1', 'x2', 'x3'].map((c) => `<path class="${c}" d="M706 327 852 174"/>`).join('')}</svg>`;
+
 export function page({ profile, title, body, lang = 'es', brand, bodyClass = '', top, scripts = [], head = '' }: PageOptions): string {
   const { theme } = profile.brand;
   const own = brand && HEX_RE.test(brand) && brand.toLowerCase() !== theme.colors.brand.toLowerCase() ? brand : null;
@@ -66,6 +69,10 @@ export const icon = (name: Icon): string => `<svg class="icon" viewBox="0 0 24 2
 
 /** Barritas del avance: las hechas, del color de la marca. Son decorativas: el paso también está escrito. */
 export const bars = (total: number, done: number): string => `<div class="bars" aria-hidden="true">${Array.from({ length: total }, (_, i) => `<i${i < done ? ' class="on"' : ''}></i>`).join('')}</div>`;
+
+/** El sello del vídeo: algo que ya está comprobado (verde), que falla (rojo) o que hay que mirar (ámbar). */
+export const seal = (tone: 'ok' | 'bad' | 'warn', title: string, detail = '', tag = 'b'): string =>
+  `<div class="seal ${tone}"><span class="tick" aria-hidden="true">${tone === 'ok' ? icon('hecho') : '!'}</span><div><${tag}>${title}</${tag}>${detail ? `<span>${detail}</span>` : ''}</div></div>`;
 
 // ── Estado de un consentimiento ─────────────────────────────────────────────
 

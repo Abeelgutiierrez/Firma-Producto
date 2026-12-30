@@ -20,7 +20,7 @@ import { PRODUCT_COLUMNS, tr } from '../profile/types.js';
 import type { BusinessProfile } from '../profile/types.js';
 import type { Page } from '../storage/store.js';
 import { figureOf } from './figure.js';
-import { checkbox, errorLine, field, input, refText, select, STATUS_LABELS, statusBadge, textarea } from './layout.js';
+import { checkbox, errorLine, field, input, refText, seal, select, STATUS_LABELS, statusBadge, textarea } from './layout.js';
 import { consentTable, facts, fullName, pager, plural, productDetail, searchBox, value, when } from './panel.js';
 import type { FormErrors, FormValues, PanelContext, PanelView } from './panel.js';
 
@@ -33,7 +33,7 @@ export function consentsList({ profile }: PanelContext, d: { page: Page<Consent>
   return {
     title: 'Consentimientos', sub: filtered ? plural(d.page.total, 'resultado', 'resultados') : plural(d.page.total, 'consentimiento', 'consentimientos'), card: true,
     content: `${searchBox('/panel/consentimientos', d.q, 'Nombre, documento, zona o profesional', filter)}
-${consentTable(profile, d.page.rows, { empty: filtered ? 'No hay ninguno con esa búsqueda. Prueba con menos letras o quita el estado.' : 'Todavía no ha firmado nadie. Imprime el código QR y déjalo en el mostrador.' })}
+${consentTable(profile, d.page.rows, { days: true, empty: filtered ? 'No hay ninguno con esa búsqueda. Prueba con menos letras o quita el estado.' : 'Todavía no ha firmado nadie. Imprime el código QR y déjalo en el mostrador.' })}
 ${pager(d.page, '/panel/consentimientos', { q: d.q, estado: d.status })}`,
   };
 }
@@ -128,6 +128,13 @@ function journey(c: Consent, events: ConsentEvent[]): string {
   return `<ol class="journey">${item(1, 'Firmado', esc(when(c.signedAt)))}
 ${item(2, c.status === 'aplazado' ? 'Aplazado' : done >= 2 ? 'Comprobado' : 'Por comprobar', checked ? step(checked) : '')}
 ${item(3, c.status === 'terminado' ? 'Terminado' : c.status === 'en_curso' ? 'Quedan sesiones' : 'Por hacer', work ? step(work) : '')}</ol>`;
+}
+
+/** El sello que lleva la hoja: que no ha cambiado, si se acaba de mirar, o que está comprobada. */
+function stamped(c: Consent, d: ConsentDetail): string {
+  if (d.verify) return d.verify.ok ? seal('ok', 'Íntegro', 'No se ha cambiado nada') : seal('bad', 'No cuadra');
+  const checked = c.status === 'listo' || c.status === 'en_curso' || c.status === 'terminado' ? d.events.findLast((e) => e.kind === 'comprobado') : undefined;
+  return checked ? seal('ok', 'Comprobado', esc(when(checked.at))) : '';
 }
 
 function verification(report: IntegrityReport): string {
@@ -248,7 +255,7 @@ ${journey(c, d.events)}
 ${justArrived}
 ${d.verify ? verification(d.verify) : ''}
 ${failed && failed === d.mails[0] ? `<p class="notice bad">El último correo a ${esc(failed.to)} no ha salido. Revisa la dirección en su ficha y vuelve a enviarlo.</p>` : ''}
-<div class="columns"><div>
+<div class="columns"><div class="document">${stamped(c, d)}
 ${sessions(ctx, d)}
 ${record ? signed(record, figureOf(serviceOf(ctx.profile, c.service)?.zone.figure, c.zone)) : '<p class="notice bad">No se puede leer la copia de lo firmado. Usa «Comprobar que no se ha cambiado» y avisa a ANAX.</p>'}
 </div><aside>
@@ -259,7 +266,7 @@ ${d.access ? `<section>${accessHistory(d.access)}</section>` : ''}
 <section><h2>Huella de lo firmado</h2><p class="hash">${esc(c.signHash)}</p><p class="help">SHA-256. ${c.schema === 1 ? 'Se firmó con una versión anterior, que no guardaba la copia para volver a calcularla.' : 'Es la que está impresa al final del PDF.'}</p></section>
 </aside></div>`;
   return {
-    title: c.signerName, sub: { html: `${esc(serviceLabel(ctx.profile, c.service))}, ${esc(c.zone)}. <span class="whole">Referencia ${esc(refText(c.id))}</span>` }, content,
+    title: c.signerName, sub: { html: `${esc(serviceLabel(ctx.profile, c.service))}, ${esc(c.zone)}. <span class="whole">Referencia ${esc(refText(c.id))}</span>` }, desk: true, content,
     actions: `${main}<a class="btn line" href="${at}?verificar=1">Comprobar que no se ha cambiado</a>${isBlocked(client) && !can(ctx.user, 'datos') ? '' : `<a class="btn line" href="/panel/clientes/${esc(client.id)}">Ficha de cliente</a>`}`,
   };
 }
