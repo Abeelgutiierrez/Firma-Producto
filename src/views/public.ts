@@ -9,7 +9,8 @@ import { esc, fmtDateTime, fmtLongDate } from '../domain/util.js';
 import { dict } from '../i18n/index.js';
 import { tr } from '../profile/types.js';
 import type { BusinessProfile, HealthQuestion, Lang, ServiceDefinition } from '../profile/types.js';
-import { anaxLogo, bars, brandMark, checkbox, errorLine, field, icon, input, jsonScript, page, select, studioTitle, textarea } from './layout.js';
+import { figurePicker } from './figure.js';
+import { anaxLogo, bars, brandMark, checkbox, errorLine, field, input, jsonScript, page, select, studioTitle, textarea } from './layout.js';
 
 /** Lo que necesita cualquier página de un estudio. */
 export interface StudioView {
@@ -31,10 +32,10 @@ export function mark(profile: BusinessProfile, studio: Studio): string {
   return `<span class="mark">${brandMark(logo?.src ?? null, studio.name, logo?.plate)}</span>`;
 }
 
-/** Cabecera del color de la marca, con el nombre del estudio. La tarjeta de debajo se monta sobre ella. */
-function banner({ profile, studio, lang }: StudioView, o: { languages?: boolean; query?: string; heading?: boolean } = {}): string {
+/** El lado del color de la marca, con el nombre del estudio. `story`: el documento que se va escribiendo. */
+function banner({ profile, studio, lang }: StudioView, o: { languages?: boolean; query?: string; heading?: boolean; story?: string } = {}): string {
   const tag = o.heading ? 'h1' : 'p';
-  return `<header class="banner">${o.languages ? languageLinks(profile, lang, o.query) : ''}<${tag}>${mark(profile, studio)} <span class="kicker">${esc(dict(lang).form.kicker)}</span></${tag}></header>`;
+  return `<header class="banner">${o.languages ? languageLinks(profile, lang, o.query) : ''}<${tag}>${mark(profile, studio)} <span class="kicker">${esc(dict(lang).form.kicker)}</span></${tag}>${o.story ?? ''}</header>`;
 }
 
 function footer({ studio, lang }: StudioView): string {
@@ -48,7 +49,7 @@ function footer({ studio, lang }: StudioView): string {
 function studioPage(v: StudioView, title: string, main: string, o: { languages?: boolean; kiosk?: boolean; head?: string; cls?: string } = {}): string {
   return page({
     profile: v.profile, lang: v.lang, title: studioTitle(title, v.studio), brand: v.studio.color, bodyClass: `public${o.kiosk ? ' kiosk' : ''}`, head: o.head ?? '',
-    body: `${banner(v, { languages: o.languages ?? false })}<main class="sheet ${o.cls ?? ''}">${main}</main>${o.kiosk ? `<footer class="foot">${anaxLogo()}</footer>` : footer(v)}`,
+    body: `${banner(v, { languages: o.languages ?? false })}<div class="page"><main class="sheet ${o.cls ?? ''}">${main}</main>${o.kiosk ? `<footer class="foot">${anaxLogo()}</footer>` : footer(v)}</div>`,
   });
 }
 
@@ -76,7 +77,7 @@ function serviceFields(s: ServiceDefinition, studio: Studio, lang: Lang): string
   const people = artistsFor(studio, s.key);
   return `<div class="service-fields" data-service="${esc(s.key)}" hidden>
 ${studio.artists.length ? field('artist', what.artist, select(people.map((a) => [a, a]), people.length === 1 ? people[0] : '', what.choose), { id: id('artist') }) : ''}
-${field('zone', tr(s.zone.label, lang), input('maxlength="120"'), { id: id('zone'), help: tr(s.zone.hint, lang) })}
+${s.zone.figure ? `<div class="where">${figurePicker(s.zone.figure, lang)}` : ''}${field('zone', tr(s.zone.label, lang), input('maxlength="120"'), { id: id('zone'), help: s.zone.figure ? `${what.point} ${tr(s.zone.hint, lang)}.` : tr(s.zone.hint, lang) })}${s.zone.figure ? '</div>' : ''}
 ${field('description', tr(s.description.label, lang), textarea('rows="3" maxlength="600"'), { id: id('description'), help: tr(s.description.hint, lang), ...(s.description.required ? {} : { optional }) })}
 ${s.fields.map((f) => {
     const name = `fields.${f.key}`;
@@ -96,6 +97,14 @@ function birthField(lang: Lang, o: { autocomplete?: boolean; error?: string } = 
 }
 
 const STEPS = 5;
+
+/** El documento en primera persona. Cada frase es de un paso y sus huecos los rellena public/form.js con lo que se contesta. */
+function story(lang: Lang): string {
+  const { label, ...lines } = dict(lang).form.story;
+  const step: Record<keyof typeof lines, number> = { you: 0, guardian: 0, what: 1, health: 2, info: 3, sign: 4 };
+  return `<div class="story" role="group" aria-label="${esc(label)}">${(Object.keys(lines) as Array<keyof typeof lines>).map((k) =>
+    `<p data-line="${k}" data-of="${step[k]}"${k === 'guardian' ? ' hidden' : ''}>${esc(lines[k]).replace(/\{(\w+)\}/g, '<b data-word="$1"></b>')}</p>`).join(' ')}</div>`;
+}
 
 export function consentForm(v: StudioView & { kiosk: boolean }): string {
   const { profile, studio, lang, kiosk } = v;
@@ -152,9 +161,7 @@ ${services.map((s) => serviceFields(s, studio, lang)).join('')}`;
     const x = texts.get(s.key);
     return x ? `<span data-service="${esc(s.key)}" hidden>${esc(pick(x))}</span>` : '';
   }).join('');
-  const sign = `<dl class="summary"><div><dt>${esc(f.sign.you)}</dt><dd data-sum="you"></dd></div><div hidden><dt>${esc(f.sign.withYou)}</dt><dd data-sum="guardian"></dd></div><div><dt>${esc(f.sign.service)}</dt><dd data-sum="service"></dd></div>
-<div><dt>${esc(f.sign.zone)}</dt><dd data-sum="zone"></dd></div><div><dt>${esc(f.sign.artist)}</dt><dd data-sum="artist"></dd></div></dl>
-<div class="declarations"><p>${esc(f.sign.declarations)}</p>
+  const sign = `<div class="declarations"><p>${esc(f.sign.declarations)}</p>
 ${services.map((s) => `<ul data-service="${esc(s.key)}" hidden>${(texts.get(s.key)?.declarations ?? []).map((d) => `<li>${esc(d)}</li>`).join('')}</ul>`).join('')}</div>
 ${checkbox('c_read', perService((x) => x.read), { field: 'checks.read' })}
 ${checkbox('c_privacy', perService((x) => x.privacy), { field: 'checks.privacy' })}
@@ -173,12 +180,12 @@ ${pad('signature', f.sign.yours)}
     }])),
     artist: studio.artists.length ? null : studio.name, adultsOnly: studio.adultsOnly,
     guardian: { menor: { title: f.guardian.minorTitle, lead: f.guardian.minorLead, relations: f.guardian.minorRelations }, apoyo: { title: f.guardian.supportTitle, lead: f.guardian.supportLead, relations: f.guardian.supportRelations } },
-    text: { next: f.next, submit: f.sign.submit, sending: f.sign.sending, theirs: f.sign.theirs('{name}'), idle: f.idle.text('{n}'), ...f.failed },
+    text: { next: f.next, submit: f.sign.submit, sending: f.sign.sending, theirs: f.sign.theirs('{name}'), left: f.health.left('{n}'), none: f.health.none, idle: f.idle.text('{n}'), ...f.failed },
     errors: Object.fromEntries(Object.entries(t.errors).filter(([, x]) => typeof x === 'string')),
   };
   const idle = kiosk ? `<dialog id="idle"><h2>${esc(f.idle.title)}</h2><p id="idle-text"></p><button type="button" class="btn">${esc(f.idle.stay)}</button></dialog>` : '';
-  const body = `${banner(v, { languages: true, query: kiosk ? 'modo=mostrador&amp;' : '', heading: true })}
-<main class="sheet">${bars(STEPS, 1)}<p class="step-of" id="progress" aria-live="polite">${esc(config.steps[0] ?? '')}</p>
+  const body = `${banner(v, { languages: true, query: kiosk ? 'modo=mostrador&amp;' : '', heading: true, story: story(lang) })}
+<div class="page"><main class="sheet"><div class="where-am-i">${bars(STEPS, 1)}<p class="step-of" id="progress" aria-live="polite">${esc(config.steps[0] ?? '')}</p></div>
 <noscript><p class="notice bad">${esc(f.noScript)}</p></noscript>
 <form id="consent" novalidate hidden>
 ${step(0, f.who.title, f.who.lead, who)}
@@ -186,23 +193,23 @@ ${step(1, f.what.title, '', what)}
 ${step(2, f.health.title, f.health.lead, questions.map((q) => healthQuestion(q, lang)).join(''))}
 ${step(3, f.info.title, f.info.lead, info)}
 ${step(4, f.sign.title, '', sign)}
-<div class="nav"><div><p class="notice bad" id="failed" role="alert" hidden></p>
+<div class="nav"><p class="notice bad" id="failed" role="alert" hidden></p><p class="left" id="left" role="status" hidden></p><div>
 <button type="button" class="btn line" id="back" hidden>${esc(f.back)}</button> <button type="button" class="btn" id="next">${esc(f.next)}</button></div></div>
-</form></main>${idle}${footer(v)}
+</form></main>${footer(v)}</div>${idle}
 <script type="application/json" id="config">${jsonScript(config)}</script>`;
   return page({ profile, lang, title: f.title(studio.name), body, brand: studio.color, bodyClass: `public form${kiosk ? ' kiosk' : ''}`, scripts: ['signature-pad.js', 'form.js'] });
 }
 
 // ── Después de firmar ───────────────────────────────────────────────────────
 
-const DONE = `<div class="tick">${icon('hecho')}</div>`;
+/** El resguardo: lo que hay que enseñar en el mostrador. */
+const stub = (label: string, ref: string, when: string): string => `<div class="stub"><p><span>${esc(label)}</span> <b>${esc(ref)}</b></p><p>${esc(when)}</p></div>`;
 
 /** En el móvil de la persona: qué pasa ahora y un enlace a lo firmado, que vale una hora. */
 export function thanks(v: StudioView, d: { name: string; artist: string; email: string; url: string; signedAt: string; reference: string }): string {
   const t = dict(v.lang).thanks;
-  return studioPage(v, t.title(d.name), `${DONE}<h1>${esc(t.title(d.name))}</h1>
-<p>${esc(t.done(fmtDateTime(d.signedAt)))}</p>
-<p><span class="badge">${esc(`${t.reference} ${d.reference}`)}</span></p>
+  return studioPage(v, t.title(d.name), `<h1>${esc(t.title(d.name))}</h1>
+${stub(t.reference, d.reference, t.done(fmtDateTime(d.signedAt)))}
 <p class="big">${esc(t.next(d.artist))}</p>
 <p>${esc(d.email && v.mails ? t.copyTo(d.email) : t.noEmail)}</p>
 <p><a class="btn" href="${esc(d.url)}">${esc(t.viewCopy)}</a></p>`, { cls: 'done' });
@@ -215,7 +222,7 @@ export const KIOSK_RESET_SECONDS = 25;
 export function thanksKiosk(v: StudioView): string {
   const t = dict(v.lang).thanks;
   const again = `/s/${v.studio.slug}?modo=mostrador`;
-  return studioPage(v, t.kioskTitle, `${DONE}<h1>${esc(t.kioskTitle)}</h1>
+  return studioPage(v, t.kioskTitle, `<h1>${esc(t.kioskTitle)}</h1>
 <p class="big">${esc(t.kiosk)}</p>
 <p>${esc(t.kioskCopy)}</p>
 <p class="help">${esc(t.kioskReset(KIOSK_RESET_SECONDS))}</p>
@@ -281,7 +288,7 @@ export function studioNotice(v: StudioView, title: string, text: string): string
 // ── Avisos sin estudio y acceso al panel ────────────────────────────────────
 
 export function plain(profile: BusinessProfile, title: string, main: string, lang: Lang = 'es', cls = ''): string {
-  return page({ profile, lang, title, bodyClass: 'public platform', top: '#000000', body: `<header class="banner"><p>${anaxLogo()}</p></header><main class="sheet ${cls}">${main}</main>` });
+  return page({ profile, lang, title, bodyClass: 'public platform', top: '#000000', body: `<header class="banner"><p>${anaxLogo()}</p></header><div class="page"><main class="sheet ${cls}">${main}</main></div>` });
 }
 
 export function notice(profile: BusinessProfile, title: string, text: string, link: [href: string, label: string] | null = ['/', 'Ir al inicio'], lang: Lang = 'es'): string {

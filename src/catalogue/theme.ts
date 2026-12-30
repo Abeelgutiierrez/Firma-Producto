@@ -22,5 +22,5 @@ export const THEME: Theme = {
   fonts: { text: INSTRUMENT_SANS, display: UNBOUNDED },
   displayWeight: 700,
   displayTracking: '-0.02em',
-  corner: '14px',
+  corner: '4px',
 };

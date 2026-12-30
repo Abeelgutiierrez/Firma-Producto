@@ -11,6 +11,9 @@
   const back = document.getElementById('back');
   const failed = document.getElementById('failed');
   const progress = document.getElementById('progress');
+  const left = document.getElementById('left');
+  const story = document.querySelector('.story');
+  const longDate = (date, timeZone) => new Intl.DateTimeFormat(CFG.lang, { dateStyle: 'long', timeZone }).format(date);
   const DRAFT = 'firma-borrador';
   const start = `/s/${CFG.slug}${CFG.kiosk ? '?modo=mostrador' : ''}`;
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -172,11 +175,72 @@
     document.getElementById('guardian-signature').hidden = !why;
     if (val('g_name')) document.getElementById('guardianSignature-label').textContent = CFG.text.theirs.replace('{name}', () => val('g_name'));
 
-    const person = (name, doc) => [name, clean(doc)].filter(Boolean).join(', ');
-    const sum = { you: person(fullName(), val('document')), guardian: why ? person(val('g_name'), val('g_document')) : '', service: CFG.services[key]?.label ?? '', zone: val('zone'), artist: CFG.artist ?? val('artist') };
-    for (const [k, v] of Object.entries(sum)) form.querySelector(`[data-sum="${k}"]`).textContent = v;
-    form.querySelector('[data-sum="guardian"]').parentElement.hidden = !why;
+    tell(key, why);
+    point();
   }
+
+  // ── El documento que se va escribiendo ──────────────────────────────────
+  const lower = (s) => s.charAt(0).toLocaleLowerCase(CFG.lang) + s.slice(1);
+  function tell(key, why) {
+    const wanted = questions();
+    const answered = wanted.filter((q) => answer(q)).length;
+    const words = {
+      name: fullName(), document: clean(val('document')), birth: birthDate() && longDate(new Date(birthDate()), 'UTC'), phone: val('phone'),
+      guardian: val('g_name'), guardianDocument: clean(val('g_document')),
+      service: lower(CFG.services[key]?.label ?? ''), zone: lower(val('zone')), artist: CFG.artist ?? val('artist'),
+      answered: String(answered), questions: wanted.length ? String(wanted.length) : '', today: longDate(new Date(), 'Europe/Madrid'),
+    };
+    for (const b of story.querySelectorAll('[data-word]')) if (b.textContent !== words[b.dataset.word]) b.textContent = words[b.dataset.word];
+    story.querySelector('[data-line="guardian"]').hidden = !why;
+    const signed = Boolean(pads) && !pads.signature.isEmpty() && !(why && pads.guardianSignature.isEmpty());
+    for (const p of story.children) {
+      const of = Number(p.dataset.of);
+      p.classList.toggle('now', of === current || current === last);
+      p.classList.toggle('todo', p.dataset.line === 'sign' ? !signed : p.dataset.line === 'info' ? !on('c_read') : of > current);
+    }
+    left.hidden = current !== 2;
+    left.textContent = answered === wanted.length ? CFG.text.none : CFG.text.left.replace('{n}', wanted.length - answered);
+  }
+
+  // ── Señalar la zona en la figura ────────────────────────────────────────
+  const same = (a, b) => a.localeCompare(b, CFG.lang, { sensitivity: 'base' }) === 0;
+  /** Marca la parte con la que empieza lo escrito. */
+  function point() {
+    const text = val('zone');
+    for (const part of block()?.querySelectorAll('[data-part]') ?? []) {
+      const name = part.dataset.part;
+      part.classList.toggle('on', same(text.slice(0, name.length), name) && !/^\p{L}/u.test(text.slice(name.length)));
+    }
+  }
+  /** La parte más cercana al dedo: algunas son más finas que una yema. */
+  function nearest(svg, e) {
+    const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    let best = null;
+    for (const part of svg.querySelectorAll('[data-part]')) {
+      const n = part.getAttribute('d').match(/[\d.]+/g).map(Number);
+      for (let i = 0; i < n.length; i += 4) {
+        const [x1, y1, x2, y2] = n.slice(i, i + 4);
+        const [dx, dy] = [x2 - x1, y2 - y1];
+        const t = Math.max(0, Math.min(1, ((at.x - x1) * dx + (at.y - y1) * dy) / (dx * dx + dy * dy || 1)));
+        const gap = Math.hypot(at.x - x1 - t * dx, at.y - y1 - t * dy) - part.getAttribute('stroke-width') / 2;
+        if (!best || gap < best.gap) best = { part, gap };
+      }
+    }
+    return best && best.gap < 9 ? best.part : null;
+  }
+  for (const svg of form.querySelectorAll('[data-figure] svg')) {
+    svg.addEventListener('click', (e) => {
+      const part = nearest(svg, e);
+      if (!part) return;
+      const zone = find('zone');
+      zone.value = part.dataset.part;
+      zone.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+
+  /** Cuánto se puede esconder de la cabecera para que en el móvil solo quede la frase. */
+  const fold = () => document.documentElement.style.setProperty('--above', `${story.offsetTop - 14}px`);
+  addEventListener('resize', fold);
 
   function show(step, focus = true) {
     // Si vuelve atrás después de firmar, puede cambiar lo que firmó: la firma se borra.
@@ -191,11 +255,11 @@
     failed.hidden = true;
     if (step === last) {
       pads ??= Object.fromEntries(['signature', 'guardianSignature'].map((k) => [k, new window.SignaturePad(
-        document.getElementById(`${k}-pad`), () => setError(form.querySelector(`[data-field="${k}"]`), null))]));
+        document.getElementById(`${k}-pad`), () => { setError(form.querySelector(`[data-field="${k}"]`), null); sync(); })]));
       for (const p of Object.values(pads)) p.resize();
-      const today = new Intl.DateTimeFormat(CFG.lang, { dateStyle: 'long', timeZone: 'Europe/Madrid' }).format(new Date());
-      for (const el of document.querySelectorAll('[data-today]')) el.textContent = today;
+      for (const el of document.querySelectorAll('[data-today]')) el.textContent = longDate(new Date(), 'Europe/Madrid');
     }
+    fold();
     if (!focus) return;
     window.scrollTo(0, 0);
     document.getElementById(`step-${step}`).focus({ preventScroll: true });
@@ -290,7 +354,7 @@
       sync();
     });
   }
-  for (const b of form.querySelectorAll('[data-clear]')) b.addEventListener('click', () => pads[b.dataset.clear].clear());
+  for (const b of form.querySelectorAll('[data-clear]')) b.addEventListener('click', () => { pads[b.dataset.clear].clear(); sync(); });
 
   // ── Cambiar de idioma sin perder lo escrito ─────────────────────────────
   // Se guarda un instante en la pestaña y se borra al cargar la página en el otro idioma. Lo que se acepta y la

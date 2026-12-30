@@ -15,6 +15,16 @@ export const es = {
     no: 'No',
     optional: 'opcional',
 
+    /** El documento, que se va escribiendo con lo que se contesta. Lo de entre llaves son los huecos. */
+    story: {
+      label: 'Lo que vas a firmar',
+      you: 'Soy {name}, con documento {document}. Nací el {birth} y mi teléfono es el {phone}.',
+      guardian: 'Firma conmigo {guardian}, con documento {guardianDocument}.',
+      what: 'Vengo para un servicio de {service}. La zona es {zone} y me atiende {artist}.',
+      health: 'He contestado {answered} de {questions} preguntas sobre mi salud.',
+      info: 'He leído la información.',
+      sign: 'Lo firmo el {today}.',
+    },
     who: {
       title: 'Tus datos',
       lead: 'Escribe tus datos como salen en tu documento. Te lo pediremos antes de empezar.',
@@ -55,11 +65,14 @@ export const es = {
       minAge: (age: number): string => `Solo a partir de ${age} años`,
       artist: '¿Quién te lo va a hacer?',
       choose: 'Elige',
+      point: 'Toca la zona en el dibujo o escríbela.',
     },
     health: {
       title: 'Tu salud',
       lead: 'Decir que sí no significa que no puedas hacértelo: nos ayuda a decidir contigo si es seguro. Solo lo verá el equipo del estudio.',
       detail: 'Cuéntanoslo en pocas palabras',
+      left: (n: number | string): string => `Te faltan ${n}`,
+      none: 'Todas contestadas',
     },
     info: {
       title: 'Información importante',
@@ -67,11 +80,6 @@ export const es = {
     },
     sign: {
       title: 'Tu firma',
-      you: 'Tú',
-      withYou: 'Firma contigo',
-      service: 'Servicio',
-      zone: 'Zona',
-      artist: 'Te lo hace',
       declarations: 'Al firmar dices que:',
       here: 'Firma aquí con el dedo',
       yours: 'Firma dentro del recuadro',

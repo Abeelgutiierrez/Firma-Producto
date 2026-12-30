@@ -13,6 +13,7 @@ export const micropigmentation: ServiceDefinition = {
   zone: {
     label: { es: '¿Qué zona te vas a hacer?', ca: 'Quina zona et faràs?' },
     hint: { es: 'Por ejemplo, cejas', ca: 'Per exemple, celles' },
+    figure: 'cara',
   },
   description: {
     label: { es: '¿Qué técnica y qué tono?', ca: 'Quina tècnica i quin to?' },

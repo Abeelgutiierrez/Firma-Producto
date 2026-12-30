@@ -42,9 +42,9 @@ export function birthdayEmail(look: Omit<EmailLook, 'lang'>, client: Pick<Client
   const c = mailColors(look);
   const html = brandedEmail({ ...look, lang: text.lang }, subject, [
     mailTitle(t.birthdayTitle(client.firstName)), mailText(paragraphs),
-    `<tr><td style="padding:6px 0 10px"><div style="background:${c.paper};border-radius:14px;padding:18px 20px;text-align:center">
+    `<tr><td style="padding:6px 0 10px"><div style="background:${c.paper};border-top:2px solid ${c.ink};padding:18px 20px">
 <div style="font-size:14px;color:${c.soft}">${esc(t.gift)}</div>
-<div style="font-size:28px;font-weight:700;line-height:1.3">${esc(t.discount(cfg.discount))}</div>
+<div style="font-size:40px;font-weight:700;line-height:1.2;letter-spacing:-.03em">${esc(t.discount(cfg.discount))}</div>
 <div style="font-size:18px;font-weight:700;padding-top:4px">${esc(code)}</div>
 <div style="font-size:14px;color:${c.soft};padding-top:4px">${esc(t.validUntil(vars.caducidad))}</div></div></td></tr>`,
     mailSmall(look, `${esc(t.whyMarketing(studio.name))} <a href="${esc(unsubUrl)}" style="color:${c.ink}">${esc(t.unsubscribe)}</a>`),

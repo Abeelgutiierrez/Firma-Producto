@@ -15,6 +15,7 @@ export const laser: ServiceDefinition = {
   zone: {
     label: { es: '¿En qué parte del cuerpo está?', ca: 'A quina part del cos és?' },
     hint: { es: 'Por ejemplo, hombro derecho', ca: 'Per exemple, espatlla dreta' },
+    figure: 'cuerpo',
   },
   description: {
     label: { es: '¿Qué quieres quitar o aclarar?', ca: 'Què vols treure o aclarir?' },

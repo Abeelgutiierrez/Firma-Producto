@@ -19,6 +19,7 @@ import type { SessionDraft } from '../domain/work.js';
 import { PRODUCT_COLUMNS, tr } from '../profile/types.js';
 import type { BusinessProfile } from '../profile/types.js';
 import type { Page } from '../storage/store.js';
+import { figureOf } from './figure.js';
 import { checkbox, errorLine, field, input, refText, select, STATUS_LABELS, statusBadge, textarea } from './layout.js';
 import { consentTable, facts, fullName, pager, plural, productDetail, searchBox, value, when } from './panel.js';
 import type { FormErrors, FormValues, PanelContext, PanelView } from './panel.js';
@@ -179,14 +180,14 @@ ${versions.length > 1 ? `<p class="help">Corregida. Se conservan las ${versions.
 const readSections = (list: TextSection[]): string => list.map((s) => `<h3>${esc(s.titulo)}</h3>${bodyHtml(s.texto)}`).join('');
 
 /** Lo que firmó, tal cual. */
-function signed(r: SignedRecord): string {
+function signed(r: SignedRecord, figure: string): string {
   const { persona: p, representante: rep, servicio: s } = r;
   const yes = healthYes(r);
   return `<section><h2>Persona</h2>${facts([
     ['Nombre', `${p.nombre} ${p.apellidos}`], ['Documento', p.documento], ['Nacimiento', `${fmtDate(p.nacimiento)}, ${p.edad} años al firmar`],
     ['Teléfono', p.telefono], ['Correo', p.correo], ['Dirección', p.direccion],
   ])}${rep ? `<h3>${rep.motivo === 'menor' ? 'También firma' : 'Su representante'}</h3>${facts([['Nombre', rep.nombre], ['Documento', rep.documento], ['Relación', rep.relacion], ['Escrito de madurez', rep.motivo === 'menor' && p.edad < 16 ? (rep.escrito_madurez ? 'Dice que lo trae' : 'No') : '']])}` : ''}</section>
-<section><h2>${esc(s.nombre)}</h2>${facts([['Con', s.profesional], [s.zona.pregunta, s.zona.respuesta], [s.descripcion.pregunta, s.descripcion.respuesta], ...s.datos.map((x) => [x.pregunta, x.respuesta] as [string, string])])}</section>
+<section><h2>${esc(s.nombre)}</h2><div class="${figure ? 'at-zone' : ''}">${facts([['Con', s.profesional], [s.zona.pregunta, s.zona.respuesta], [s.descripcion.pregunta, s.descripcion.respuesta], ...s.datos.map((x) => [x.pregunta, x.respuesta] as [string, string])])}${figure}</div></section>
 <section><h2>Salud</h2>${yes.length ? `<ul class="answers">${yes.map((h) => `<li><b>${esc(h.pregunta)}</b><p>${esc(h.detalle || 'Sin detalle')}</p></li>`).join('')}</ul>` : '<p>Ha contestado que no a todo.</p>'}
 <details><summary>Ver las ${r.salud.length} preguntas</summary><ul class="plain">${r.salud.map((h) => `<li>${esc(h.pregunta)} <b>${h.respuesta ? 'Sí' : 'No'}</b></li>`).join('')}</ul></details></section>
 <section><h2>Lo que aceptó</h2><ul class="plain">${r.declaraciones.filter((x) => !x.obligatoria).map((x) => `<li><b>${x.aceptada ? 'Sí' : 'No'}</b> ${esc(x.texto)}</li>`).join('')}</ul>
@@ -249,7 +250,7 @@ ${d.verify ? verification(d.verify) : ''}
 ${failed && failed === d.mails[0] ? `<p class="notice bad">El último correo a ${esc(failed.to)} no ha salido. Revisa la dirección en su ficha y vuelve a enviarlo.</p>` : ''}
 <div class="columns"><div>
 ${sessions(ctx, d)}
-${record ? signed(record) : '<p class="notice bad">No se puede leer la copia de lo firmado. Usa «Comprobar que no se ha cambiado» y avisa a ANAX.</p>'}
+${record ? signed(record, figureOf(serviceOf(ctx.profile, c.service)?.zone.figure, c.zone)) : '<p class="notice bad">No se puede leer la copia de lo firmado. Usa «Comprobar que no se ha cambiado» y avisa a ANAX.</p>'}
 </div><aside>
 ${documents(ctx, d)}
 <section><h2>Historial</h2>${history(d.events)}</section>
