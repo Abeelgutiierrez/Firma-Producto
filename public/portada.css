@@ -1,8 +1,8 @@
 /* La portada: la luz, los papeles y el móvil del vídeo de ANAX Firma. Solo la carga la página de inicio. */
 .landing { --blue: #2467f0; --green: #178243; --night-ink: #2a2f3d; background: #fff; }
 .landing :focus-visible { outline-color: #0b0b0d; }
-.landing h1, .landing h2 { letter-spacing: -.035em; }
-.landing .btn { min-height: 54px; border-color: var(--night); background: var(--night); color: #fff; }
+.landing h1, .landing h2 { font-family: var(--display-font); font-weight: var(--display-weight); letter-spacing: -.035em; }
+.landing .btn { min-height: 54px; padding-inline: 28px; border-radius: 99px; border-color: var(--night); background: var(--night); color: #fff; }
 .landing .btn:hover { background: #2a2d36; }
 .landing .btn.line { border-color: var(--night); background: none; color: var(--night); }
 
@@ -59,8 +59,9 @@
 .phone li .icon { width: 1.25em; height: 1.25em; padding: .16em; border-radius: .32em; background: var(--blue); color: #fff; stroke-width: 3.4; }
 .phone .sign-label { display: flex; align-items: center; justify-content: space-between; margin-top: .7em; font-weight: 600; font-size: .92em; }
 .sign-label button { min-height: 28px; padding: 0 .5em; border: 0; background: none; color: #4d515b; font: 500 1em var(--text-font); text-decoration: underline; cursor: pointer; }
-.pad { position: relative; flex: 1; min-height: 0; margin-top: .25em; border: .13em solid var(--blue); border-radius: 1em; background: #edf2fe; }
-.pad svg { width: 100%; height: 100%; overflow: visible; }
+.phone .pad { flex: 1; height: auto; min-height: 0; margin: .25em 0 0; border: .13em solid var(--blue); border-radius: 1em; background: #edf2fe; }
+.phone .pad::after { content: none; }
+.phone .pad svg { width: 100%; height: 100%; overflow: visible; }
 .touch { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
 .rule { stroke: #b9c4dd; stroke-width: 1; }
 .sign { min-height: 3em; margin-top: .8em; border: 0; border-radius: 3em; background: var(--blue); color: #fff; font: 600 1em var(--text-font); cursor: pointer; transition: background .25s; }
@@ -125,7 +126,8 @@
 .steps li p { max-width: 24rem; margin-top: 6px; color: var(--soft); }
 .visual { display: grid; place-items: center; height: 300px; }
 .thread { display: none; }
-.poster { display: grid; justify-items: center; gap: 14px; width: 206px; padding: 26px 20px 20px; background: #fff; transform: rotate(-4deg); box-shadow: 0 0 0 1px #e1e5ee, 0 30px 40px -22px rgb(38 50 92 / .5); }
+.landing .poster { display: grid; justify-items: center; gap: 14px; width: 206px; margin: 0; padding: 26px 20px 20px; border: 0; background: #fff; color: var(--night); transform: rotate(-4deg); box-shadow: 0 0 0 1px #e1e5ee, 0 30px 40px -22px rgb(38 50 92 / .5); }
+.poster > * { margin: 0 !important; }
 .poster b { font: 700 1.05rem var(--display-font); letter-spacing: -.03em; }
 .poster .anax svg { height: 11px; } .poster .anax > span { font-size: .8rem; }
 .tablet { width: 236px; height: 290px; padding: 12px; border-radius: 26px; background: #15171d; transform: rotate(3deg); box-shadow: inset 0 0 0 2px #6b7080, 0 34px 44px -22px rgb(38 50 92 / .6); }
@@ -149,7 +151,7 @@
 }
 
 /* ── El equipo ── */
-.team { background: #000; color: #fff; }
+.landing .team { margin: 0; background: #000; color: #fff; }
 .team > div { display: grid; gap: 44px; align-items: center; max-width: 84rem; margin-inline: auto; padding: clamp(64px, 9vw, 120px) var(--gutter); }
 .team > div > div:first-child p { max-width: 32rem; margin-top: 1.3rem; color: #b8bdc9; font-size: 1.1875rem; }
 .window { padding: 26px clamp(18px, 3vw, 32px) 30px; border-radius: 24px; background: #fff; color: var(--night); }

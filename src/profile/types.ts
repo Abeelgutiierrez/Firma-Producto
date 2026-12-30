@@ -70,6 +70,9 @@ export interface StaffCheck {
   label: string;
 }
 
+/** Dibujos de src/views/figure.ts. */
+export type FigureKey = 'cuerpo' | 'cara' | 'joyas';
+
 export interface ServiceDefinition {
   /** Identificador estable (minúsculas, números, guiones). No se cambia una vez usado. */
   key: string;
@@ -79,7 +82,8 @@ export interface ServiceDefinition {
   /** Edad mínima para este servicio. Por debajo no se puede firmar, ni con representante. */
   minAge: number;
   health: HealthQuestion[];
-  zone: { label: Text; hint: Text };
+  /** `figure`: dibujo en el que se puede señalar la zona. No cambia lo que se firma. */
+  zone: { label: Text; hint: Text; figure?: FigureKey };
   description: { label: Text; hint: Text; required: boolean };
   fields: Field[];
   information: InfoSection[];

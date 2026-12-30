@@ -13,7 +13,7 @@ Contexto permanente para Claude Code. Léelo antes de tocar nada. La arquitectur
 - Una sola web y un solo servidor para todos los negocios, desplegados desde `main`. ANAX les da de alta y su acceso en `/anax`; cada uno entra en `/panel` y solo ve lo suyo. Lo que
   cambia de un negocio a otro son sus datos, en «Ajustes». Una rama `estudio/<negocio>` con su propio servidor es la excepción: solo si necesita textos o servicios distintos, y solo toca `negocio/`.
 - Toda consulta de un negocio filtra por su estudio. En `/anax` no se enseña nada de los clientes de nadie.
-- El aspecto es el de ANAX en todos los negocios, que solo ponen detalles (color, logo, frase). El logo de ANAX sale siempre: panel, portada, formulario, cartel, correos y PDF.
+- El aspecto es el de ANAX (reglas en `docs/aspecto.md`) en todos los negocios, que solo ponen detalles (color, logo, frase). El logo de ANAX sale siempre: panel, portada, formulario, cartel, correos y PDF.
 - Una migración ya fusionada en `main` no se edita: se añade otra.
 - Todo texto de `src/i18n` va en castellano y en catalán.
 - Rutas y lógica solo usan `Store` y `PdfStorage`, nunca el almacenamiento concreto.

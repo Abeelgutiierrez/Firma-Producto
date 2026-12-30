@@ -4,6 +4,7 @@ import { artistsFor, offeredServices } from '../domain/texts.js';
 import type { AnaxUser, Mail, MailKind, StudioUser } from '../domain/types.js';
 import { MIN_PASSWORD } from '../domain/users.js';
 import { esc, fmtDate, fmtDateTime } from '../domain/util.js';
+import { inkFor } from '../profile/color.js';
 import { tr } from '../profile/types.js';
 import type { Lang } from '../profile/types.js';
 import type { Page } from '../storage/store.js';
@@ -24,10 +25,10 @@ export function qrPage({ profile, studio }: PanelContext, d: { url: string; svg:
   const logo = headerLogo(profile, studio);
   return {
     title: 'Código QR y tableta', actions: '<button type="button" class="btn" data-print>Imprimir el cartel</button>',
-    content: `<div class="columns"><div class="poster"><p class="mark">${brandMark(logo?.src ?? null, studio.name, logo?.plate)}</p>
-<div class="qr">${d.svg}</div>
+    content: `<div class="columns"><div class="poster" style="--poster:${esc(studio.color)};--poster-ink:${inkFor(studio.color)}"><p class="mark">${brandMark(logo?.src ?? null, studio.name, logo?.plate)}</p>
 ${profile.languages.map((l, i) => (i ? `<p class="also" lang="${l}">${esc(POSTER[l].title)}</p>` : `<h2 lang="${l}">${esc(POSTER[l].title)}</h2>`)).join('')}
-${profile.languages.map((l) => `<p lang="${l}">${esc(POSTER[l].text)}</p>`).join('')}${anaxLogo()}</div>
+<div class="qr">${d.svg}</div>
+<div class="says">${profile.languages.map((l) => `<p lang="${l}">${esc(POSTER[l].text)}</p>`).join('')}${anaxLogo()}</div></div>
 <aside class="no-print"><section><h2>En el móvil del cliente</h2><p>Imprime el cartel y déjalo en el mostrador. Cada persona lo escanea y firma en su móvil.</p>
 <p class="hash">${esc(d.url)}</p>${d.note ? `<p class="notice">${esc(d.note)}</p>` : ''}</section>
 <section><h2>En una tableta del estudio</h2><p>Abre el formulario en la tableta y déjalo abierto. Se borra solo entre una persona y la siguiente, y si nadie lo toca en ${plural(Math.round(profile.options.kioskIdleSeconds / 60), 'minuto', 'minutos')}.</p>

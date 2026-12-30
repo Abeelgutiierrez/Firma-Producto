@@ -17,6 +17,15 @@ export const ca: Dict = {
     no: 'No',
     optional: 'opcional',
 
+    story: {
+      label: 'El que signaràs',
+      you: 'Soc {name}, amb document {document}. Vaig néixer el {birth} i el meu telèfon és el {phone}.',
+      guardian: 'Signa amb mi {guardian}, amb document {guardianDocument}.',
+      what: 'Vinc per a un servei de {service}. La zona és {zone} i m’atén {artist}.',
+      health: 'He contestat {answered} de {questions} preguntes sobre la meva salut.',
+      info: 'He llegit la informació.',
+      sign: 'Ho signo el {today}.',
+    },
     who: {
       title: 'Les teves dades',
       lead: 'Escriu les teves dades com surten al teu document. Te’l demanarem abans de començar.',
@@ -57,11 +66,14 @@ export const ca: Dict = {
       minAge: (age) => `Només a partir de ${age} anys`,
       artist: 'Qui t’ho farà?',
       choose: 'Tria',
+      point: 'Toca la zona al dibuix o escriu-la.',
     },
     health: {
       title: 'La teva salut',
       lead: 'Dir que sí no vol dir que no t’ho puguis fer: ens ajuda a decidir amb tu si és segur. Només ho veurà l’equip de l’estudi.',
       detail: 'Explica’ns-ho en poques paraules',
+      left: (n) => `Te’n falten ${n}`,
+      none: 'Totes contestades',
     },
     info: {
       title: 'Informació important',
@@ -69,11 +81,6 @@ export const ca: Dict = {
     },
     sign: {
       title: 'La teva signatura',
-      you: 'Tu',
-      withYou: 'Signa amb tu',
-      service: 'Servei',
-      zone: 'Zona',
-      artist: 'T’ho fa',
       declarations: 'En signar dius que:',
       here: 'Signa aquí amb el dit',
       yours: 'Signa dins del requadre',

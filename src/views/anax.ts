@@ -7,7 +7,7 @@ import type { Level, Piece, Problem } from '../ops/status.js';
 import type { StudioUsage } from '../storage/store.js';
 import { tr } from '../profile/types.js';
 import type { BusinessProfile } from '../profile/types.js';
-import { anaxLogo, checkbox, errorLine, field, icon, input, page, textarea } from './layout.js';
+import { anaxLogo, checkbox, errorLine, field, input, page, textarea } from './layout.js';
 import { value } from './panel.js';
 import type { Flash, FormErrors, FormValues, PanelView } from './panel.js';
 import { passwordForm } from './panel-studio.js';
@@ -18,15 +18,15 @@ export type AnaxNav = 'negocios' | 'alta' | 'cuenta';
 const CONTRACT = 'DPA-2027-01';
 
 export function shell(profile: BusinessProfile, user: AnaxUser, active: AnaxNav, view: PanelView, flash: Flash | null): string {
-  const link = (key: AnaxNav, href: string, label: string, i: 'usuarios' | 'hoy'): string => `<li><a href="${href}"${key === active ? ' aria-current="page"' : ''}>${icon(i)}${label}</a></li>`;
+  const link = (key: AnaxNav, href: string, label: string): string => `<li><a href="${href}"${key === active ? ' aria-current="page"' : ''}>${label}</a></li>`;
   const body = `<a class="skip" href="#main">Ir al contenido</a>
 <div class="panel">
 <header class="side">
 <a class="home" href="/anax">${anaxLogo()}</a>
 <button type="button" class="btn line menu" aria-expanded="false" aria-controls="menu">Menú</button>
 <nav id="menu" aria-label="Área de ANAX">
-<div class="studio"><span class="initials" aria-hidden="true">AX</span><p><b>Equipo de ANAX</b><small>${esc(user.name)}</small></p></div>
-<ul>${link('negocios', '/anax', 'Resumen', 'hoy')}${link('alta', '/anax/negocios/nuevo', 'Dar de alta', 'usuarios')}</ul>
+<div class="studio"><p><b>Equipo de ANAX</b><small>${esc(user.name)}</small></p></div>
+<ul>${link('negocios', '/anax', 'Resumen')}${link('alta', '/anax/negocios/nuevo', 'Dar de alta')}</ul>
 <div class="me"><a href="/anax/cuenta"${active === 'cuenta' ? ' aria-current="page"' : ''}>Mi cuenta</a>
 <form method="post" action="/anax/salir"><button class="btn line">Cerrar sesión</button></form></div>
 </nav>
@@ -88,14 +88,16 @@ export function overviewPage({ rows, weeks, pieces, now }: { rows: OverviewRow[]
   const things = (n: number): string => (n === 1 ? '1 cosa' : `${n} cosas`);
   const headline = failing ? (failing === 1 ? 'Hay 1 cosa que falla' : `Hay ${failing} cosas que fallan`) : 'No falla nada';
   const sum = (key: 'week' | 'total'): number => rows.reduce((n, r) => n + r.usage[key], 0);
+  const open = rows.filter((r) => r.studio.status === 'activo').length;
+  const signed = (n: number): string => `<b>${num(n)}</b> ${n === 1 ? 'firma' : 'firmas'}`;
   const order = { falla: 0, revisar: 1, bien: 2 };
   const level = (r: OverviewRow): Level => worst(r.problems.map((p) => p.level));
   const sorted = [...rows].sort((a, b) => Number(a.studio.status === 'baja') - Number(b.studio.status === 'baja') || order[level(a)] - order[level(b)] || b.usage.week - a.usage.week);
   return {
     title: 'Resumen', sub: 'Cómo va cada negocio y qué hay que mirar. Aquí no sale ningún dato de sus clientes.',
     actions: '<a class="btn" href="/anax/negocios/nuevo">Dar de alta un negocio</a>',
-    content: `<div class="hero status ${failing ? 'falla' : ''}"><div><h2>${headline}</h2><p>${check ? `${things(check)} por revisar o completar.` : 'Tampoco queda nada por revisar.'} Mirado a las ${esc(fmtDateTime(now.toISOString()).slice(-5))}.</p></div>
-<dl><div><dt>Firmas en 7 días</dt><dd>${num(sum('week'))}</dd></div><div><dt>Negocios abiertos</dt><dd>${num(rows.filter((r) => r.studio.status === 'activo').length)}</dd></div><div><dt>Firmas en total</dt><dd>${num(sum('total'))}</dd></div></dl></div>
+    content: `<div class="status ${failing ? 'falla' : ''}"><h2>${headline}</h2><p>${check ? `${things(check)} por revisar o completar.` : 'Tampoco queda nada por revisar.'} Mirado a las ${esc(fmtDateTime(now.toISOString()).slice(-5))}.</p>
+<p>${signed(sum('week'))} en 7 días, con ${open === 1 ? '1 negocio abierto' : `${num(open)} negocios abiertos`}. ${signed(sum('total'))} en total.</p></div>
 ${issues.length ? `<section><h2>Qué hay que mirar</h2><ul class="issues">${issues.map((i) => `<li>${levelBadge(i.level)}<p><b>${i.where}</b>${i.found.map((p) => esc(p.text)).join('. ')}.</p></li>`).join('')}</ul></section>` : ''}
 <section><h2>Negocios</h2>${rows.length ? `<div class="table-scroll"><table class="table"><thead><tr><th scope="col">Negocio</th><th scope="col">Cómo está</th><th scope="col">Firmas en 7 días</th><th scope="col">En 30 días</th><th scope="col">Última firma</th><th scope="col">Último uso del panel</th></tr></thead><tbody>
 ${sorted.map((r) => { const { studio: s, usage: u } = r; return `<tr data-href="/anax/negocios/${esc(s.id)}"><td><a href="/anax/negocios/${esc(s.id)}">${esc(s.name)}</a><small>/s/${esc(s.slug)}</small></td><td>${s.status === 'activo' ? levelBadge(level(r)) : badge(s)}</td><td data-label="Firmas en 7 días">${num(u.week)}<small>${trend(u)}</small></td><td data-label="En 30 días">${num(u.month)}</td><td data-label="Última firma">${ago(u.lastSigned, now)}</td><td data-label="Último uso del panel">${ago(u.lastUse, now)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="empty">Todavía no hay ninguno. Al dar de alta el primero te daremos su usuario y su contraseña.</p>'}</section>

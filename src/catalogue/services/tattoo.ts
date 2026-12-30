@@ -18,6 +18,7 @@ export const tattoo: ServiceDefinition = {
   zone: {
     label: { es: '¿En qué parte del cuerpo?', ca: 'A quina part del cos?' },
     hint: { es: 'Por ejemplo, antebrazo izquierdo por dentro', ca: 'Per exemple, avantbraç esquerre per dins' },
+    figure: 'cuerpo',
   },
   description: {
     label: { es: '¿Qué te vas a tatuar?', ca: 'Què et tatuaràs?' },

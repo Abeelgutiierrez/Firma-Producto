@@ -12,6 +12,7 @@ export const piercing: ServiceDefinition = {
   zone: {
     label: { es: '¿Dónde te lo vas a hacer?', ca: 'On te’l faràs?' },
     hint: { es: 'Por ejemplo, hélix de la oreja izquierda', ca: 'Per exemple, hèlix de l’orella esquerra' },
+    figure: 'joyas',
   },
   description: {
     label: { es: '¿Qué joya te vas a poner?', ca: 'Quina joia et posaràs?' },
